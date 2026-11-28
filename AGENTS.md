@@ -78,6 +78,18 @@ The owner's `app-playbook` is how we work on every epic. Where it conflicts with
 6. **Reports to the owner are short.** Plain words, key actions in bold, a stoplight on each result and list item (green = done and checked, yellow = something unverified or a small owner step, red = blocked or broken), and a closing `---` with a `## 80/20` section (Result, Next as numbered owner actions, Decide, Watch out, Git when a repo changed). Give a recommendation, not a menu. If an earlier note was wrong, say so.
 7. **Habits.** Never print secrets and ask before reading one. A closed topic stays closed. For performance work, measure the causes first, then fix in layers (persist what is known, cache what is immutable, ship less). Read the screenshot attached to a bug report before guessing.
 
+## Fast merges (owner decision, 2026-11-29)
+
+Merging used to take 20 to 40 minutes per PR. The time is GitHub's servers, not the owner's Mac: CI takes about 8 to 10 minutes (the unit tests alone are about 5), then every merge to `main` runs a full deploy of 8 to 17 minutes, even for a docs-only change. Ava is not active, so the "other agent" steps (PR-comment handoffs, `ag/*` rebases) are dormant until she is back. To stay fast:
+
+1. **Docs-only PRs merge at once, without waiting for CI.** A docs-only PR touches only `*.md`, `docs/**` and `HANDOFF.md` (no code, config, workflows or snapshots). Before merging, run `pnpm exec prettier --check` on the changed files (lint's only docs check), then `gh pr merge --rebase`. Spec and plan PRs count as docs-only.
+2. **Batch the paperwork.** One HANDOFF and one monday pass per session, at the end (or at a real milestone), not one PR per merged PR. The CURRENT STATE rewrite is the only mandatory one.
+3. **Code PRs keep the CI gate** (a bad merge deploys to production). Run the full local suite **once** before opening the PR; while iterating run only the affected tests (a single package or file). Re-run the 10x flake check only for new or changed tests, never the whole suite. Don't start a second full run while one is going.
+4. **Don't wait idle.** After pushing a code PR, start the next independent task (a spec, a canvas, a review) and come back when CI is done. Use one watch command for CI, never a polling loop.
+5. **Open work in parallel, merge in order.** Run at most two or three coding agents at once (more makes the machine and the test suites slow); merge hot-spot PRs one at a time.
+
+**Planned CI changes (need the owner's `workflow` token scope: `gh auth refresh -s workflow`, then ask Ophelia; or edit on GitHub):** `paths-ignore` for docs-only changes in `ci.yml` and `deploy.yml` (skips the deploy for docs merges), splitting the web unit tests across parallel jobs (5 minutes to about 2), and raising the `timeout-minutes` of the baselines workflow to 60.
+
 ## Keep HANDOFF.md and monday up to date, constantly (owner decision, 2026-11-14)
 
 The documentation must always match the latest changes. Update as you go, not at the end of the session:
@@ -98,7 +110,7 @@ The documentation must always match the latest changes. Update as you go, not at
    - Ava (Antigravity) uses `D:\DevProjects\Atrium\atrium-ag`, with branches `ag/<short-task>`.
    - Never edit files in another agent's working copy (its folder on disk). Branches on GitHub are different. As lead, Ophelia may push to `ag/*` branches; see "Who's who" above.
 3. **Start from fresh `main`.** Run `git fetch && git switch -c <branch> origin/main`. Before opening a PR, rebase on `origin/main` and re-run the checks.
-4. **Merge only through pull requests.** CI (lint, typecheck, unit tests, rules tests, build) must be green.
+4. **Merge only through pull requests.** CI (lint, typecheck, unit tests, rules tests, build) must be green. (Docs-only PRs are the exception: see "Fast merges".)
    - **The `visual` screenshot job no longer runs on PRs** (owner decision, 2026-11-26): it runs nightly and on demand (Actions → CI → Run workflow on your branch). For UI work, run `pnpm test:visual` locally or dispatch CI on your branch when you want the check, and run the baselines workflow when a change moves pixels on purpose. A red nightly run is fixed before new UI work. Don't push to `main` directly.
    - **PR description:** what changed, which Roadmap item, and the visual QA screenshots for UI work.
    - **When the PR opens:** set Status to **Pending Merge** and put the PR link in Spec / PR.
