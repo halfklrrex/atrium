@@ -2,7 +2,13 @@
 
 Session notes live in `docs/handoff/`. Each agent writes its own dated file (`YYYY-MM-DD-<agent>-<task>.md`), so notes never conflict. This file only holds the index and standing facts. Read the rules in `AGENTS.md` and the plain-language overview in `docs/WORKFLOW.md`.
 
-## Current state (keep short; update when it changes)
+## CURRENT STATE (rewritten 2026-11-28; rewrite this section at the end of every session, never append)
+
+- **Pending on the owner (monday, Actionable = Yes):** live checks for P8 (create a token and `curl /api/v1/me`: 3306234499; webhook ping, incoming hook and the Integrations dialog on a phone in light and dark: 3306234291), subitem columns (3346811825), paste caret (3392276749), bulk bar and toast (3392276921). Also pending: the one-line fix for the visual-baselines workflow timeout (`gh auth refresh -s workflow` or edit `timeout-minutes` on GitHub).
+- **Pending on the agents:** GDPR G1/G2 (spec plus addendum merged, #351; PR 2 of 7 in progress on `claude/gdpr-data-rules`); the missing-features plan and specs (Opus planner, `claude/roadmap-gaps-plan`); design canvases for screen epics once that plan lists them; stale Roadmap rows (Docs editor, Teams and profiles, MCP items are live but still say Not started).
+- **Known leftovers:** webhook UI and dialog never viewed in a browser; item lookup without `?board=` scans every readable board; required columns aren't enforced for items created through the API, hooks or MCP; `scope` wire enum kept in the column-type-change callable for cached clients.
+- **Method:** `AGENTS.md` "Working method" (design canvas first, plan, small chunks, review pass, short reports with stoplights and an 80/20 ending).
+
 
 - **Codenames:** Claude (Opus 5.5) is **Ophelia**, the technical lead. Antigravity is **Ava**. Both are she/her.
 - **Live:** https://atrium-workboards.web.app runs:
@@ -32,7 +38,7 @@ Session notes live in `docs/handoff/`. Each agent writes its own dated file (`YY
 - **No open-PR limits** (owner, 2026-11-04). Pace is set by usage and the owner's availability; hot-spot PRs merge in order and rebase.
 - **Folders:** `D:\DevProjects\Atrium\atrium-cl` (Ophelia, offset 0) and `atrium-ag` (Ava, offset 100). Avoid offset 30 (port 9180 is often taken).
 
-## Open work (2026-11-28)
+## Open work (2026-11-28) (history; CURRENT STATE above wins)
 
 Supersedes the 2026-11-26 and 2026-11-18 sections where they differ.
 
@@ -44,7 +50,7 @@ Supersedes the 2026-11-26 and 2026-11-18 sections where they differ.
 - **monday cleanup 2026-11-28:** "Rate limiting & API docs", "Public API design" and "Privacy notice and Inbox category" moved to In review. Owner checks pending (Actionable = Yes): subitem columns (3346811825), paste caret (3392276749), bulk bar (3392276921), API tokens (3306234499), webhooks (3306234291).
 - **Next:** the owner's checks above, GDPR G1/G2 (spec `docs/specs/GDPR-2-export-and-deletion.md`, nothing built), email digests (stop before the provider), the Map view (needs a spec). The "Update visual baselines" timeout (30 minutes, suite needs about 30) still needs the owner's `gh auth refresh -s workflow` or a one-line edit on GitHub.
 
-## Open work (2026-11-26)
+## Open work (2026-11-26) (history; CURRENT STATE above wins)
 
 Supersedes the 2026-11-18 section where they differ.
 
@@ -54,7 +60,7 @@ Supersedes the 2026-11-18 section where they differ.
 - **Waiting on the owner (superseded 2026-11-28: P8 is on):** the P8 enable decision (monday items for tokens, webhooks and the Integrations UI); the P8 flags stay off until then.
 - **Next (superseded 2026-11-28):** the VF bulk-bar pass, GDPR G1/G2 (spec `docs/specs/GDPR-2-export-and-deletion.md`, nothing built), email digests (stop before the provider).
 
-## Open work (2026-11-18)
+## Open work (2026-11-18) (history; CURRENT STATE above wins)
 
 - **P8 public API and webhooks: all code is written (2026-11-18, end of day); switched on 2026-11-28 (see above).** Spec `docs/specs/P8-public-api-and-webhooks.md`; the owner approved every section 12 default. **Merged:** personal tokens #327, the Settings API tokens card #329, the `api` function with read routes #330 (ultrareview findings fixed), write routes with Idempotency-Key and machine error codes #334, outgoing webhooks backend #333, OpenAPI plus the public `/developers` page #335, incoming webhooks and the delivery-log callable #337, incoming hooks in the OpenAPI document and on `/developers` #340, and the Integrations dialog in the board menu (owners only) #342. **Rules that bit us today:** no merge commits on a PR branch (GitHub can't rebase-merge them and force-push is blocked), so rebase onto `origin/main` before pushing or open a `-2` branch; the "Update visual baselines" job has a 30-minute timeout and the suite now needs about 30 (a PR to raise it to 60 is blocked because this machine's GitHub token lacks the `workflow` scope: the owner runs `gh auth refresh -s workflow` or edits `timeout-minutes` on GitHub; until then a cancelled run can still have committed some baselines, so check the branch); a workflow push does not trigger CI (push an empty commit); Vibe menu items need `hover()` then `click({ delay: 100 })` in visual specs; exact heading locators (`exact: true`) once two headings share a word.
 - **P8 enable steps (done 2026-11-28, kept for reference):** `API_ENABLED=false` and `WEBHOOKS_ENABLED=false` in `functions/.env.atrium-board`. After the deploy: TTL policies on `expiresAt` for `apiTokenIndex`, `apiUsage`, `apiIdempotency` and `webhookDeliveries`; composite indexes `webhookDeliveries (status, nextAttemptAt)` and `(webhookId, createdAt)` must be READY; public-invoker check on every new callable and on `api`; the `deliverWebhooks` scheduler job exists; smoke curls; then a small PR flips the two flags. Exact commands: `docs/DEPLOY.md` (sections "Personal API tokens", "The public HTTP API", "Outgoing webhooks", incoming hooks). The Cloud Run and scheduler names in the emergency-stop commands were inferred; verify them after the first deploy. Per-PR notes: `docs/handoff/2026-11-18-claude-p8-pr*.md`.
@@ -67,7 +73,7 @@ Supersedes the 2026-11-18 section where they differ.
 - **Gotchas:** force-push is blocked, so every conflicting PR is redone on a `-2` branch; parallel MCP PRs conflict on the `tools.mjs` DOMAINS list, `service.mjs` spreads, the parity test lists and the counts in `docs/mcp-connector.md`: merge one at a time and recount from the catalogue; a flaky `item-slash-menu` visual screenshot passes on re-run; stale Firestore emulator processes may need killing by PID.
 - **Next:** SUBITEMS PR 6 (rules hardening), P8 public API and webhooks (needs a spec), email notifications and digests (stop before the provider), GDPR data export and account deletion must include profiles, teams and docs, MCP tools for profiles (low value).
 
-## Open work (2026-11-17)
+## Open work (2026-11-17) (history; CURRENT STATE above wins)
 
 Supersedes the "Waiting on the owner" and "Do next" lines of the 2026-11-16 section below.
 
@@ -80,7 +86,7 @@ Supersedes the "Waiting on the owner" and "Do next" lines of the 2026-11-16 sect
 - **New callables and triggers (all checked for public invoker):** `setDocAccess`, `requestDocImageUpload`, `finalizeDocImage`, `getDocImageUrl`, `setMyProfile`, trigger `onDocBodyWritten`.
 - **Gotchas:** Chrome blocks some emulator ports (ERR_UNSAFE_PORT), so avoid offsets 50 and 60 for browser work; new emulator accounts are "pending" because `functions/.env.atrium-board` sets `ACCOUNT_APPROVAL_REQUIRED=true` (use a temporary gitignored `functions/.env.local`); the first `bootstrapUser` call after signup can fail once; a monday reply to a reply is refused, reply to the top-level update.
 
-## Open work (2026-11-16, end of day)
+## Open work (2026-11-16, end of day) (history; CURRENT STATE above wins)
 
 Full day log: `docs/handoff/2026-11-16-ophelia-day-plan.md` and `docs/handoff/2026-11-16-ophelia-evening-summary.md`. **No PRs are open.** Everything below is merged and live unless it says otherwise.
 
@@ -91,14 +97,14 @@ Full day log: `docs/handoff/2026-11-16-ophelia-day-plan.md` and `docs/handoff/20
 - **Do next (after the owner's answers):** run the vote backfill (`pnpm exec tsx scripts/migrations/2026-10-backfill-derived-column-ids.mjs --project atrium-board`, dry run, then `--apply`; deploy is already done); build the Docs editor (6 PRs, `docs/specs/P7-docs-editor.md`) and Teams (5 PRs, `docs/specs/TEAMS-teams-and-profiles.md`) once approved; MCP 1c PR 3 (move an item to another board, same workspace only; cross-workspace deferred); follow-up: cap vote columns in `changeColumnType` and MCP `addColumn` (3362375832); SUBITEMS PR 6 (rules hardening, after PRs 2 to 5 have been live a few days); the `automations.e2e.test.ts` hour-bucket test (real clock inside the emulated function); the item trigger that would fully close the vote residual risk; Opus to capture a monday Files-view reference read-only in Chrome before visual QA.
 - **Lessons:** at most two or three test-heavy agents at once (six pushed the load above 70 and made suites time out); agents stall on long silent commands, so tell them to use short timeouts; the visual job's `maxDiffPixelRatio: 0.002` hides small changes, so take real screenshots; a push made by the baselines workflow does not trigger CI (add an empty commit); force-push is blocked, so a rebase means a new `-2` branch and PR; repo guards that bit us: `scripts/database-id.test.mjs` rejects the literal "(default)" in source, `scripts/subitem-columns.test.mjs` restricts direct reads of `subitemColumns`; orphaned Firestore emulator processes from agents may need killing by PID.
 
-## Open work (2026-11-14)
+## Open work (2026-11-14) (history; CURRENT STATE above wins)
 
 - **Ava is back (2026-11-14, Claude Sonnet fallback model).** Owner priority this session: two small items from the bug inbox, in PR `ag/empty-label-first-and-scroll-description`: the grey empty Status/Priority label now lists first in the picker (`orderStatusLabels`, monday 3358418968), and the sidebar description box scrolls (12 lines) instead of Show more / Show less (monday 3358419142). Notes: `docs/handoff/2026-11-14-ava-empty-label-scroll-description.md`.
 - **New rule (owner, 2026-11-14):** HANDOFF.md and monday are updated constantly, not at the end (see `AGENTS.md`).
 - **Paste images into updates and replies (2026-11-15, Ophelia, branch `claude/update-image-paste`):** the composer reuses the description image pipeline; spec `docs/specs/update-image-paste.md`, design note in `docs/architecture.md` section on description images.
 - Everything under "Open work (2026-11-10)" below is still current unless a note above says otherwise.
 
-## Open work (2026-11-10)
+## Open work (2026-11-10) (history; CURRENT STATE above wins)
 
 - **Latest session notes:** `docs/handoff/2026-11-10-ophelia-settings-sidebar-mcp.md` (Settings layout A, the sidebar Overview tab, MCP priority 1, the showcase-id bug), then `docs/handoff/2026-11-08-ophelia-autonomous-run.md` (what the autonomous run shipped, gotchas), then `docs/handoff/2026-11-07-ophelia-queue-and-next-steps.md`. The monday "Autonomous run log" item (3339139580) has one entry per merge.
 - **Live and merged since 2026-11-07:** everything in the list above, plus PWA-2 to PWA-4 (#188, #190, #191: push tokens and prefs, `sendPush` with per-kind switches including `inbox`, settings dialog and service-worker handlers), the Firebase web push key (#196; the owner supplied it, it is deployed), and the designed Excel workbook (#192: Summary dashboard, styled Items, a sheet per view with native charts, month-first dates). The owner signed off the Excel export on 2026-11-09 (Export & print is Done).
