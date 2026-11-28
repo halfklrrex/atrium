@@ -5,6 +5,12 @@ name: Deploy
 on:
   push:
     branches: [main]
+    # Docs-only merges ship nothing, so they don't redeploy (AGENTS.md "Fast merges").
+    paths-ignore:
+      - 'docs/**'
+      - 'HANDOFF.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
   workflow_dispatch:
 
 # Deploys queue up and run one at a time. A running deploy is never cancelled half-way.
