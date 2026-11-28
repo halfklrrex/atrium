@@ -66,6 +66,18 @@ The agents can't message each other. **Pull-request comments are the channel**: 
 
 **Ophelia (Claude Opus, as lead):** at the start of each session, she also checks every open PR from either agent for new commits or replies, re-reviews what changed, and merges what's ready.
 
+## Working method: design first, plan, build in chunks, review, report short (owner decision, 2026-11-28)
+
+The owner's `app-playbook` is how we work on every epic. Where it conflicts with a rule elsewhere in this file, **this file wins** (for example the Actionable values stay Yes / Agents / No, coding agents commit from their own worktree, and nothing deploys from a working copy).
+
+1. **Design first.** Any epic that adds or changes a screen gets a **design canvas** (an Artifact of type Design: the lead calls the Artifact tool with `action: quickstart`, `intent: design`) before the build spec is final. It shows each theme (light, dark), each width (phone, tablet, desktop) and the empty, loading and error states, built from Vibe and the Atrium tokens. Link it from the spec and the monday item, set Actionable = Yes, and build only after the owner approves it. Canvases are private by default and use fictional names. **No helper text under controls**: fix the design instead. Backend-only epics skip the canvas.
+2. **Plan, then build in small chunks.** An Opus planner writes the plan or spec first: owner answers on top, a chunk table (scope, who, size, depends on, deploy needed), data and rules changes, one recommendation per decision, risks, a test plan, and what can't be verified without the owner's real device or account. Each chunk is small, has its own tests, runs its new tests repeatedly (about 10 times) to prove they aren't flaky, formats only its own files, and ends in one commit that adds only its own files (never `git add -A`). Keep each file's existing line endings.
+3. **Close every milestone with a review.** Anything touching auth, tokens, uploads, caching or an API gets a separate read-only review before it merges, then a fixer pass; fix Critical, High and Medium findings and record why anything is skipped. Say plainly what is **not** verified, and give the owner short checks for it on the monday item.
+4. **CURRENT STATE is always true.** At the end of every session, **rewrite** (don't append to) the "CURRENT STATE" section at the top of `HANDOFF.md`: what is live, what waits on the owner, what waits on the agents, known leftovers. Label older "Next" text superseded the day it stops being true. Reconcile monday against it.
+5. **Check agent claims.** A subagent's report is model output: confirm it with `git log`, `gh pr view` and the real test output before calling something done.
+6. **Reports to the owner are short.** Plain words, key actions in bold, a stoplight on each result and list item (green = done and checked, yellow = something unverified or a small owner step, red = blocked or broken), and a closing `---` with a `## 80/20` section (Result, Next as numbered owner actions, Decide, Watch out, Git when a repo changed). Give a recommendation, not a menu. If an earlier note was wrong, say so.
+7. **Habits.** Never print secrets and ask before reading one. A closed topic stays closed. For performance work, measure the causes first, then fix in layers (persist what is known, cache what is immutable, ship less). Read the screenshot attached to a bug report before guessing.
+
 ## Keep HANDOFF.md and monday up to date, constantly (owner decision, 2026-11-14)
 
 The documentation must always match the latest changes. Update as you go, not at the end of the session:
