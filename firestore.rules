@@ -117,6 +117,28 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------------------
+    // deletionJobs/{jobId} (GDPR-2): the state machine of an account or workspace deletion, and
+    // its `boards` subcollection. Functions only. Nobody reads them, not even the person or a site
+    // admin: a job holds an email and uids.
+    // ---------------------------------------------------------------------
+    match /deletionJobs/{jobId} {
+      allow read, write: if false;
+
+      match /boards/{boardId} {
+        allow read, write: if false;
+      }
+    }
+
+    // ---------------------------------------------------------------------
+    // system/**: Functions-only bookkeeping (system/accountAudit, system/mcpAudit and the GDPR-2
+    // system/deletionAudit/entries rows, which hold counts and no personal data). Stated
+    // explicitly so a later change to the default deny cannot open it by accident.
+    // ---------------------------------------------------------------------
+    match /system/{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------------------
     // users/{uid}: readable and (partially) writable by self only. Created by the bootstrapUser callable.
     // ---------------------------------------------------------------------
     match /users/{userId} {
