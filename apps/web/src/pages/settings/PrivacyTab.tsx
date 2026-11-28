@@ -1,15 +1,33 @@
 import { Button } from '@vibe/core';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { useUiStore } from '../../components/AppShell/ui-store';
 import { aboutLinks } from '../../lib/about';
+import { privacyCalls } from '../../lib/callables';
+import { describeExportError, downloadJson, exportFileName } from './data-export';
 import styles from './Settings.module.css';
 import { SettingsCard } from './SettingsCard';
 
-/** Settings > Privacy and data. The export and deletion tools arrive later (GDPR-1, GDPR-2). */
+/** Settings > Privacy and data. Download my data is live (GDPR-2 G1); deletion arrives with G2. */
 export function PrivacyTab() {
   const openDialog = useUiStore((s) => s.openDialog);
   const links = aboutLinks();
   const ask = () => openDialog({ type: 'feedback', category: 'complaint' });
+  const [preparing, setPreparing] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  const download = async () => {
+    setPreparing(true);
+    setFailure(null);
+    try {
+      const data = await privacyCalls.exportMyData();
+      downloadJson(data, exportFileName(new Date()));
+    } catch (e) {
+      setFailure(describeExportError(e));
+    } finally {
+      setPreparing(false);
+    }
+  };
 
   return (
     <>
@@ -30,11 +48,22 @@ export function PrivacyTab() {
             <span className={styles.rowText}>
               <span className={styles.rowTitle}>Download my data</span>
               <span className={styles.rowValue}>
-                Coming soon. Until then, use Send feedback, then Complaint or data request.
+                Your account, settings, notifications and messages to the site admins. To export
+                board content, use Export on each board.
               </span>
+              {preparing ? (
+                <span className={styles.rowValue} role="status">
+                  Preparing your file...
+                </span>
+              ) : null}
+              {failure ? (
+                <span className={styles.errorText} role="alert">
+                  {failure}
+                </span>
+              ) : null}
             </span>
-            <Button kind="secondary" onClick={ask}>
-              Request my data
+            <Button kind="secondary" onClick={download} disabled={preparing}>
+              Download my data
             </Button>
           </li>
           <li className={styles.row}>

@@ -56,6 +56,13 @@ describe('callables are approved-only by default', () => {
     expect(problems, `${problems.join('\n')}\n${SEE}`).toEqual([]);
   });
 
+  it('exportMyData is approved-only: it calls actorFromRequest(request) with no options', () => {
+    const source = stripComments(readFileSync(join(CALLABLE_DIR, 'exportMyData.ts'), 'utf8'));
+    expect(source).toMatch(/actorFromRequest\s*\(\s*request\s*\)/);
+    expect(source).not.toMatch(/\ballow\s*:/);
+    expect(MAY_PASS_ALLOW.has('exportMyData.ts')).toBe(false);
+  });
+
   it('bootstrapUser stays the only direct request.auth reader and opts out explicitly', () => {
     const source = stripComments(readFileSync(join(CALLABLE_DIR, 'bootstrapUser.ts'), 'utf8'));
     expect(source).toMatch(/actorFromRequest\s*\(\s*request\s*,\s*\{\s*allow\s*:/);
