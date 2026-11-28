@@ -13,7 +13,7 @@ import {
  */
 
 /** Shown at the top of the page; change it whenever the text changes. */
-export const PRIVACY_LAST_UPDATED = '18 November 2026';
+export const PRIVACY_LAST_UPDATED = '28 November 2026';
 
 /** `purgeTrash` (functions/src/lib/purge.ts, `THIRTY_DAYS_MS`) removes deleted boards and items after 30 days. */
 export const TRASH_RETENTION_DAYS = 30;

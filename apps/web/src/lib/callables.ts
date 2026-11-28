@@ -1,4 +1,8 @@
 import {
+  EXPORT_MY_DATA_CALLABLE,
+  exportMyDataRequestSchema,
+  personalDataExportSchema,
+  type PersonalDataExport,
   SET_MY_PROFILE_CALLABLE,
   setMyProfileResultSchema,
   type SetMyProfileRequest,
@@ -276,6 +280,18 @@ export const profileCalls = {
   setMyProfile: callable<SetMyProfileRequest, SetMyProfileResult>(SET_MY_PROFILE_CALLABLE, (d) =>
     setMyProfileResultSchema.parse(d),
   ),
+};
+
+/** Settings -> Privacy and data -> Download my data (GDPR-2 G1). Building the file can take a while. */
+export const privacyCalls = {
+  exportMyData: async (): Promise<PersonalDataExport> => {
+    const { data } = await httpsCallable<Record<string, never>, unknown>(
+      functions,
+      EXPORT_MY_DATA_CALLABLE,
+      { timeout: 125_000 },
+    )(exportMyDataRequestSchema.parse({}));
+    return personalDataExportSchema.parse(data);
+  },
 };
 
 export const membershipCalls = {
