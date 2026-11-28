@@ -11,6 +11,8 @@ import { adminBootstrapTx, db } from '../lib/admin';
 import { afterUserCreated, healApprovedClaim } from '../lib/account-admin';
 import { isApprovalRequired } from '../lib/account-flag';
 import { adminAccountAuth } from '../lib/admin-account';
+import { assertAccountNotDeleting } from '../lib/account-deletion';
+import { adminDeletionJobReader } from '../lib/admin-deletion';
 import { adminNotificationStore } from '../lib/admin-notifications';
 import { bootstrapUserInTransaction, type Identity } from '../lib/bootstrap';
 import { syncMemberProfiles } from '../lib/membership';
@@ -41,6 +43,9 @@ export const bootstrapUser = onCall(async (request) => {
   };
 
   const firestore = db();
+  // GDPR-2: a token minted before the lock must never recreate a user document or a personal
+  // workspace for a person whose deletion is running. One read, before the transaction.
+  await assertAccountNotDeleting(adminDeletionJobReader(firestore), uid);
   const approvalRequired = isApprovalRequired();
   let created = false;
   const result = await firestore.runTransaction((tx) => {
