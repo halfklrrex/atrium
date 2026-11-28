@@ -88,7 +88,7 @@ Merging used to take 20 to 40 minutes per PR. The time is GitHub's servers, not 
 4. **Don't wait idle.** After pushing a code PR, start the next independent task (a spec, a canvas, a review) and come back when CI is done. Use one watch command for CI, never a polling loop.
 5. **Open work in parallel, merge in order.** Run at most two or three coding agents at once (more makes the machine and the test suites slow); merge hot-spot PRs one at a time.
 
-**Planned CI changes (need the owner's `workflow` token scope: `gh auth refresh -s workflow`, then ask Ophelia; or edit on GitHub):** `paths-ignore` for docs-only changes in `ci.yml` and `deploy.yml` (skips the deploy for docs merges), splitting the web unit tests across parallel jobs (5 minutes to about 2), and raising the `timeout-minutes` of the baselines workflow to 60.
+**CI speedups (done 2026-11-29):** docs-only changes (`docs/**`, `HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`) skip both CI and the deploy; the checks run as parallel jobs (`static`, three `unit-web` shards, `unit-rest`, `rules`) and a final `verify` job keeps the single check name; the baselines workflow timeout is 60 minutes. `pnpm test` still runs everything locally; `pnpm test:rest` is the non-web part CI uses.
 
 ## Keep HANDOFF.md and monday up to date, constantly (owner decision, 2026-11-14)
 
