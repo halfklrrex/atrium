@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DELETED_USER_NAME,
+  PERSONAL_DATA_EXPORT_FORMAT,
+  PERSONAL_DATA_EXPORT_VERSION,
+  PRIVACY_ERROR_REASONS,
+  personalDataExportSchema,
+} from './privacy';
+
+const file = {
+  format: PERSONAL_DATA_EXPORT_FORMAT,
+  version: PERSONAL_DATA_EXPORT_VERSION,
+  exportedAt: '2026-11-28T10:00:00.000Z',
+  about: 'Your data.',
+  account: {
+    uid: 'u1',
+    googleName: 'Avery Quinn',
+    displayNameOverride: null,
+    email: 'avery@example.com',
+    photoURL: null,
+    timezone: 'UTC',
+    locale: 'en',
+    theme: 'system',
+    notificationPrefs: {},
+    accountStatus: 'approved',
+    createdAt: '2026-11-01T00:00:00.000Z',
+    lastWorkspaceId: 'w1',
+  },
+  signIn: { providers: ['google.com'], createdAt: null, lastSignInAt: null },
+  profile: { title: null, about: null, location: null, birthday: null, showLocalTime: false },
+  memberships: [
+    {
+      workspaceId: 'w1',
+      workspaceName: 'Team',
+      role: 'owner',
+      joinedAt: null,
+      profileShownToMembers: { displayName: 'Avery Quinn', photoURL: null, email: null },
+    },
+  ],
+  teams: [{ workspaceId: 'w1', workspaceName: 'Team', teamId: 't1', teamName: 'Kids' }],
+  favorites: [{ boardId: 'b1', workspaceId: 'w1', addedAt: null }],
+  recents: [{ boardId: 'b1', workspaceId: 'w1', visitedAt: null }],
+  notifications: { items: [{ kind: 'reply' }], truncated: false },
+  pushDevices: [{ platform: 'ios', userAgent: 'Safari', createdAt: null, lastSeenAt: null }],
+  invitationsWaitingForYou: [],
+  inbox: [
+    {
+      kind: 'feedback',
+      category: 'idea',
+      subject: 'Hello',
+      status: 'open',
+      createdAt: null,
+      messages: [{ from: 'you', text: 'Hi', createdAt: null }],
+    },
+  ],
+  apiTokens: [
+    {
+      name: 'CLI',
+      prefix: 'atrp_ab',
+      scopes: ['read'],
+      createdAt: null,
+      lastUsedAt: null,
+      expiresAt: null,
+      revokedAt: null,
+    },
+  ],
+  connectedApps: [
+    {
+      appName: 'Assistant',
+      scopes: ['atrium:read'],
+      createdAt: null,
+      lastUsedAt: null,
+      revokedAt: null,
+    },
+  ],
+  webhooks: [
+    {
+      workspaceId: 'w1',
+      boardId: 'b1',
+      name: 'Hook',
+      events: ['*'],
+      urlHost: 'example.com',
+      enabled: true,
+      createdAt: null,
+    },
+  ],
+  incomingHooks: [
+    {
+      workspaceId: 'w1',
+      boardId: 'b1',
+      name: 'In',
+      enabled: true,
+      createdAt: null,
+      lastUsedAt: null,
+    },
+  ],
+  docs: [{ docId: 'd1', workspaceId: 'w1', workspaceName: 'Team', title: 'Plan', createdAt: null }],
+};
+
+describe('personalDataExportSchema', () => {
+  it('accepts a full file', () => {
+    expect(personalDataExportSchema.safeParse(file).success).toBe(true);
+  });
+
+  it('has every section of the spec and the addendum', () => {
+    expect(Object.keys(file).sort()).toEqual(Object.keys(personalDataExportSchema.shape).sort());
+  });
+
+  it('refuses secrets: a push token, an API token hash, a webhook secret, an incoming hook URL', () => {
+    const bad = (patch: Record<string, unknown>) =>
+      personalDataExportSchema.safeParse(patch).success;
+    expect(bad({ ...file, pushDevices: [{ ...file.pushDevices[0], token: 't' }] })).toBe(false);
+    expect(bad({ ...file, apiTokens: [{ ...file.apiTokens[0], hash: 'h' }] })).toBe(false);
+    expect(bad({ ...file, webhooks: [{ ...file.webhooks[0], secret: 's' }] })).toBe(false);
+    expect(
+      bad({ ...file, webhooks: [{ ...file.webhooks[0], url: 'https://example.com/x' }] }),
+    ).toBe(false);
+    expect(bad({ ...file, incomingHooks: [{ ...file.incomingHooks[0], url: 'https://x' }] })).toBe(
+      false,
+    );
+  });
+
+  it('refuses another format or version', () => {
+    expect(personalDataExportSchema.safeParse({ ...file, version: 2 }).success).toBe(false);
+    expect(personalDataExportSchema.safeParse({ ...file, format: 'other' }).success).toBe(false);
+  });
+});
+
+describe('constants', () => {
+  it('names the deleted user and lists the failure reasons', () => {
+    expect(DELETED_USER_NAME).toBe('Deleted user');
+    for (const reason of [
+      'export-too-soon',
+      'export-too-large',
+      'recent-sign-in',
+      'plan-changed',
+      'last-site-admin',
+    ]) {
+      expect(PRIVACY_ERROR_REASONS).toContain(reason);
+    }
+  });
+});

@@ -18,6 +18,8 @@ export const userSchema = z.object({
   /** Written only by `setMyProfile` (Functions); clients can't write it. */
   profile: userProfileSchema.optional(),
   createdAt: timestampSchema,
+  /** Server-only (GDPR-2): when the last personal data export was made, for its rate limit. */
+  lastExportAt: timestampSchema.optional(),
   // Server-owned (Functions and scripts only); optional because existing users lack them.
   ...userAccountFieldsSchema.shape,
 });

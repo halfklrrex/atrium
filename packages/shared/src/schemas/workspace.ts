@@ -5,6 +5,7 @@ import {
   hexColorSchema,
   idSchema,
   positionSchema,
+  timestampSchema,
   uidSchema,
   workspaceIconSchema,
   type WriteDoc,
@@ -20,6 +21,12 @@ export const workspaceSchema = z.object({
   memberIds: z.array(uidSchema).min(1),
   roles: z.record(uidSchema, workspaceRoleSchema),
   kind: workspaceKindSchema,
+  /**
+   * Server-only (GDPR-2): set by the seal when the workspace is being deleted (it has no members
+   * then, so no client ever sees them). Clients never write either field.
+   */
+  deletingAt: timestampSchema.optional(),
+  deletionJobId: z.string().max(200).optional(),
   ...auditFields,
 });
 export type Workspace = z.infer<typeof workspaceSchema>;
