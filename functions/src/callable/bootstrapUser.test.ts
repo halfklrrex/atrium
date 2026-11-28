@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as HttpsModule from 'firebase-functions/v2/https';
 
-const { syncMemberProfiles, runTransaction } = vi.hoisted(() => ({
+const { syncMemberProfiles, runTransaction, accountJobExists } = vi.hoisted(() => ({
   syncMemberProfiles: vi.fn(),
   runTransaction: vi.fn(),
+  accountJobExists: vi.fn(),
 }));
 
 vi.mock('firebase-functions/v2/https', async (importOriginal) => {
@@ -25,6 +26,7 @@ vi.mock('../lib/account-admin', () => ({
 }));
 vi.mock('../lib/account-flag', () => ({ isApprovalRequired: () => true }));
 vi.mock('../lib/admin-account', () => ({ adminAccountAuth: vi.fn() }));
+vi.mock('../lib/admin-deletion', () => ({ adminDeletionJobReader: () => ({ accountJobExists }) }));
 vi.mock('../lib/admin-notifications', () => ({ adminNotificationStore: vi.fn() }));
 vi.mock('../lib/bootstrap', () => ({ bootstrapUserInTransaction: vi.fn() }));
 vi.mock('../lib/membership', () => ({ syncMemberProfiles }));
@@ -45,6 +47,8 @@ beforeEach(() => {
   syncMemberProfiles.mockReset();
   runTransaction.mockReset();
   runTransaction.mockResolvedValue({ accountStatus: 'approved' });
+  accountJobExists.mockReset();
+  accountJobExists.mockResolvedValue(false);
 });
 
 describe('bootstrapUser', () => {
@@ -59,6 +63,17 @@ describe('bootstrapUser', () => {
   ])('works for a %s caller but never writes member profiles', async (_label, claims) => {
     await handler(request(claims));
     expect(runTransaction).toHaveBeenCalledTimes(1); // it ran: no account-not-approved refusal
+    expect(syncMemberProfiles).not.toHaveBeenCalled();
+  });
+
+  it('refuses a person whose account deletion is running, before touching any data', async () => {
+    accountJobExists.mockResolvedValue(true);
+    await expect(handler(request({ acct: 'approved' }))).rejects.toMatchObject({
+      code: 'permission-denied',
+      details: { reason: 'account-deleting' },
+    });
+    expect(accountJobExists).toHaveBeenCalledWith('u1');
+    expect(runTransaction).not.toHaveBeenCalled();
     expect(syncMemberProfiles).not.toHaveBeenCalled();
   });
 
