@@ -76,5 +76,6 @@ export { onReplyCreated } from './triggers/onReplyCreated';
 export { purgeOldNotifications } from './scheduled/purgeOldNotifications';
 export { onActivityCreated } from './triggers/onActivityCreated';
 export { onAutomationWritten } from './triggers/onAutomationWritten';
+export { onDeletionJobWritten } from './triggers/onDeletionJobWritten';
 export { mcp } from './mcp';
 export { api } from './api';

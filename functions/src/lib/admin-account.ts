@@ -1,6 +1,8 @@
 import { ADMIN_CLAIM, type AccountStatus } from '@atrium/shared';
 import { getAuth, type UserRecord } from 'firebase-admin/auth';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { HttpsError } from 'firebase-functions/v2/https';
+import { accountJobId } from './account-deletion';
 import { adminBootstrapTx } from './admin';
 import type { AccountAuth, AccountStore, AuthAccount } from './account-admin';
 import { APPROVAL_BOOTSTRAP_OPTIONS, bootstrapUserInTransaction } from './bootstrap';
@@ -92,15 +94,25 @@ export function adminAccountStore(firestore: Firestore): AccountStore {
       return result;
     },
     async ensurePersonalWorkspace(identity) {
-      const result = await firestore.runTransaction((tx) =>
-        bootstrapUserInTransaction(
+      const result = await firestore.runTransaction(async (tx) => {
+        // An account whose deletion has started never gets a workspace back (GDPR-2), even when an
+        // admin approves it from a stale screen.
+        const job = await tx.get(
+          firestore.collection('deletionJobs').doc(accountJobId(identity.uid)),
+        );
+        if (job.exists) {
+          throw new HttpsError('failed-precondition', 'This account is being deleted.', {
+            reason: 'account-deleting',
+          });
+        }
+        return bootstrapUserInTransaction(
           adminBootstrapTx(firestore, tx),
           identity,
           {},
           FieldValue.serverTimestamp(),
           APPROVAL_BOOTSTRAP_OPTIONS,
-        ),
-      );
+        );
+      });
       if (!result.workspaceId) throw new Error('Personal workspace was not created.');
       return result.workspaceId;
     },

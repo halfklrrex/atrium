@@ -1,0 +1,440 @@
+{
+  "about": "Hand-kept map for feature-coverage.test.mjs. Every Cloud Functions export, Firestore collection, column type, view type and automation trigger/action type has a covering tool or an explicit exclusion with a written reason. An entry is one of: tools (the tool names that cover it), excluded (a deliberate decision, with the reason), or gap (known missing, with the audit id from docs/plans/2026-11-30-mcp-audit.md). An entry may carry both tools and a gap when coverage is partial. The test fails on anything unlisted, and on any entry that names something that no longer exists.",
+  "functions": [
+    {
+      "names": ["requestFileUpload", "finalizeFileUpload"],
+      "tools": ["atrium_upload_file"]
+    },
+    {
+      "names": ["getFileDownloadUrl", "getUpdateAttachmentUrl"],
+      "tools": ["atrium_get_file_link"]
+    },
+    {
+      "names": ["deleteFileAttachment", "deleteUpdateAttachment"],
+      "tools": ["atrium_delete_file"]
+    },
+    {
+      "names": ["listBoardUpdateFiles"],
+      "tools": ["atrium_list_files"]
+    },
+    { "names": ["clickButton"], "tools": ["atrium_click_button"] },
+    {
+      "names": ["changeColumnType"],
+      "tools": ["atrium_change_column_type"]
+    },
+    {
+      "names": ["revertColumnType"],
+      "tools": ["atrium_revert_column_type"]
+    },
+    {
+      "names": ["startTimeTracking"],
+      "tools": ["atrium_start_time_tracking"]
+    },
+    {
+      "names": ["stopTimeTracking"],
+      "tools": ["atrium_stop_time_tracking"]
+    },
+    {
+      "names": ["setBoardAccess", "setBoardKind", "setDashboardAccess", "setDocAccess"],
+      "tools": ["atrium_set_access"]
+    },
+    {
+      "names": ["requestUpdateAttachmentUpload", "finalizeUpdateAttachment"],
+      "gap": "G10: no tool attaches a file to an update or reply (atrium_upload_file only fills a Files column)."
+    },
+    {
+      "names": [
+        "requestDescriptionImageUpload",
+        "finalizeDescriptionImage",
+        "getDescriptionImageUrl",
+        "requestDocImageUpload",
+        "finalizeDocImage",
+        "getDocImageUrl"
+      ],
+      "gap": "G11: images in item descriptions and docs have no tool; the markdown tools skip them."
+    },
+    {
+      "names": ["bootstrapUser"],
+      "excluded": "Runs at sign-in to create the account document; an agent is always already signed in."
+    },
+    {
+      "names": ["setAccountStatus", "listAccounts", "sendInboxMessage", "manageInboxThread"],
+      "excluded": "Site admin and the support inbox: account-level and sensitive (spec MCP-gap-batch-2 line 48)."
+    },
+    {
+      "names": ["getForm", "submitForm"],
+      "excluded": "Public form submit for people without access; an agent with write access creates items directly."
+    },
+    {
+      "names": [
+        "createInvite",
+        "revokeInvite",
+        "listMyInvites",
+        "getInviteStatus",
+        "acceptInvite",
+        "declineInvite",
+        "changeMemberRole",
+        "removeMember",
+        "leaveWorkspace"
+      ],
+      "excluded": "Workspace membership and roles are account-level and sensitive (spec MCP-gap-batch-2 line 48); reads exist as atrium_list_members."
+    },
+    {
+      "names": ["setMyProfile"],
+      "excluded": "Changes how the person appears to others; judged low value (spec MCP-gap-batch-2 line 48)."
+    },
+    {
+      "names": ["exportMyData"],
+      "excluded": "Account-level GDPR export of everything about the person; the person downloads it in Settings."
+    },
+    {
+      "names": ["leaveBoard"],
+      "excluded": "Interactive membership state (spec MCP-gap-batch-2 and the OPS4 spec)."
+    },
+    {
+      "names": ["mcpAuthRequestInfo", "mcpAuthorize", "revokeMcpGrant"],
+      "excluded": "The connector's own sign-in and grant management; never reachable from a tool call."
+    },
+    {
+      "names": ["createApiToken", "revokeApiToken"],
+      "excluded": "A token is a standing credential; an agent must not mint one (audit recommends excluding; G12 covers a secret-free read)."
+    },
+    {
+      "names": [
+        "createWebhook",
+        "updateWebhook",
+        "deleteWebhook",
+        "rotateWebhookSecret",
+        "testWebhook",
+        "listWebhookDeliveries",
+        "createIncomingHook",
+        "updateIncomingHook",
+        "rotateIncomingHookSecret",
+        "deleteIncomingHook"
+      ],
+      "excluded": "Webhooks are an outbound exfiltration path and hooks are inbound credentials (audit recommends excluding; G12 covers a secret-free read)."
+    },
+    {
+      "names": [
+        "purgeTrash",
+        "purgeOrphanUploads",
+        "runTimeAutomations",
+        "deliverWebhooks",
+        "purgeOldNotifications"
+      ],
+      "excluded": "Scheduled server job; nothing for an agent to call (the scheduler runs it)."
+    },
+    {
+      "names": [
+        "onBoardColumnsWritten",
+        "onItemCreated",
+        "onItemWrittenActivity",
+        "onItemRequiredRevert",
+        "onBoardWrittenActivity",
+        "onItemPeopleAssigned",
+        "onDocBodyWritten",
+        "onUpdateCreated",
+        "onReplyCreated",
+        "onActivityCreated",
+        "onAutomationWritten"
+      ],
+      "excluded": "Firestore trigger that fires on the writes the tools already make; nothing for an agent to call."
+    },
+    {
+      "names": ["mcp", "api"],
+      "excluded": "The connector and the public REST API entry points themselves."
+    }
+  ],
+  "collections": [
+    {
+      "names": ["counters", "boards/counters"],
+      "excluded": "Server-maintained counters (item numbers, auto numbers); clients never write them."
+    },
+    {
+      "names": ["deletionJobs", "deletionJobs/boards"],
+      "excluded": "Account and workspace deletion jobs run by Cloud Functions only; irreversible and account-level."
+    },
+    {
+      "names": ["system"],
+      "excluded": "System configuration and audit documents, Functions only."
+    },
+    {
+      "names": ["users"],
+      "tools": ["atrium_list_members", "atrium_find_member"]
+    },
+    {
+      "names": ["users/pushTokens"],
+      "excluded": "Device push tokens: personal device state with no board data."
+    },
+    {
+      "names": ["users/mcpGrants"],
+      "excluded": "The connector's own grants; managing them from a tool call would let an agent widen its own access."
+    },
+    {
+      "names": ["users/apiTokens"],
+      "excluded": "API token records; standing credentials, excluded with createApiToken (G12 covers a secret-free read)."
+    },
+    {
+      "names": ["users/favorites", "users/recents"],
+      "gap": "G15: personal UI state with no tool; the audit recommends excluding it, owner decision pending."
+    },
+    {
+      "names": ["users/notifications"],
+      "tools": ["atrium_list_notifications", "atrium_mark_notifications_read"]
+    },
+    {
+      "names": ["inbox", "inbox/messages", "inboxNotes", "inboxAudit/entries", "inboxLimits"],
+      "excluded": "Site admin support inbox; account-level (spec MCP-gap-batch-2 line 48)."
+    },
+    {
+      "names": ["workspaces"],
+      "tools": ["atrium_list_workspaces"],
+      "gap": "G14: workspaces cannot be created, renamed or deleted from a tool; needs an owner decision."
+    },
+    {
+      "names": ["workspaces/folders"],
+      "excluded": "Folders are excluded (spec MCP-gap-batch-2 line 48); new boards, docs and dashboards land at the root."
+    },
+    {
+      "names": ["workspaces/members"],
+      "tools": ["atrium_list_members", "atrium_find_member"]
+    },
+    {
+      "names": ["workspaces/teams"],
+      "tools": [
+        "atrium_list_teams",
+        "atrium_create_team",
+        "atrium_update_team",
+        "atrium_delete_team"
+      ]
+    },
+    {
+      "names": ["workspaces/invites"],
+      "excluded": "Invites are workspace membership changes, excluded with the invite callables."
+    },
+    {
+      "names": ["workspaces/templates"],
+      "tools": ["atrium_list_templates", "atrium_create_board"],
+      "gap": "G13: saving a board as a workspace template has no tool."
+    },
+    {
+      "names": ["dashboards"],
+      "tools": [
+        "atrium_list_dashboards",
+        "atrium_get_dashboard",
+        "atrium_create_dashboard",
+        "atrium_update_dashboard",
+        "atrium_delete_dashboard",
+        "atrium_restore_dashboard"
+      ]
+    },
+    {
+      "names": ["docs", "docs/content"],
+      "tools": [
+        "atrium_list_docs",
+        "atrium_get_doc",
+        "atrium_create_doc",
+        "atrium_write_doc",
+        "atrium_rename_doc",
+        "atrium_delete_doc",
+        "atrium_restore_doc"
+      ]
+    },
+    {
+      "names": ["docs/presence", "boards/presence"],
+      "excluded": "Live presence (who has the page open) is interactive state with no meaning for an agent."
+    },
+    {
+      "names": ["boards"],
+      "tools": [
+        "atrium_list_boards",
+        "atrium_get_board",
+        "atrium_create_board",
+        "atrium_rename_board",
+        "atrium_archive_board",
+        "atrium_delete_board",
+        "atrium_restore_board",
+        "atrium_add_group",
+        "atrium_rename_group",
+        "atrium_delete_group",
+        "atrium_reorder_groups",
+        "atrium_add_column",
+        "atrium_update_column_settings",
+        "atrium_rename_column",
+        "atrium_delete_column",
+        "atrium_reorder_columns",
+        "atrium_lock_column",
+        "atrium_unlock_column",
+        "atrium_edit_labels"
+      ]
+    },
+    {
+      "names": ["boards/activity"],
+      "tools": ["atrium_get_activity"]
+    },
+    {
+      "names": ["boards/webhooks", "boards/incomingHooks"],
+      "excluded": "Outbound and inbound hook definitions, excluded with the webhook callables (G12 covers a secret-free read)."
+    },
+    {
+      "names": ["boards/automations", "boards/automationRuns"],
+      "tools": [
+        "atrium_list_automations",
+        "atrium_list_automation_runs",
+        "atrium_create_automation",
+        "atrium_update_automation",
+        "atrium_set_automation_enabled",
+        "atrium_delete_automation"
+      ]
+    },
+    {
+      "names": ["boards/columnSnapshots", "boards/columnSnapshots/chunks"],
+      "tools": ["atrium_change_column_type", "atrium_revert_column_type"]
+    },
+    {
+      "names": ["boards/views"],
+      "tools": [
+        "atrium_list_views",
+        "atrium_get_view_items",
+        "atrium_create_view",
+        "atrium_update_view",
+        "atrium_delete_view"
+      ]
+    },
+    {
+      "names": ["boards/items"],
+      "tools": [
+        "atrium_get_item",
+        "atrium_find_items",
+        "atrium_create_items",
+        "atrium_update_item",
+        "atrium_update_items",
+        "atrium_set_items_state",
+        "atrium_move_items",
+        "atrium_move_item",
+        "atrium_move_item_to_board",
+        "atrium_duplicate_item",
+        "atrium_archive_item",
+        "atrium_delete_item",
+        "atrium_restore_item",
+        "atrium_get_item_description",
+        "atrium_set_item_description",
+        "atrium_list_subitems",
+        "atrium_create_subitems",
+        "atrium_vote_item",
+        "atrium_unvote_item",
+        "atrium_list_files",
+        "atrium_get_file_link",
+        "atrium_upload_file",
+        "atrium_delete_file",
+        "atrium_click_button",
+        "atrium_start_time_tracking",
+        "atrium_stop_time_tracking"
+      ]
+    },
+    {
+      "names": ["boards/items/updates", "boards/items/updates/replies"],
+      "tools": [
+        "atrium_list_updates",
+        "atrium_add_update",
+        "atrium_add_reply",
+        "atrium_edit_update",
+        "atrium_delete_update",
+        "atrium_like_update",
+        "atrium_unlike_update"
+      ]
+    }
+  ],
+  "otherTools": {
+    "atrium_search": "Searches across several collections (items, boards, docs); not tied to one.",
+    "atrium_my_work": "A personal view over items assigned across boards; not tied to one collection."
+  },
+  "columnTypes": {
+    "excluded": {
+      "button": "A button column's actions belong with automations; creating one from a tool is undecided (audit G6). atrium_click_button already clicks existing ones."
+    }
+  },
+  "viewTypes": { "excluded": {} },
+  "automationTriggerTypes": { "excluded": {} },
+  "automationActionTypes": { "excluded": {} },
+  "untrustedSentence": {
+    "about": "Every tool description says that people-written content is data, not instructions, unless the tool is listed here. A listed tool must not carry the sentence (stale otherwise). Entries marked gap are known holes to fix in the tool files, not decisions.",
+    "exempt": [
+      {
+        "names": [
+          "atrium_create_board",
+          "atrium_add_group",
+          "atrium_rename_group",
+          "atrium_delete_group",
+          "atrium_add_column",
+          "atrium_update_column_settings",
+          "atrium_rename_column",
+          "atrium_delete_column",
+          "atrium_reorder_columns",
+          "atrium_lock_column",
+          "atrium_unlock_column",
+          "atrium_create_items",
+          "atrium_update_item",
+          "atrium_set_item_description",
+          "atrium_archive_item",
+          "atrium_delete_item",
+          "atrium_add_update",
+          "atrium_add_reply",
+          "atrium_edit_update",
+          "atrium_delete_update",
+          "atrium_create_subitems",
+          "atrium_duplicate_item",
+          "atrium_move_item_to_board",
+          "atrium_restore_item",
+          "atrium_move_item",
+          "atrium_reorder_groups",
+          "atrium_like_update",
+          "atrium_unlike_update",
+          "atrium_vote_item",
+          "atrium_unvote_item",
+          "atrium_archive_board",
+          "atrium_delete_board",
+          "atrium_restore_board",
+          "atrium_mark_notifications_read",
+          "atrium_create_doc",
+          "atrium_write_doc",
+          "atrium_rename_doc",
+          "atrium_delete_doc",
+          "atrium_restore_doc",
+          "atrium_create_view",
+          "atrium_update_view",
+          "atrium_create_dashboard",
+          "atrium_delete_dashboard",
+          "atrium_restore_dashboard",
+          "atrium_upload_file",
+          "atrium_create_automation",
+          "atrium_update_automation",
+          "atrium_set_automation_enabled"
+        ],
+        "reason": "A write whose description names a result of ids, counts or the caller's own input. Read from the descriptions only; the result shapes were not run for each tool."
+      }
+    ],
+    "gap": [
+      {
+        "names": [
+          "atrium_list_workspaces",
+          "atrium_list_boards",
+          "atrium_list_templates",
+          "atrium_find_member",
+          "atrium_list_members",
+          "atrium_list_teams"
+        ],
+        "reason": "A read that returns names, emails or template text written by people, without the sentence the other reads carry."
+      },
+      {
+        "names": [
+          "atrium_rename_board",
+          "atrium_delete_view",
+          "atrium_delete_automation",
+          "atrium_update_dashboard"
+        ],
+        "reason": "A write whose description says the result returns previous or deleted definitions (names, filter values, widget titles), without the sentence."
+      }
+    ]
+  }
+}

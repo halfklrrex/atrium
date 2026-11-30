@@ -42,6 +42,9 @@ function toInvite(data: DocumentData): InviteData {
   };
 }
 
+const stringOrNull = (value: unknown): string | null =>
+  typeof value === 'string' && value ? value : null;
+
 /** Adapts an Admin SDK transaction to the MembershipTx interface. */
 export function adminMembershipTx(firestore: Firestore, tx: Transaction): MembershipTx {
   const wsRef = (id: string) => workspaceRef(firestore, id);
@@ -57,6 +60,7 @@ export function adminMembershipTx(firestore: Firestore, tx: Transaction): Member
         ownerId: String(snap.get('ownerId') ?? ''),
         memberIds: (snap.get('memberIds') as string[] | undefined) ?? [],
         roles: (snap.get('roles') as Record<string, WorkspaceRole> | undefined) ?? {},
+        deletionJobId: stringOrNull(snap.get('deletionJobId')),
       };
     },
     async getInvite(workspaceId, inviteId) {
