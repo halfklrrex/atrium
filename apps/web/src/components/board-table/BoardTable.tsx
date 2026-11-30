@@ -53,6 +53,7 @@ import {
   NAME_COLUMN,
   buildColumnViews,
   buildGroupModels,
+  shareModelIdentity,
   clampWidth,
   groupKey,
   gridTemplate,
@@ -179,7 +180,7 @@ export function BoardTable({ board, userLookup: userLookupProp }: BoardTableProp
   const { filterState } = useBoardFilter(board.id);
   const search = useDeferredValue(useTableStore((s) => s.search)).trim();
   const [patches, setPatches] = useState<Record<string, MovePatch>>({});
-  const models = useMemo(
+  const builtModels = useMemo(
     () =>
       buildGroupModels({
         groups,
@@ -193,6 +194,15 @@ export function BoardTable({ board, userLookup: userLookupProp }: BoardTableProp
       }),
     [groups, items, allColumns, subModelColumns, search, patches, filterState, lookup],
   );
+  // An edit to one item rebuilds every array; hand the unchanged groups the objects they had so
+  // their memoised blocks, summaries and the visible-id store skip the work (state adjusted
+  // while rendering).
+  const [modelMemo, setModelMemo] = useState({ built: builtModels, shared: builtModels });
+  let models = modelMemo.shared;
+  if (modelMemo.built !== builtModels) {
+    models = shareModelIdentity(modelMemo.shared, builtModels);
+    setModelMemo({ built: builtModels, shared: models });
+  }
 
   // Live reads for event handlers and menus, without re-rendering rows when data arrives.
   const modelsRef = useRef<GroupModel[]>(models);
