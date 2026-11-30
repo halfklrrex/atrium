@@ -66,7 +66,8 @@ export const dashboardTools = (service) => [
       'Creates a dashboard at the end of the workspace root, with you as its only owner. kind "main" (the default) is open to every workspace member, "private" and "shareable" only to you until it is shared in the app. ' +
       `boards: names or ids of boards you can read in the workspace (at most ${DASHBOARD_LIMITS.boards}) that the widgets read. ` +
       `widgets (at most ${DASHBOARD_LIMITS.widgets}): each { type: ${DASHBOARD_WIDGET_TYPES.join('|')}, title?, boards?, settings? }, placed in the next free spot of the 12-column grid like the app's Add widget. ` +
-      `${SETTINGS} Needs the member role or higher in the workspace. workspaceId may be left out when you are a member of exactly one workspace.`,
+      `${SETTINGS} Needs the member role or higher in the workspace. workspaceId may be left out when you are a member of exactly one workspace.` +
+      DASHBOARD_UNTRUSTED,
     inputSchema: {
       name: z.string().trim().min(1).max(DASHBOARD_LIMITS.name),
       workspaceId,
@@ -82,7 +83,8 @@ export const dashboardTools = (service) => [
       'Changes a dashboard: name; boards (replaces the list of boards it reads, at most 50; widgets lose boards that left, and boards you cannot read stay); ' +
       'removeWidgets (widget ids; the removed definitions come back so they can be recreated); updateWidgets (each { widgetId, title?, boards?, settings? }: only the settings you give change; the type and place stay); ' +
       `addWidgets (each { type, title?, boards?, settings? }, placed in the next free spot; a dashboard holds at most ${DASHBOARD_LIMITS.widgets} widgets). ` +
-      `Applied in that order, all or nothing. ${SETTINGS} Needs the owner or editor role; a dashboard in the trash is refused. Sharing (who can see it) is changed in the app.`,
+      `Applied in that order, all or nothing. ${SETTINGS} Needs the owner or editor role; a dashboard in the trash is refused. Sharing (who can see it) is changed in the app.` +
+      DASHBOARD_UNTRUSTED,
     inputSchema: {
       dashboardId: id,
       name: z.string().trim().min(1).max(DASHBOARD_LIMITS.name).optional(),
@@ -96,14 +98,16 @@ export const dashboardTools = (service) => [
   change({
     name: 'atrium_delete_dashboard',
     description:
-      'Moves a dashboard to the trash (purged after 30 days); undo with atrium_restore_dashboard. Needs the dashboard owner role.',
+      'Moves a dashboard to the trash (purged after 30 days); undo with atrium_restore_dashboard. Needs the dashboard owner role.' +
+      DASHBOARD_UNTRUSTED,
     inputSchema: { dashboardId: id },
     run: (args) => service.deleteDashboard(args),
   }),
   addOnce({
     name: 'atrium_restore_dashboard',
     description:
-      'Brings a dashboard back from the trash. Repeating it on an active dashboard changes nothing. Needs the dashboard owner role.',
+      'Brings a dashboard back from the trash. Repeating it on an active dashboard changes nothing. Needs the dashboard owner role.' +
+      DASHBOARD_UNTRUSTED,
     inputSchema: { dashboardId: id },
     run: (args) => service.restoreDashboard(args),
   }),

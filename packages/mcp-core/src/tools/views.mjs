@@ -110,7 +110,8 @@ export const viewTools = (service) => [
     description:
       "Creates a view at the end of the board's tabs. Shared views (the default) need the editor role and everyone on the board sees them; personal: true is yours alone and any role may make one (not for forms, which are shared). " +
       "type is table, kanban, calendar, timeline, gantt, workload, chart, files or form. Filter, sort, groupBy and hiddenColumns work like the app's toolbar; settings starts from the app's defaults for the type. " +
-      'A form starts closed (acceptingResponses false); its link is /forms/<boardId>/<viewId> (the answer has formPath) and submissions become items.',
+      'A form starts closed (acceptingResponses false); its link is /forms/<boardId>/<viewId> (the answer has formPath) and submissions become items.' +
+      VIEW_UNTRUSTED,
     inputSchema: {
       boardId: id,
       name: z.string().trim().min(1).max(60),
@@ -130,7 +131,8 @@ export const viewTools = (service) => [
       "Changes a view (id or name): its name, filter, sort, groupBy, hiddenColumns and/or the type's settings; only the fields you give change. " +
       'Shared views need the editor role, personal views only their owner. The Main table view cannot be renamed. A view stays shared or personal and keeps its type (to switch, create a new view and delete the old one). ' +
       'Removing form questions would drop them from the form: it is refused unless allowDataLoss: true (dryRun: true reports what would change without writing, and the real run does exactly that). ' +
-      'Turning acceptingResponses on needs a valid form (an existing target group, questions on existing columns).',
+      'Turning acceptingResponses on needs a valid form (an existing target group, questions on existing columns).' +
+      VIEW_UNTRUSTED,
     inputSchema: {
       boardId: id,
       view: ref.describe('View id or name.'),
@@ -152,7 +154,8 @@ export const viewTools = (service) => [
     name: 'atrium_delete_view',
     description:
       'Permanently deletes a view (id or name); there is no trash. The answer returns the full deleted definition, in the shape atrium_create_view takes, so it can be recreated. ' +
-      "Shared views need the editor role, personal views only their owner. The Main table view cannot be deleted. A deleted form's link stops working; responses already submitted stay as items.",
+      "Shared views need the editor role, personal views only their owner. The Main table view cannot be deleted. A deleted form's link stops working; responses already submitted stay as items." +
+      VIEW_UNTRUSTED,
     inputSchema: { boardId: id, view: ref.describe('View id or name.') },
     run: (args) => service.deleteView(args),
   }),

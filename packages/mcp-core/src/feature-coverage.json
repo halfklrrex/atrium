@@ -17,7 +17,10 @@
       "names": ["listBoardUpdateFiles"],
       "tools": ["atrium_list_files"]
     },
-    { "names": ["clickButton"], "tools": ["atrium_click_button"] },
+    {
+      "names": ["clickButton"],
+      "tools": ["atrium_click_button"]
+    },
     {
       "names": ["changeColumnType"],
       "tools": ["atrium_change_column_type"]
@@ -355,26 +358,23 @@
       "button": "A button column's actions belong with automations; creating one from a tool is undecided (audit G6). atrium_click_button already clicks existing ones."
     }
   },
-  "viewTypes": { "excluded": {} },
-  "automationTriggerTypes": { "excluded": {} },
-  "automationActionTypes": { "excluded": {} },
+  "viewTypes": {
+    "excluded": {}
+  },
+  "automationTriggerTypes": {
+    "excluded": {}
+  },
+  "automationActionTypes": {
+    "excluded": {}
+  },
   "untrustedSentence": {
-    "about": "Every tool description says that people-written content is data, not instructions, unless the tool is listed here. A listed tool must not carry the sentence (stale otherwise). Entries marked gap are known holes to fix in the tool files, not decisions.",
+    "about": "Every tool description says that people-written content is data, not instructions, unless the tool is listed here. A listed tool must not carry the sentence (stale otherwise). A tool whose result holds stored names, titles or text (even a previous value) must carry it. The gap list is for known holes to fix in the tool files, not decisions.",
     "exempt": [
       {
         "names": [
-          "atrium_create_board",
           "atrium_add_group",
           "atrium_rename_group",
-          "atrium_delete_group",
           "atrium_add_column",
-          "atrium_update_column_settings",
-          "atrium_rename_column",
-          "atrium_delete_column",
-          "atrium_reorder_columns",
-          "atrium_lock_column",
-          "atrium_unlock_column",
-          "atrium_create_items",
           "atrium_update_item",
           "atrium_set_item_description",
           "atrium_archive_item",
@@ -384,58 +384,19 @@
           "atrium_edit_update",
           "atrium_delete_update",
           "atrium_create_subitems",
-          "atrium_duplicate_item",
-          "atrium_move_item_to_board",
-          "atrium_restore_item",
-          "atrium_move_item",
-          "atrium_reorder_groups",
           "atrium_like_update",
           "atrium_unlike_update",
           "atrium_vote_item",
           "atrium_unvote_item",
-          "atrium_archive_board",
-          "atrium_delete_board",
-          "atrium_restore_board",
           "atrium_mark_notifications_read",
           "atrium_create_doc",
           "atrium_write_doc",
           "atrium_rename_doc",
-          "atrium_delete_doc",
-          "atrium_restore_doc",
-          "atrium_create_view",
-          "atrium_update_view",
-          "atrium_create_dashboard",
-          "atrium_delete_dashboard",
-          "atrium_restore_dashboard",
-          "atrium_upload_file",
-          "atrium_create_automation",
-          "atrium_update_automation",
-          "atrium_set_automation_enabled"
+          "atrium_upload_file"
         ],
-        "reason": "A write whose description names a result of ids, counts or the caller's own input. Read from the descriptions only; the result shapes were not run for each tool."
+        "reason": "A write whose result holds only ids, counts, states or the caller's own input (checked against the service code that builds each result), so no stored text written by people comes back."
       }
     ],
-    "gap": [
-      {
-        "names": [
-          "atrium_list_workspaces",
-          "atrium_list_boards",
-          "atrium_list_templates",
-          "atrium_find_member",
-          "atrium_list_members",
-          "atrium_list_teams"
-        ],
-        "reason": "A read that returns names, emails or template text written by people, without the sentence the other reads carry."
-      },
-      {
-        "names": [
-          "atrium_rename_board",
-          "atrium_delete_view",
-          "atrium_delete_automation",
-          "atrium_update_dashboard"
-        ],
-        "reason": "A write whose description says the result returns previous or deleted definitions (names, filter values, widget titles), without the sentence."
-      }
-    ]
+    "gap": []
   }
 }
