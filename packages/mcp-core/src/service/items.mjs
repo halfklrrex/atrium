@@ -78,11 +78,29 @@ function mapOneValue(from, to, value, ctx, drop) {
   return toValidCell(to, value, ctx);
 }
 
+/**
+ * Runs one entry of a multi-item call and says which entry failed: "Item 12 (\"Name\"): ...". A call
+ * with one entry keeps the plain message. The error code is kept.
+ */
+async function forEntry(index, total, name, run) {
+  try {
+    return await run();
+  } catch (error) {
+    if (total > 1 && error instanceof McpUserError) {
+      const label = typeof name === 'string' && name ? ` ("${name.slice(0, 40)}")` : '';
+      const wrapped = new McpUserError(`Item ${index + 1}${label}: ${error.message}`, error.code);
+      wrapped.cause = error;
+      throw wrapped;
+    }
+    throw error;
+  }
+}
+
 export function itemsService(h) {
   const {
     client,
     uid,
-    via,
+    createdVia,
     now,
     loadBoard,
     cellContext,
@@ -279,28 +297,30 @@ export function itemsService(h) {
       }
       const writes = [];
       const created = [];
-      for (const input of items) {
-        const group = input.group ? findGroup(loaded.board, input.group) : orderedGroups[0];
-        const values = await convertValues(loaded, input.values);
-        const position = positionAfter(last.has(group.id) ? [last.get(group.id)] : []);
-        last.set(group.id, position);
-        const id = newDocId();
-        const data = buildItemDoc({
-          uid,
-          name: input.name,
-          groupId: group.id,
-          position,
-          values,
-          now: now(),
-          via,
+      for (const [index, input] of items.entries()) {
+        await forEntry(index, items.length, input.name, async () => {
+          const group = input.group ? findGroup(loaded.board, input.group) : orderedGroups[0];
+          const values = await convertValues(loaded, input.values);
+          const position = positionAfter(last.has(group.id) ? [last.get(group.id)] : []);
+          last.set(group.id, position);
+          const id = newDocId();
+          const data = buildItemDoc({
+            uid,
+            name: input.name,
+            groupId: group.id,
+            position,
+            values,
+            now: now(),
+            via: createdVia,
+          });
+          writes.push({
+            op: 'set',
+            path: `boards/${boardId}/items/${id}`,
+            data,
+            precondition: { exists: false },
+          });
+          created.push({ id, name: data.name, group: group.title });
         });
-        writes.push({
-          op: 'set',
-          path: `boards/${boardId}/items/${id}`,
-          data,
-          precondition: { exists: false },
-        });
-        created.push({ id, name: data.name, group: group.title });
       }
       await client.commit(writes);
       return { created };
@@ -650,29 +670,32 @@ export function itemsService(h) {
       const positions = sortedPositions(await subitemDocs(boardId, itemId, { active: false }));
       const writes = [];
       const created = [];
-      for (const input of subitems) {
-        const values = await convertValues(loaded, input.values, columns, {
-          parentItemId: itemId,
+      for (const [index, input] of subitems.entries()) {
+        await forEntry(index, subitems.length, input.name, async () => {
+          const values = await convertValues(loaded, input.values, columns, {
+            parentItemId: itemId,
+          });
+          const position = positionAfter(positions);
+          positions.push(position);
+          const id = newDocId();
+          const data = buildItemDoc({
+            uid,
+            name: input.name,
+            groupId: parent.groupId,
+            position,
+            values,
+            now: now(),
+            parentItemId: itemId,
+            via: createdVia,
+          });
+          writes.push({
+            op: 'set',
+            path: `boards/${boardId}/items/${id}`,
+            data,
+            precondition: { exists: false },
+          });
+          created.push({ id, name: data.name });
         });
-        const position = positionAfter(positions);
-        positions.push(position);
-        const id = newDocId();
-        const data = buildItemDoc({
-          uid,
-          name: input.name,
-          groupId: parent.groupId,
-          position,
-          values,
-          now: now(),
-          parentItemId: itemId,
-        });
-        writes.push({
-          op: 'set',
-          path: `boards/${boardId}/items/${id}`,
-          data,
-          precondition: { exists: false },
-        });
-        created.push({ id, name: data.name });
       }
       await client.commit(writes);
       return { created };
@@ -716,6 +739,7 @@ export function itemsService(h) {
             values: copyValues(item.values, columnsForItem(loaded.board, item)),
             now: now(),
             parentItemId: item.parentItemId ?? null,
+            via: createdVia,
           }),
           precondition: { exists: false },
         },
@@ -737,6 +761,7 @@ export function itemsService(h) {
               values: copyValues(child.data.values, subitemColumnsOf(loaded.board)),
               now: now(),
               parentItemId: id,
+              via: createdVia,
             }),
             precondition: { exists: false },
           });
@@ -916,6 +941,7 @@ export function itemsService(h) {
             position: positionAfter(topLevel),
             values: itemCells,
             now: now(),
+            via: createdVia,
           }),
           precondition: { exists: false },
         },
@@ -932,6 +958,7 @@ export function itemsService(h) {
             values: subCells[index],
             now: now(),
             parentItemId: newId,
+            via: createdVia,
           }),
           precondition: { exists: false },
         });
