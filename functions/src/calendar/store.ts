@@ -21,6 +21,11 @@ export interface CalendarFeedRecord {
   updatedAt: number;
   lastFetchedAt: number | null;
   pausedAt: number | null;
+  /**
+   * Set by a reset or a resume: the daily pause counts idle time from here too, so a feed the
+   * person just turned back on is not paused again that night. Absent on older feeds.
+   */
+  resumedAt?: number | null;
 }
 
 /** `calendarFeedIndex/{sha256hex}`. */
@@ -36,7 +41,10 @@ export interface CalendarBoardRecord extends BoardAccessRecord {
 }
 
 export type CalendarFeedPatch = Partial<
-  Pick<CalendarFeedRecord, 'name' | 'columnIds' | 'includeDone' | 'pausedAt' | 'updatedAt'>
+  Pick<
+    CalendarFeedRecord,
+    'name' | 'columnIds' | 'includeDone' | 'pausedAt' | 'resumedAt' | 'updatedAt'
+  >
 >;
 
 export interface CalendarFeedStore {
@@ -60,7 +68,7 @@ export interface CalendarFeedStore {
   updateFeed(uid: string, feedId: string, patch: CalendarFeedPatch): Promise<void>;
   /**
    * One transaction: deletes the feed's index document(s), writes one for `hash`, sets the new
-   * `prefix` and `updatedAt` and clears `pausedAt`. The old URL stops working at once.
+   * `prefix` and `updatedAt`, sets `resumedAt` and clears `pausedAt`. The old URL stops working at once.
    */
   replaceHash(args: {
     uid: string;
