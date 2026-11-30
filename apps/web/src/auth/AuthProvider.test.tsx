@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from './AuthProvider';
 import { useAuth } from './auth-context';
 import { hasBlockedNotice } from './blocked-notice';
+import { hasDeletionNotice } from './deletion-notice';
 
 const mocks = vi.hoisted(() => ({
   authListener: null as null | ((user: User | null) => void),
@@ -84,6 +85,21 @@ function renderProvider() {
 }
 
 describe('AuthProvider', () => {
+  it('signs out with a notice when bootstrapUser says the account is being deleted', async () => {
+    const refused = Object.assign(new Error('This account is being deleted.'), {
+      code: 'functions/permission-denied',
+      details: { reason: 'account-deleting' },
+    });
+    mocks.callBootstrapUser.mockRejectedValueOnce(refused);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    renderProvider();
+    await signInAs();
+
+    await waitFor(() => expect(mocks.signOut).toHaveBeenCalledTimes(1));
+    expect(hasDeletionNotice()).toBe(true);
+    expect(screen.getByTestId('status')).not.toHaveTextContent('error');
+  });
+
   it('moves to error when bootstrapUser fails, logs it, and retry re-calls bootstrapUser only', async () => {
     const failure = Object.assign(new Error('internal'), { code: 'functions/internal' });
     mocks.callBootstrapUser.mockRejectedValueOnce(failure);

@@ -15,6 +15,7 @@ import { callBootstrapUser } from '../lib/callables';
 import { auth } from '../lib/firebase';
 import { getErrorCode, isSilentSignInError } from './auth-errors';
 import { setBlockedNotice } from './blocked-notice';
+import { setDeletionNotice } from './deletion-notice';
 import { ensureApprovedToken } from './ensure-approved-token';
 import { AuthContext, type AuthContextValue, type AuthStatus } from './auth-context';
 
@@ -23,6 +24,10 @@ const CLAIM_RETRY_DELAY_MS = 1000;
 const CLAIM_RETRY_COUNT = 5;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** `bootstrapUser` answers `permission-denied` with reason `account-deleting` while a deletion runs. */
+const isAccountDeletingError = (e: unknown): boolean =>
+  (e as { details?: { reason?: unknown } } | null)?.details?.reason === 'account-deleting';
 
 const toError = (e: unknown): Error => (e instanceof Error ? e : new Error(String(e)));
 
@@ -108,6 +113,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       (e: unknown) => {
         if (cancelled) return;
+        // GDPR-2: a token minted before the lock is refused while the person's deletion runs.
+        // Sign out and leave a notice for the login page instead of showing a retry screen.
+        if (isAccountDeletingError(e)) {
+          console.warn('Signed out: this account is being deleted');
+          setDeletionNotice();
+          firebaseSignOut(auth).catch((err: unknown) => {
+            console.error('Sign-out after account deletion failed', err);
+          });
+          return;
+        }
         console.error('bootstrapUser failed', getErrorCode(e) ?? '', toError(e).message);
         setOutcome({ key, workspaceId: null, accountStatus: null, error: toError(e) });
       },
