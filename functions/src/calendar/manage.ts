@@ -237,7 +237,10 @@ async function update(
   const patch: Parameters<CalendarFeedStore['updateFeed']>[2] = { updatedAt: deps.now() };
   if (input.name !== undefined) patch.name = input.name;
   if (input.includeDone !== undefined) patch.includeDone = input.includeDone;
-  if (input.resume) patch.pausedAt = null;
+  if (input.resume) {
+    patch.pausedAt = null;
+    patch.resumedAt = deps.now();
+  }
   if (input.columnIds !== undefined) {
     if (feed.kind !== 'board' || !feed.boardId) {
       throw new HttpsError('invalid-argument', 'Only a board feed chooses columns.');

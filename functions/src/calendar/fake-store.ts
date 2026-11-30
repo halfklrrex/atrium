@@ -63,7 +63,13 @@ export function fakeCalendarFeedStore(): FakeCalendarFeedStore {
       if (!current) throw new Error('NOT_FOUND');
       dropIndex(uid, feedId);
       index.set(hash, { uid, feedId });
-      feeds.set(key(uid, feedId), { ...current, prefix, updatedAt: now, pausedAt: null });
+      feeds.set(key(uid, feedId), {
+        ...current,
+        prefix,
+        updatedAt: now,
+        pausedAt: null,
+        resumedAt: now,
+      });
     },
     async deleteFeed(uid, feedId) {
       dropIndex(uid, feedId);
@@ -97,7 +103,10 @@ export function fakeCalendarFeedStore(): FakeCalendarFeedStore {
           return {
             uid,
             feedId,
-            qualifies: f.pausedAt === null && (mode === 'fetched' || f.createdAt < cutoffMs),
+            qualifies:
+              f.pausedAt === null &&
+              (mode === 'fetched' || f.createdAt < cutoffMs) &&
+              (f.resumedAt == null || f.resumedAt < cutoffMs),
           };
         }),
         next: matching.length > pageSize ? (page.at(-1)?.[0] ?? null) : null,
