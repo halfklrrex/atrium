@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createFakeClient } from './fake-client.mjs';
+import { userErrorText } from './errors.mjs';
 import { createService } from './service.mjs';
 
 const ME = 'user-me';
@@ -47,26 +48,37 @@ const seed = () => ({
   },
 });
 const svc = (client, actor = { uid: ME }) => createService({ client, actor });
+/** Rejects with an error whose message has no MCP tool name and whose shown text matches `shown`. */
+const rejectsWithHint = (promise, plain, shown) =>
+  assert.rejects(promise, (error) => {
+    assert.match(error.message, plain);
+    assert.doesNotMatch(error.message, /atrium_/);
+    assert.match(userErrorText(error), shown);
+    return true;
+  });
 const itemPaths = (client) =>
   [...client.docs.keys()].filter((path) => path.startsWith('boards/b1/items/'));
 
 test('a missing board says how to find the boards', async () => {
-  await assert.rejects(
+  await rejectsWithHint(
     svc(createFakeClient(seed())).getBoard({ boardId: 'nope' }),
+    /not found in your workspaces\.$/,
     /not found in your workspaces\. Call atrium_list_boards/,
   );
 });
 
 test('an archived board says how to bring it back', async () => {
-  await assert.rejects(
+  await rejectsWithHint(
     svc(createFakeClient(seed())).getBoard({ boardId: 'b2' }),
+    /is archived, not active\.$/,
     /is archived, not active\. Use atrium_restore_board/,
   );
 });
 
 test('an owner-only change names where the owners are listed', async () => {
-  await assert.rejects(
+  await rejectsWithHint(
     svc(createFakeClient(seed()), { uid: OTHER }).addGroup({ boardId: 'b1', title: 'X' }),
+    /board owner role\.$/,
     /board owner role\. The board owners are listed by atrium_get_board/,
   );
 });
@@ -75,8 +87,9 @@ test('an archived item says to restore it', async () => {
   const client = createFakeClient(seed());
   const { created } = await svc(client).createItems({ boardId: 'b1', items: [{ name: 'A' }] });
   await svc(client).setItemState({ boardId: 'b1', itemId: created[0].id, state: 'archived' });
-  await assert.rejects(
+  await rejectsWithHint(
     svc(client).updateItem({ boardId: 'b1', itemId: created[0].id, name: 'B' }),
+    /is archived\.$/,
     /is archived\. Use atrium_restore_item with this id/,
   );
 });

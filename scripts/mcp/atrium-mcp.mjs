@@ -8,7 +8,7 @@
 // stdout is the protocol channel: nothing here writes to it except through the SDK.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { McpUserError, createService, defineTools } from '@atrium/mcp-core';
+import { McpUserError, createService, defineTools, userErrorText } from '@atrium/mcp-core';
 import { createClient } from './lib/client.mjs';
 import { readConfig } from './lib/config.mjs';
 
@@ -38,7 +38,7 @@ for (const tool of defineTools(service)) {
         return asText(await tool.run(args ?? {}));
       } catch (error) {
         if (error instanceof McpUserError) {
-          return { isError: true, content: [{ type: 'text', text: error.message }] };
+          return { isError: true, content: [{ type: 'text', text: userErrorText(error) }] };
         }
         console.error('atrium-mcp: unexpected error', error);
         const detail = error instanceof Error ? error.message : String(error);
