@@ -242,6 +242,10 @@ The data in `atrium-1` starts empty. Once the deploy (rules, indexes, functions)
 
 Both scripts target `atrium-1` by default; `--database <id>` overrides it.
 
+## Backups and restore (OPS5)
+
+`atrium-1` has a daily scheduled backup (98 days). The owner steps that add delete protection, point-in-time recovery, 30 days of Storage soft delete, a second copy of the files and a monthly export, and the step-by-step recovery for every kind of loss (deleted board, damaged data, lost database, lost files, deleted Auth account), are in `docs/runbooks/backup-and-restore.md`. A restore always goes into a new database first; `scripts/restore/verify-restore.mjs` and `scripts/restore/copy-subtree.mjs` (dry run by default) check it and copy a board, doc or workspace back. A new database does not bring its TTL policies, backup schedule, delete protection or PITR with it: the runbook lists them.
+
 ## The hosted MCP connector (OPS4)
 
 The hosted connector is the Cloud Function `mcp` (`europe-west1`) behind Hosting rewrites on the canonical site (`https://atrium-workboards.web.app/mcp`). The normal deploy on merge ships the function (public invoker), the rewrites, the rules and the callables, with **no new IAM roles, secrets or schedulers**. It was deployed **disabled** first and **enabled on 2026-11-11** (`MCP_CONNECTOR_ENABLED=true` in `functions/.env.atrium-board`; `false` makes every route answer `503 {"error":"connector_disabled"}`). User docs: `docs/mcp-connector.md`; spec: `docs/specs/OPS4-hosted-mcp-connector.md` (section 11 and 12).
