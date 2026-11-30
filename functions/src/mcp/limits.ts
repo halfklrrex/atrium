@@ -67,14 +67,14 @@ export interface UsageStore {
 }
 
 /**
- * The connector's two-step counting: a refused write (bad value, no permission) must not spend the
- * daily write budget. `begin` counts the call and, for a write tool, only checks that a write still
- * fits; `recordWrite` then counts the write once the tool has performed it. Two concurrent writes
- * can slip one past the cap, which is acceptable for a safety net.
+ * The connector's counting: `begin` reserves the call and, for a write tool, the write, in one
+ * transaction (so concurrent writes cannot pass the cap). A write that is then refused before it
+ * wrote anything (bad value, no permission) gives its write back with `refundWrite`.
  */
 export interface WriteBudgetStore extends UsageStore {
   begin(uid: string, day: string, write: boolean): Promise<UsageVerdict>;
-  recordWrite(uid: string, day: string): Promise<void>;
+  /** Gives one reserved write back (never below zero; a no-op when the UTC day has rolled over). */
+  refundWrite(uid: string, day: string): Promise<void>;
 }
 
 /** `YYYY-MM-DD` in UTC. */
@@ -94,13 +94,13 @@ export function adminUsageStore(
 ): WriteBudgetStore {
   const collection = options.collection ?? MCP_USAGE;
   /**
-   * One transaction. `call` adds a call, `write` adds a write, `checkWrite` refuses at the write
-   * cap (a pure `recordWrite` never refuses: the tool has already run).
+   * One transaction. `call` adds a call, `writeDelta` adds (or, for a refund, removes) writes and
+   * `checkWrite` refuses at the write cap.
    */
   const run = (
     uid: string,
     day: string,
-    step: { call: boolean; write: boolean; checkWrite: boolean },
+    step: { call: boolean; writeDelta: number; checkWrite: boolean },
   ): Promise<UsageVerdict> =>
     firestore.runTransaction(async (tx) => {
       const ref = firestore.collection(collection).doc(uid);
@@ -117,7 +117,8 @@ export function adminUsageStore(
       if (step.call && calls >= caps.calls) return 'calls' as const;
       if (step.checkWrite && writes >= caps.writes) return 'writes' as const;
       const addCall = step.call ? 1 : 0;
-      const addWrite = step.write ? 1 : 0;
+      const addWrite = step.writeDelta;
+      if (addWrite < 0 && (!sameDay || writes <= 0)) return 'ok' as const;
       if (sameDay) {
         tx.update(ref, {
           calls: FieldValue.increment(addCall),
@@ -131,10 +132,12 @@ export function adminUsageStore(
       return 'ok' as const;
     });
   return {
-    consume: (uid, day, write) => run(uid, day, { call: true, write, checkWrite: write }),
-    begin: (uid, day, write) => run(uid, day, { call: true, write: false, checkWrite: write }),
-    recordWrite: async (uid, day) => {
-      await run(uid, day, { call: false, write: true, checkWrite: false });
+    consume: (uid, day, write) =>
+      run(uid, day, { call: true, writeDelta: write ? 1 : 0, checkWrite: write }),
+    begin: (uid, day, write) =>
+      run(uid, day, { call: true, writeDelta: write ? 1 : 0, checkWrite: write }),
+    refundWrite: async (uid, day) => {
+      await run(uid, day, { call: false, writeDelta: -1, checkWrite: false });
     },
   };
 }
