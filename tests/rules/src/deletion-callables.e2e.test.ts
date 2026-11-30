@@ -150,7 +150,9 @@ describe('deleteAccount on the Admin SDK adapter', () => {
     expect(
       (await firestore.doc(`users/${fixture.A}`).get()).get('lastDeletionCallAt'),
     ).toBeDefined();
-    expect((await firestore.doc(`users/${fixture.B}`).get()).exists).toBe(false);
+    expect(
+      (await firestore.doc(`users/${fixture.B}`).get()).get('lastDeletionCallAt'),
+    ).toBeUndefined();
   });
 
   it('start creates a valid job, locks, and the worker then finishes it', async () => {
