@@ -61,18 +61,19 @@ describe('PrivacyTab', () => {
     expect(useUiStore.getState().dialog).toEqual({ type: 'about' });
   });
 
-  it('shows the Download my data button and the deletion placeholder', () => {
+  it('shows the Download my data button and the Danger zone', () => {
     renderTab();
     expect(screen.getByRole('button', { name: 'Download my data' })).toBeEnabled();
     expect(screen.queryByRole('status')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getAllByText(/Coming soon/)).toHaveLength(1);
+    expect(screen.queryByText(/Coming soon/)).toBeNull();
+    expect(screen.getByRole('region', { name: 'Danger zone' })).toBeInTheDocument();
   });
 
-  it('points the deletion placeholder at the complaint category of Send feedback', async () => {
+  it('opens the Delete my account dialog from the Danger zone', async () => {
     renderTab();
-    await userEvent.click(screen.getByRole('button', { name: 'Request deletion' }));
-    expect(useUiStore.getState().dialog).toEqual({ type: 'feedback', category: 'complaint' });
+    await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+    expect(useUiStore.getState().dialog).toEqual({ type: 'deleteAccount' });
   });
 
   it('prepares the file, then downloads atrium-my-data-YYYY-MM-DD.json', async () => {
