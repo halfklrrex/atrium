@@ -119,7 +119,9 @@ export interface DeletionRequestDeps {
 
 function assertEnabled(deps: DeletionRequestDeps): void {
   if (!deps.enabled()) {
-    throw new HttpsError('unavailable', 'Account deletion is not available yet.');
+    throw new HttpsError('unavailable', 'Account deletion is not available yet.', {
+      reason: 'kill-switch',
+    });
   }
 }
 

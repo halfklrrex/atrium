@@ -362,9 +362,7 @@ describe('DeleteAccountDialog error codes', () => {
 
 describe('DeleteAccountDialog while the callable is off or failing', () => {
   it('unavailable (kill switch): shows "not available yet" and calls nothing else', async () => {
-    mocks.plan.mockRejectedValue(
-      fail('unavailable', undefined, {}, 'Account deletion is not available yet.'),
-    );
+    mocks.plan.mockRejectedValue(fail('unavailable', 'kill-switch'));
     render(<DeleteAccountDialog onClose={onClose} />);
     expect(await alertWithText()).toHaveTextContent(
       'Deleting your account is not available yet. Nothing was changed. Try again later.',
