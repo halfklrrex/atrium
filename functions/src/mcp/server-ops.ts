@@ -104,7 +104,10 @@ async function asUserError<T>(work: () => Promise<T>): Promise<T> {
     return await work();
   } catch (error) {
     if (error instanceof HttpsError && USER_CODES.has(error.code)) {
-      throw new McpUserError(error.message);
+      const mapped = new McpUserError(error.message);
+      // The library may have written part of it before it refused: the budget keeps this call.
+      mapped.mayHaveWritten = true;
+      throw mapped;
     }
     throw error;
   }

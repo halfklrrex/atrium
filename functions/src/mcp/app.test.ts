@@ -50,13 +50,14 @@ class FakeUsage implements WriteBudgetStore {
     if (this.calls >= this.caps.calls) return 'calls';
     if (write && this.writes >= this.caps.writes) return 'writes';
     this.calls += 1;
+    if (write) this.writes += 1;
     return 'ok';
   }
-  async recordWrite(): Promise<void> {
-    this.writes += 1;
-    this.recorded += 1;
+  async refundWrite(): Promise<void> {
+    if (this.writes > 0) this.writes -= 1;
+    this.refunded += 1;
   }
-  recorded = 0;
+  refunded = 0;
 }
 
 interface Options {
@@ -573,7 +574,7 @@ describe('usage limits', () => {
       (await callTool(h, body.access_token, 'atrium_list_workspaces')).isError,
     ).toBeUndefined();
     expect(usage.seen.filter((entry) => entry.write)).toHaveLength(2);
-    expect(usage.recorded).toBe(1);
+    expect(usage.writes).toBe(1);
   });
 
   it('does not count a call the scope check refused', async () => {
@@ -608,6 +609,73 @@ describe('usage limits', () => {
     // A read never spends a write.
     await callTool(h, body.access_token, 'atrium_list_workspaces');
     expect(usage.writes).toBe(1);
+  });
+
+  it('lets no more concurrent writes through than the cap allows', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const usage = new FakeUsage({ calls: 2000, writes: 2 });
+    const h = await start({
+      usage,
+      service: {
+        createBoard: async () => {
+          await gate;
+          return { id: 'b-new' };
+        },
+      },
+    });
+    const { body } = await connect(h);
+    const calls = Array.from({ length: 5 }, () =>
+      callTool(h, body.access_token, 'atrium_create_board', { name: 'A' }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    release();
+    const results = await Promise.all(calls);
+    expect(results.filter((r) => r.isError === undefined)).toHaveLength(2);
+    expect(results.filter((r) => /^Daily limit reached/.test(r.content[0]!.text))).toHaveLength(3);
+    expect(usage.writes).toBe(2);
+  });
+
+  it('keeps the write when a mapped error may have written, and refunds a plain refusal', async () => {
+    const { McpUserError } = await import('@atrium/mcp-core');
+    const usage = new FakeUsage();
+    let partial = false;
+    const h = await start({
+      usage,
+      service: {
+        createBoard: async () => {
+          const error = new McpUserError('Mapped from a callable.');
+          if (partial) error.mayHaveWritten = true;
+          throw error;
+        },
+      },
+    });
+    const { body } = await connect(h);
+    await callTool(h, body.access_token, 'atrium_create_board', { name: 'A' });
+    expect(usage.writes).toBe(0);
+    partial = true;
+    await callTool(h, body.access_token, 'atrium_create_board', { name: 'A' });
+    expect(usage.writes).toBe(1);
+  });
+
+  it('shows the hint of a user error to the agent, after the message', async () => {
+    const { McpUserError } = await import('@atrium/mcp-core');
+    const h = await start({
+      service: {
+        getBoard: async () => {
+          throw new McpUserError(
+            'Board "x" was not found.',
+            'not_found',
+            'Call atrium_list_boards.',
+          );
+        },
+      },
+    });
+    const { body } = await connect(h);
+    const result = await callTool(h, body.access_token, 'atrium_get_board', { boardId: 'x' });
+    expect(result.content[0]!.text).toBe('Board "x" was not found. Call atrium_list_boards.');
   });
 
   it('counts an unexpected failure of a write, because it may have written', async () => {

@@ -1,4 +1,10 @@
-import { McpUserError, defineTools, type McpService, type ToolDefinition } from '@atrium/mcp-core';
+import {
+  McpUserError,
+  defineTools,
+  userErrorText,
+  type McpService,
+  type ToolDefinition,
+} from '@atrium/mcp-core';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
@@ -107,13 +113,15 @@ export function buildServerFor(authInfo: AuthInfo, deps: ServerDeps): McpServer 
       return result;
     };
     const write = tool.scope === 'write';
-    // A write counts against the daily budget only once it has been performed: a refused call
-    // (bad value, no permission, paused) leaves the budget alone.
-    const countWrite = async () => {
+    const day = usageDay(deps.now());
+    // `begin` reserved the write. A call refused before it wrote anything gives it back; anything
+    // that may have written (success, an unexpected error, an error mapped from a callable that
+    // can fail halfway) keeps it.
+    const refundWrite = async () => {
       try {
-        await deps.usage.recordWrite(uid, usageDay(deps.now()));
+        await deps.usage.refundWrite(uid, day);
       } catch (error) {
-        logger.error('Could not record an MCP write', { tool: tool.name, error });
+        logger.error('Could not refund an MCP write', { tool: tool.name, error });
       }
     };
     try {
@@ -128,7 +136,7 @@ export function buildServerFor(authInfo: AuthInfo, deps: ServerDeps): McpServer 
           error: 'rate_limited',
         });
       }
-      const verdict = await deps.usage.begin(uid, usageDay(deps.now()), write);
+      const verdict = await deps.usage.begin(uid, day, write);
       if (verdict !== 'ok') {
         return await finish(errorResult(dailyLimitMessage(verdict, deps.now())), {
           error: 'daily_limit',
@@ -137,14 +145,13 @@ export function buildServerFor(authInfo: AuthInfo, deps: ServerDeps): McpServer 
       try {
         const result = await tool.run((args ?? {}) as Record<string, unknown>);
         const text = JSON.stringify(stripControlChars(result)) ?? 'null';
-        if (write) await countWrite();
         return await finish({ content: [{ type: 'text', text }] }, { data: result });
       } catch (error) {
         if (error instanceof McpUserError) {
-          return await finish(errorResult(error.message), { error: 'user_error' });
+          if (write && !error.mayHaveWritten) await refundWrite();
+          return await finish(errorResult(userErrorText(error)), { error: 'user_error' });
         }
-        // An unexpected failure may have written something: it counts.
-        if (write) await countWrite();
+        // An unexpected failure may have written something: it keeps the reserved write.
         throw error;
       }
     } catch (error) {
