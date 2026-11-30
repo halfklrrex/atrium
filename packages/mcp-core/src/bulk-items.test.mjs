@@ -230,9 +230,13 @@ test('update_items: when a combined commit fails, the other items are retried on
 
 test('update_items splits very large write sets into several commits, never inside an item', async () => {
   const subs = Object.fromEntries(
-    Array.from({ length: 500 }, (_, i) => [
+    Array.from({ length: 570 }, (_, i) => [
       `boards/b1/items/sub${i}`,
-      item({ name: `S${i}`, parentItemId: i < 250 ? 'i1' : 'i2', position: `a${i}` }),
+      item({
+        name: `S${i}`,
+        parentItemId: i < 190 ? 'i1' : i < 380 ? 'i2' : 'i3',
+        position: `a${i}`,
+      }),
     ]),
   );
   const { client, call } = setup({ extraItems: subs });
@@ -247,7 +251,7 @@ test('update_items splits very large write sets into several commits, never insi
   assert.equal(result.succeeded, 3);
   assert.ok(client.commits.length >= 2, 'more than one commit');
   for (const commit of client.commits) assert.ok(commit.length <= 450);
-  assert.equal(stored(client, 'sub400').groupId, 'g2');
+  assert.equal(stored(client, 'sub500').groupId, 'g2');
 });
 
 // ---- atrium_set_items_state ---------------------------------------------------------------------
@@ -552,6 +556,35 @@ test('the new tools carry the right scope and annotations', async () => {
 });
 
 // ---- review fixes -------------------------------------------------------------------------------
+
+test('an item with too many subitems is refused with a clear reason, not a retry hint', async () => {
+  const subs = Object.fromEntries(
+    Array.from({ length: 201 }, (_, i) => [
+      `boards/b1/items/big${i}`,
+      item({ name: `B${i}`, parentItemId: 'i1', position: `a${i}` }),
+    ]),
+  );
+  const { client, call } = setup({ extraItems: subs });
+  const moved = await call('atrium_update_items', {
+    boardId: 'b1',
+    items: [{ itemId: 'i1', group: 'Done' }],
+  });
+  assert.equal(moved.results[0].ok, false);
+  assert.match(moved.results[0].error, /202 subitems.*moving more than 200/);
+  const archived = await call('atrium_set_items_state', {
+    boardId: 'b1',
+    state: 'archived',
+    itemIds: ['i1'],
+  });
+  assert.match(archived.results[0].error, /202 subitems/);
+  const mv = await call('atrium_move_items', {
+    boardId: 'b1',
+    moves: [{ itemId: 'i1', group: 'Done' }],
+  });
+  assert.match(mv.results[0].error, /202 subitems/);
+  assert.equal(stored(client, 'i1').groupId, 'g1');
+  assert.equal(stored(client, 'i1').state, 'active');
+});
 
 test('get_activity pages with offset and nextOffset', async () => {
   const events = Object.fromEntries(

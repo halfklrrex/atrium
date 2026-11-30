@@ -304,6 +304,15 @@ export function itemsService(h) {
     return { dryRun, succeeded: results.length - failed, failed, results };
   }
 
+  /** A parent's subitems go out in the same commit as the parent, so their number is capped. */
+  function assertFewSubitems(subs, verb) {
+    if (subs.length > MAX_MOVED_SUBITEMS) {
+      throw new McpUserError(
+        `The item has ${subs.length} subitems; ${verb} more than ${MAX_MOVED_SUBITEMS} at once is not supported.`,
+      );
+    }
+  }
+
   async function planUpdate(loaded, boardId, itemId, item, { name, group, values }, env) {
     const isSub = Boolean(item.parentItemId);
     const columns = columnsForItem(loaded.board, item);
@@ -329,7 +338,9 @@ export function itemsService(h) {
     const writes = [{ op: 'update', path: `boards/${boardId}/items/${itemId}`, set, remove }];
     if (groupId !== undefined) {
       // Subitems follow their parent into the group, like the web's move (rules: same group).
-      for (const sub of await env.subsOf(itemId)) {
+      const followers = await env.subsOf(itemId);
+      assertFewSubitems(followers, 'moving');
+      for (const sub of followers) {
         writes.push({
           op: 'update',
           path: `boards/${boardId}/items/${sub.id}`,
@@ -415,7 +426,9 @@ export function itemsService(h) {
     ];
     if (groupChanged) {
       // Subitems follow their parent into the group (rules: same group).
-      for (const sub of await env.subsOf(itemId)) {
+      const followers = await env.subsOf(itemId);
+      assertFewSubitems(followers, 'moving');
+      for (const sub of followers) {
         writes.push({
           op: 'update',
           path: `boards/${boardId}/items/${sub.id}`,
@@ -459,7 +472,9 @@ export function itemsService(h) {
     const writes = [restore(itemId, { groupId })];
     if (!item.parentItemId) {
       // Subitems that went away with the parent (same state) come back with it.
-      for (const sub of await env.subsOf(itemId)) {
+      const followers = await env.subsOf(itemId);
+      assertFewSubitems(followers, 'restoring');
+      for (const sub of followers) {
         if (sub.data.state !== from) continue;
         // A subitem trashed on its own, before the parent, stays in the trash.
         if (from === 'deleted' && sub.data.deletedAt && item.deletedAt) {
@@ -491,7 +506,9 @@ export function itemsService(h) {
     const targets = [{ id: itemId }];
     // Subitems follow their parent into the archive or the trash (the web does the same).
     if (!item.parentItemId) {
-      targets.push(...(await env.subsOf(itemId)).filter((d) => d.data.state === 'active'));
+      const followers = (await env.subsOf(itemId)).filter((d) => d.data.state === 'active');
+      assertFewSubitems(followers, 'changing the state of');
+      targets.push(...followers);
     }
     await env.mark(
       targets.map((t) => t.id),
