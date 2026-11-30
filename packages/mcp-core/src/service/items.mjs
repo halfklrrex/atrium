@@ -205,7 +205,7 @@ export function itemsService(h) {
     );
   }
   /** A bulk call: the whole item list is read once. */
-  const snapshotEnv = (docs) => envOver(async () => docs);
+  const snapshotEnv = (docs) => ({ ...envOver(async () => docs), lenient: true });
   /** The single state tools read just the item and its subitems. */
   const directEnv = (boardId) => ({
     async item(id) {
@@ -288,7 +288,7 @@ export function itemsService(h) {
         seen.add(itemId);
         const { writes, result } = await plan(entry, failedIds);
         results[index] = { index, itemId, ok: true, ...result };
-        toCommit.push({ index, writes });
+        if (writes.length > 0) toCommit.push({ index, writes });
       } catch (error) {
         if (!(error instanceof McpUserError)) throw error;
         results[index] = { index, itemId, ok: false, error: error.message };
@@ -502,6 +502,24 @@ export function itemsService(h) {
 
   async function planState(loaded, boardId, itemId, state, env) {
     if (state === 'active') return planRestore(loaded, boardId, itemId, env);
+    if (env.lenient) {
+      // A subitem listed after its parent already went with it: that is a success, not a failure.
+      const existing = await env.item(itemId);
+      if (existing?.parentItemId && existing.state === state) {
+        const parent = await env.item(existing.parentItemId);
+        if (parent?.state === state) {
+          return {
+            writes: [],
+            result: {
+              id: itemId,
+              state,
+              subitemsAlso: 0,
+              note: `already ${state} with its parent`,
+            },
+          };
+        }
+      }
+    }
     const item = await env.activeItem(itemId);
     const targets = [{ id: itemId }];
     // Subitems follow their parent into the archive or the trash (the web does the same).
@@ -520,7 +538,14 @@ export function itemsService(h) {
         path: `boards/${boardId}/items/${t.id}`,
         set: {
           state,
-          deletedAt: state === 'deleted' ? now() : null,
+          // A subitem trashed on its own is stamped a millisecond earlier than its parent's later
+          // trashing, so a restore of the parent can tell it did not go away with it.
+          deletedAt:
+            state === 'deleted'
+              ? item.parentItemId
+                ? new Date(now().getTime() - 1)
+                : now()
+              : null,
           updatedAt: now(),
           updatedBy: uid,
         },

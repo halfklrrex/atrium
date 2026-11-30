@@ -557,6 +557,31 @@ test('the new tools carry the right scope and annotations', async () => {
 
 // ---- review fixes -------------------------------------------------------------------------------
 
+test('a subitem listed with its parent is reported ok, and one trashed on its own stays trashed on restore', async () => {
+  const { client, call } = setup();
+  const both = await call('atrium_set_items_state', {
+    boardId: 'b1',
+    state: 'archived',
+    itemIds: ['i1', 's1'],
+  });
+  assert.equal(both.failed, 0);
+  assert.match(both.results[1].note, /already archived with its parent/);
+  assert.equal(client.commits.length, 1);
+  await call('atrium_set_items_state', { boardId: 'b1', state: 'active', itemIds: ['i1'] });
+  assert.equal(stored(client, 's1').state, 'active');
+
+  // The subitem first, then its parent, in one call: the subitem was trashed on its own.
+  const alone = await call('atrium_set_items_state', {
+    boardId: 'b1',
+    state: 'deleted',
+    itemIds: ['s1', 'i1'],
+  });
+  assert.equal(alone.failed, 0);
+  await call('atrium_set_items_state', { boardId: 'b1', state: 'active', itemIds: ['i1'] });
+  assert.equal(stored(client, 'i1').state, 'active');
+  assert.equal(stored(client, 's1').state, 'deleted', 'trashed on its own, it stays in the trash');
+});
+
 test('an item with too many subitems is refused with a clear reason, not a retry hint', async () => {
   const subs = Object.fromEntries(
     Array.from({ length: 201 }, (_, i) => [
