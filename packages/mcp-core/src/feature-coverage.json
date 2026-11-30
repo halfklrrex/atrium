@@ -136,7 +136,8 @@
         "onUpdateCreated",
         "onReplyCreated",
         "onActivityCreated",
-        "onAutomationWritten"
+        "onAutomationWritten",
+        "onDeletionJobWritten"
       ],
       "excluded": "Firestore trigger that fires on the writes the tools already make; nothing for an agent to call."
     },
