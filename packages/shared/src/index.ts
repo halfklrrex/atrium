@@ -51,3 +51,5 @@ export * from './webhooks';
 export * from './incoming-hooks';
 export * from './privacy';
 export * from './calendar-feeds';
+export * from './calendar/ics';
+export * from './calendar/events';
