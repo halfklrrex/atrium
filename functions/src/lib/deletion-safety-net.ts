@@ -37,6 +37,8 @@ export interface SafetyNetResult {
   nudged: string[];
   /** True when any job could not be restarted (the daily run is then marked failed). */
   failed: boolean;
+  /** True when the due sweeps could not be listed because the index is not ready (retried tomorrow). */
+  sweepsSkipped: boolean;
 }
 
 /** One job failing never skips the others. */
@@ -45,11 +47,23 @@ export async function runDeletionSafetyNet(
   nowMs: number,
   logger: SafetyNetLogger,
 ): Promise<SafetyNetResult> {
-  const result: SafetyNetResult = { started: [], nudged: [], failed: false };
+  const result: SafetyNetResult = { started: [], nudged: [], failed: false, sweepsSkipped: false };
   const touched = new Set<string>();
   const budget = () => DELETION_SAFETY_NET_MAX_JOBS - touched.size;
 
-  const sweeps = await store.listSweepsDue(nowMs, DELETION_SAFETY_NET_MAX_JOBS);
+  // The sweep query needs the composite index `status, notBefore` on `deletionJobs`. Until a deploy has
+  // created it and it has finished building, Firestore answers FAILED_PRECONDITION: the sweeps wait
+  // for the next run, and the restarts below still happen.
+  let sweeps: string[] = [];
+  try {
+    sweeps = await store.listSweepsDue(nowMs, DELETION_SAFETY_NET_MAX_JOBS);
+  } catch (error) {
+    if (!isFailedPrecondition(error)) throw error;
+    result.sweepsSkipped = true;
+    logger.error('Deletion sweeps skipped: the deletionJobs index is missing or still building.', {
+      code: codeOf(error),
+    });
+  }
   for (const jobId of sweeps) {
     if (budget() <= 0) break;
     touched.add(jobId);
@@ -80,6 +94,12 @@ export async function runDeletionSafetyNet(
   });
   return result;
 }
+
+/** gRPC code 9 (`FAILED_PRECONDITION`), which is what a missing or building index returns. */
+const isFailedPrecondition = (error: unknown): boolean => {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === 9 || code === 'failed-precondition' || code === 'FAILED_PRECONDITION';
+};
 
 const codeOf = (error: unknown): string => {
   const code = (error as { code?: unknown } | null)?.code;
