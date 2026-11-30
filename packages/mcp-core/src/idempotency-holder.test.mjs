@@ -81,3 +81,61 @@ test('a late first call that fails cannot delete the pending marker of the retry
   finishB();
   assert.deepEqual(await b, { who: 'B' });
 });
+
+test('an unexpected error keeps the marker until the lease runs out and tags the error', async () => {
+  const store = memoryIdempotencyStore();
+  const service = bareService(store);
+  const args = { name: 'z' };
+  const boom = new Error('deadline exceeded');
+  await assert.rejects(
+    service.runIdempotent('atrium_create_board', 'req-held-0001', args, () => {
+      throw boom;
+    }),
+    (error) => error === boom && error.requestIdHeld === true,
+  );
+  // The key is held: the same call is turned away instead of running (and maybe duplicating).
+  await assert.rejects(
+    service.runIdempotent('atrium_create_board', 'req-held-0001', args, async () => ({ ok: 1 })),
+    /still running/,
+  );
+  // After the lease the same call may run again.
+  clock += 61_000;
+  const again = await service.runIdempotent(
+    'atrium_create_board',
+    'req-held-0001',
+    args,
+    async () => ({
+      ok: 2,
+    }),
+  );
+  assert.deepEqual(again, { ok: 2 });
+});
+
+test('a user error that may have written keeps the marker and tells the agent to check first', async () => {
+  const store = memoryIdempotencyStore();
+  const service = bareService(store);
+  const error = new McpUserError('Partly done.', undefined, 'Call atrium_get_board.');
+  error.mayHaveWritten = true;
+  await assert.rejects(
+    service.runIdempotent('atrium_create_board', 'req-held-0002', { name: 'q' }, () => {
+      throw error;
+    }),
+    (caught) =>
+      caught === error &&
+      /Call atrium_get_board\./.test(caught.hint) &&
+      /NEW requestId/.test(caught.hint),
+  );
+  assert.equal([...store.records.values()][0].state, 'pending');
+});
+
+test('a plain user error that wrote nothing frees the key', async () => {
+  const store = memoryIdempotencyStore();
+  const service = bareService(store);
+  await assert.rejects(
+    service.runIdempotent('atrium_create_board', 'req-held-0003', { name: 'r' }, () => {
+      throw new McpUserError('Bad name.');
+    }),
+    /Bad name/,
+  );
+  assert.equal(store.records.size, 0);
+});

@@ -4,7 +4,7 @@
 export { McpUserError, ID_PATTERN, assertId, userErrorText } from './errors.mjs';
 export { createService, MAX_ITEMS_PER_CALL } from './service.mjs';
 export { REQUEST_ID_TOOLS, defineTools, serverToolNames, toolNamesByDomain } from './tools.mjs';
-export { memoryIdempotencyStore } from './service/idempotency.mjs';
+export { KEY_HELD_HINT, memoryIdempotencyStore } from './service/idempotency.mjs';
 export { CREATABLE_COLUMN_TYPES, convertCellValue, readableCell, toValidCell } from './values.mjs';
 export { findColumn, findGroup, sortedByPosition } from './refs.mjs';
 export {
