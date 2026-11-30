@@ -1,5 +1,6 @@
 import type {
   ApiToken,
+  CalendarFeed,
   Board,
   BoardTemplate,
   BoardView,
@@ -49,6 +50,8 @@ export type NotificationDoc = WithId<Notification>;
 export type McpGrantDoc = WithId<McpGrant>;
 /** `users/{uid}/apiTokens/{id}`: a personal access token's metadata (P8). The token itself is never stored. */
 export type ApiTokenDoc = WithId<ApiToken>;
+/** `users/{uid}/calendarFeeds/{id}`: a calendar subscription feed (CAL-1). No secret and no URL. */
+export type CalendarFeedDoc = WithId<CalendarFeed>;
 /** `boards/{id}/webhooks/{id}`: an outgoing webhook (P8). Board owners read it; no secret. */
 export type WebhookDoc = WithId<Webhook>;
 /** `boards/{id}/incomingHooks/{id}`: an incoming webhook (P8). No URL or secret. */

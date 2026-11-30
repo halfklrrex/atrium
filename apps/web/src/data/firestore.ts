@@ -27,6 +27,7 @@ import {
   type Item,
   type ItemUpdate,
   type ApiToken,
+  type CalendarFeed,
   type IncomingHook,
   type Webhook,
   type McpGrant,
@@ -78,6 +79,7 @@ import type {
   InviteDoc,
   ItemUpdateDoc,
   ApiTokenDoc,
+  CalendarFeedDoc,
   IncomingHookDoc,
   WebhookDoc,
   McpGrantDoc,
@@ -119,6 +121,7 @@ const recentConverter = converter<Recent>();
 const notificationConverter = converter<Notification>();
 const mcpGrantConverter = converter<McpGrant>();
 const apiTokenConverter = converter<ApiToken>();
+const calendarFeedConverter = converter<CalendarFeed>();
 const webhookConverter = converter<Webhook>();
 const incomingHookConverter = converter<IncomingHook>();
 const memberConverter = converter<WorkspaceMember>();
@@ -142,6 +145,7 @@ const COLLECTIONS = {
   notifications: 'notifications',
   mcpGrants: 'mcpGrants',
   apiTokens: 'apiTokens',
+  calendarFeeds: 'calendarFeeds',
 } as const;
 
 /**
@@ -175,6 +179,12 @@ export const refs = {
   /** Personal access tokens (P8). Written only by Cloud Functions; the owner reads their own. */
   apiTokens: (uid: string): CollectionReference<ApiTokenDoc> =>
     collection(db, COLLECTIONS.users, uid, COLLECTIONS.apiTokens).withConverter(apiTokenConverter),
+
+  /** Calendar subscription feeds (CAL-1). Written only by Cloud Functions; the owner reads their own. */
+  calendarFeeds: (uid: string): CollectionReference<CalendarFeedDoc> =>
+    collection(db, COLLECTIONS.users, uid, COLLECTIONS.calendarFeeds).withConverter(
+      calendarFeedConverter,
+    ),
 
   /** Outgoing webhooks of a board (P8). Board owners read them; written only by Cloud Functions. */
   webhooks: (boardId: string): CollectionReference<WebhookDoc> =>
