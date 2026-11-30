@@ -636,7 +636,21 @@
   min-inline-size: 0;
 }
 
-/* Calendar feeds card: the per-row buttons */
+/* Calendar feeds card: the link key under a row, and the per-row buttons */
+.rowMeta {
+  color: var(--secondary-text-color);
+  font: var(--font-text2-normal);
+}
+
+.srOnly {
+  position: absolute;
+  inline-size: var(--border-width);
+  block-size: var(--border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .rowActions {
   display: flex;
   flex-wrap: wrap;
