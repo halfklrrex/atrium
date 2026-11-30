@@ -14,6 +14,7 @@ import {
   UNEXPECTED_MESSAGE,
   WRITES_PAUSED_MESSAGE,
   buildServerFor,
+  dailyLimitMessage,
   stripControlChars,
   type ServerDeps,
 } from './server';
@@ -741,6 +742,17 @@ describe('audit entries', () => {
       items: [{ name: 'One' }, { name: 'Two' }],
     });
     expect(h.store.audit.at(-1)).toMatchObject({ boardId: 'board1', itemId: 'i1', count: 2 });
+  });
+});
+
+describe('dailyLimitMessage', () => {
+  const at = (hour: number, minute: number) => Date.UTC(2026, 10, 30, hour, minute);
+
+  it('rounds the wait to the nearest hour, and uses minutes under two hours', () => {
+    expect(dailyLimitMessage('calls', at(18, 36))).toContain('in about 5 hours');
+    expect(dailyLimitMessage('calls', at(18, 20))).toContain('in about 6 hours');
+    expect(dailyLimitMessage('writes', at(22, 15))).toContain('in about 105 minutes');
+    expect(dailyLimitMessage('writes', at(23, 59))).toContain('in about 1 minute.');
   });
 });
 
