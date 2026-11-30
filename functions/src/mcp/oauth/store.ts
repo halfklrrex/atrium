@@ -88,6 +88,8 @@ export interface McpAuditEntry {
   error?: string;
   /** Short reference shown to the agent for an unexpected error; searchable in the function log. */
   errorId?: string;
+  /** Repeated read-only or paused refusals not written since the previous row of this kind. */
+  suppressed?: number;
   ms?: number;
   expiresAt: number;
 }

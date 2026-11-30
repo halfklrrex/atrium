@@ -29,6 +29,35 @@ export function auditTarget(args: unknown): { targetKind: string; targetId: stri
   return undefined;
 }
 
+/**
+ * Refusals that cost nothing to repeat (a read-only connection or paused writes) would let a
+ * misbehaving agent write one audit row per call. This keeps one row per user, tool and reason per
+ * window and counts the rows it left out, which the next written row reports as `suppressed`.
+ */
+export class RefusalAuditLimiter {
+  private readonly seen = new Map<string, { at: number; suppressed: number }>();
+
+  constructor(private readonly windowMs: number = 60_000) {}
+
+  /** `write: false` means skip the row; otherwise `suppressed` rows were skipped since the last one. */
+  check(key: string, now: number): { write: boolean; suppressed: number } {
+    const entry = this.seen.get(key);
+    if (entry && now - entry.at < this.windowMs) {
+      entry.suppressed += 1;
+      return { write: false, suppressed: 0 };
+    }
+    this.seen.set(key, { at: now, suppressed: 0 });
+    if (this.seen.size > 5000) this.prune(now);
+    return { write: true, suppressed: entry?.suppressed ?? 0 };
+  }
+
+  private prune(now: number): void {
+    for (const [key, entry] of this.seen) {
+      if (now - entry.at >= this.windowMs) this.seen.delete(key);
+    }
+  }
+}
+
 /** An id the audit may keep (a string cut to 64 characters), or `undefined`. */
 const idOf = (value: unknown): string | undefined =>
   typeof value === 'string' && value !== '' ? value.slice(0, 64) : undefined;
@@ -65,6 +94,8 @@ export async function auditToolCall(
     result?: unknown;
     /** The short reference of an unexpected error, also in the server log. */
     errorId?: string;
+    /** Refusal rows left out since the last written one (see `RefusalAuditLimiter`). */
+    suppressed?: number;
   },
 ): Promise<void> {
   const target = auditTarget(call.args);
@@ -85,6 +116,7 @@ export async function auditToolCall(
     ok: call.error === undefined,
     ...(call.error ? { error: call.error } : {}),
     ...(call.errorId ? { errorId: call.errorId } : {}),
+    ...(call.suppressed ? { suppressed: call.suppressed } : {}),
     ms: call.ms,
   });
 }

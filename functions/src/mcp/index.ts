@@ -2,6 +2,7 @@ import { onRequest } from 'firebase-functions/v2/https';
 import { db } from '../lib/admin';
 import { createAdminClient } from './admin-client';
 import { connectorEnabled, createMcpApp } from './app';
+import { RefusalAuditLimiter } from './audit-tools';
 import { createConnectorFlags, MCP_CONFIG_PATH } from './kill-switch';
 import { MinuteLimiter, adminUsageStore } from './limits';
 import { adminMcpStore } from './oauth/admin-store';
@@ -57,6 +58,7 @@ const app = createMcpApp({
     audit: store,
     now: Date.now,
     writesEnabled: () => flags.writesEnabled(),
+    refusalAudit: new RefusalAuditLimiter(),
   },
 });
 
