@@ -10,6 +10,9 @@ import type { CalendarFeedStore } from './store';
  */
 
 export const PAUSE_PER_RUN = 200;
+/** Documents read per page, and pages per mode and run (so a run reads at most 8,000 per mode). */
+export const PAUSE_PAGE_SIZE = 200;
+export const PAUSE_MAX_PAGES = 40;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface PauseLogger {
@@ -22,6 +25,34 @@ const isMissingIndex = (error: unknown): boolean => {
   return code === 9 || code === 'failed-precondition';
 };
 
+/**
+ * Walks the candidate feeds page by page, so feeds that are already paused (they stay in the
+ * collection-group range forever) never use up the run's quota: only qualifying ones count.
+ */
+async function collectIdle(
+  store: CalendarFeedStore,
+  cutoffMs: number,
+): Promise<Array<{ uid: string; feedId: string }>> {
+  const idle: Array<{ uid: string; feedId: string }> = [];
+  for (const mode of ['fetched', 'never'] as const) {
+    let after: string | null = null;
+    for (let page = 0; page < PAUSE_MAX_PAGES && idle.length < PAUSE_PER_RUN; page += 1) {
+      const { feeds, next } = await store.listIdleFeedsPage({
+        cutoffMs,
+        mode,
+        after,
+        pageSize: PAUSE_PAGE_SIZE,
+      });
+      for (const f of feeds) {
+        if (f.qualifies && idle.length < PAUSE_PER_RUN) idle.push({ uid: f.uid, feedId: f.feedId });
+      }
+      if (next === null) break;
+      after = next;
+    }
+  }
+  return idle;
+}
+
 /** Resolves with how many feeds were paused. */
 export async function pauseIdleCalendarFeeds(
   store: CalendarFeedStore,
@@ -30,7 +61,7 @@ export async function pauseIdleCalendarFeeds(
 ): Promise<number> {
   let idle: Array<{ uid: string; feedId: string }>;
   try {
-    idle = await store.listIdleFeeds(now - CALENDAR_FEED_PAUSE_AFTER_DAYS * DAY_MS, PAUSE_PER_RUN);
+    idle = await collectIdle(store, now - CALENDAR_FEED_PAUSE_AFTER_DAYS * DAY_MS);
   } catch (error) {
     if (isMissingIndex(error)) {
       logger.warn('Calendar feed pause skipped: the calendarFeeds index is not ready yet.');

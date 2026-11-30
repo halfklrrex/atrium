@@ -76,9 +76,21 @@ export interface CalendarFeedStore {
   getAccountStatus(uid: string): Promise<AccountStatus | null>;
   touchLastFetched(uid: string, feedId: string, now: number): Promise<void>;
   /**
-   * Feeds not paused whose last fetch (or creation, when never fetched) is before `cutoffMs`,
-   * at most `limit`. May throw a Firestore `FAILED_PRECONDITION` while the index is still building.
+   * One page of the feeds a daily pause may touch, ordered by document path. `fetched` pages through
+   * feeds fetched before `cutoffMs`, `never` through feeds never fetched (`lastFetchedAt` null). A row
+   * `qualifies` when it is not paused and idle by the 180-day rule (never fetched: created before
+   * the cutoff). Paused feeds are returned too (with `qualifies: false`) so a caller can page past
+   * them: no composite index is needed. `next` is the cursor for the following page, or null at the
+   * end. May throw a Firestore `FAILED_PRECONDITION` while the index is still building.
    */
-  listIdleFeeds(cutoffMs: number, limit: number): Promise<Array<{ uid: string; feedId: string }>>;
+  listIdleFeedsPage(args: {
+    cutoffMs: number;
+    mode: 'fetched' | 'never';
+    after: string | null;
+    pageSize: number;
+  }): Promise<{
+    feeds: Array<{ uid: string; feedId: string; qualifies: boolean }>;
+    next: string | null;
+  }>;
   pauseFeed(uid: string, feedId: string, now: number): Promise<void>;
 }
