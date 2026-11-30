@@ -178,7 +178,11 @@ for (const theme of ['light', 'dark'] as const) {
         await page.goto(`/workspaces/${IDS.personalWorkspace}`);
         await appReady(page);
         await page.getByRole('main').getByRole('button', { name: 'Workspace options' }).click();
-        await page.getByRole('menuitem', { name: 'Workspace settings' }).click();
+        // Vibe menu items only react once the pointer has settled on them.
+        const settings = page.getByRole('menuitem', { name: 'Workspace settings' });
+        await settings.hover();
+        await settings.click({ delay: 100 });
+        await expect(page.getByRole('dialog', { name: 'Workspace settings' })).toBeVisible();
         await page.getByRole('button', { name: 'Delete workspace' }).click();
         const dialog = page.getByRole('dialog', { name: /^Delete / });
         await expect(dialog.getByLabel('Type the workspace name to confirm')).toBeVisible();
