@@ -5,7 +5,7 @@ import {
   WEBHOOK_DISABLE_AFTER_FAILURES,
   WEBHOOK_RETRY_DELAYS_MS,
 } from '@atrium/shared';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { AuthContext, type AuthContextValue } from '../../auth/auth-context';
@@ -17,6 +17,8 @@ import {
   API_DAILY_WRITES,
   API_ERROR_CODES,
   API_ROUTES,
+  CALENDAR_FEED_FACTS,
+  CALENDAR_FEED_RESPONSES,
   CURL_INCOMING_HOOK,
   CURL_READ,
   INCOMING_HOOK_FACTS,
@@ -75,6 +77,7 @@ describe('DevelopersPage', () => {
       'Idempotency',
       'Webhooks',
       'Incoming webhooks',
+      'Calendar feeds',
       'OpenAPI',
     ]) {
       expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument();
@@ -164,5 +167,24 @@ describe('DevelopersPage', () => {
     const text = container.textContent ?? '';
     expect(text).not.toMatch(/halfklrrex|gmail|lepetitchat/i);
     expect(text).not.toMatch(/[\w.+-]+@[\w-]+\.\w+/);
+  });
+
+  it('documents calendar feeds, with limits pinned to the source values', () => {
+    renderSignedOut();
+    expect(CALENDAR_FEED_FACTS).toMatchObject({
+      maxFeeds: 10,
+      callsPerMinute: 60,
+      dailyCalls: 2000,
+      pauseAfterDays: 180,
+    });
+    expect(CALENDAR_FEED_FACTS.baseUrl).toBe('https://atrium-workboards.web.app/api/calendar/');
+    const section = within(screen.getByRole('region', { name: 'Calendar feeds' }));
+    expect(section.getByText('10 feeds per person.')).toBeInTheDocument();
+    expect(section.getByText(/60 requests a minute and 2,000 a day per feed/)).toBeInTheDocument();
+    const answers = screen.getByRole('region', { name: 'Calendar feed answers' });
+    for (const { status } of CALENDAR_FEED_RESPONSES) expect(answers).toHaveTextContent(status);
+    for (const link of screen.getAllByRole('link', { name: 'Calendar feeds' })) {
+      expect(link).toHaveAttribute('href', '#dev-calendar');
+    }
   });
 });
