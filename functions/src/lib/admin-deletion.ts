@@ -443,6 +443,10 @@ export function adminDeletionStore(firestore: Firestore): DeletionStore {
           ownerUid,
         );
         if (decision === 'seal') {
+          // Pending invites are revoked in the same transaction: an invite that outlived the seal
+          // must not bring a new member into a workspace that is being deleted (reads before writes).
+          const pending = await tx.get(ref.collection('invites').where('status', '==', 'pending'));
+          for (const invite of pending.docs) tx.update(invite.ref, { status: 'revoked' });
           // From here no rule grants anything inside the workspace: every one goes through `isWsMember`.
           tx.update(ref, {
             memberIds: [],

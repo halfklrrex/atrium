@@ -300,6 +300,11 @@ export class FakeDeletionStore implements DeletionStore {
     if (decision === 'seal') {
       const ws = this.db.get(`workspaces/${workspaceId}`) as Doc;
       this.destroy(`seal:${workspaceId}`);
+      for (const [path, invite] of this.db.docs) {
+        if (path.startsWith(`workspaces/${workspaceId}/invites/`) && invite.status === 'pending') {
+          invite.status = 'revoked';
+        }
+      }
       ws.memberIds = [];
       ws.roles = {};
       ws.deletingAt = this.nowMs;
