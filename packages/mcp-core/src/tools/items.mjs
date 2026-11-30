@@ -40,6 +40,82 @@ export const itemTools = (service) => [
     run: (args) => service.updateItem(args),
   }),
   read({
+    name: 'atrium_get_item',
+    description:
+      'Read-only. Returns one active item or subitem by id: name, group, state, values keyed by column title (the same readable ' +
+      'format as atrium_get_board), whether it has a description, and its subitems. boardId is optional: without it the item is ' +
+      'looked up on the boards you can read (slower), so pass it when you know it. Archived and trashed items are listed with ' +
+      'atrium_find_items state, not read here.' +
+      UNTRUSTED,
+    inputSchema: { itemId: id, boardId: id.optional() },
+    run: (args) => service.getItem({ ...args, byTitle: true }),
+  }),
+  change({
+    name: 'atrium_update_items',
+    description:
+      `Changes up to ${MAX_ITEMS_PER_CALL} items or subitems of one board in one call. Each entry is what atrium_update_item takes: ` +
+      'itemId plus name, group (items only) and/or values, with the same rules (null clears a cell except on a required column; locked, ' +
+      'calculated and managed columns are refused). Every item is checked on its own: a refused item reports its exact reason and the ' +
+      'others still go through. Returns succeeded, failed and one result per item (index, itemId, ok, updated or error). ' +
+      'dryRun true checks everything and writes nothing. Give each item once.',
+    inputSchema: {
+      boardId: id,
+      items: z
+        .array(
+          z.object({
+            itemId: id,
+            name: z.string().trim().min(1).max(500).optional(),
+            group: ref.optional(),
+            values: cellValues.optional(),
+          }),
+        )
+        .min(1)
+        .max(MAX_ITEMS_PER_CALL),
+      dryRun: z.boolean().optional().describe('Default false. Check only; nothing is written.'),
+    },
+    run: (args) => service.updateItems(args),
+  }),
+  change({
+    name: 'atrium_set_items_state',
+    description:
+      `Archives, trashes (deleted) or restores (active) up to ${MAX_ITEMS_PER_CALL} items or subitems of one board in one call, like ` +
+      'atrium_archive_item, atrium_delete_item and atrium_restore_item (an item takes its subitems along). Never a hard delete. ' +
+      'Find archived or trashed ids with atrium_find_items state. Every item is checked on its own: a refused item reports its ' +
+      'reason and the others still go through. Returns succeeded, failed and one result per item. dryRun true writes nothing.',
+    inputSchema: {
+      boardId: id,
+      itemIds: z.array(id).min(1).max(MAX_ITEMS_PER_CALL),
+      state: z.enum(['archived', 'deleted', 'active']),
+      dryRun: z.boolean().optional().describe('Default false. Check only; nothing is written.'),
+    },
+    run: (args) => service.setItemsState(args),
+  }),
+  change({
+    name: 'atrium_move_items',
+    description:
+      `Moves up to ${MAX_ITEMS_PER_CALL} items of one board to groups and places in one call, in the order given (each move sees the ` +
+      'earlier ones). Each entry is what atrium_move_item takes: itemId plus group, and position first or last, or beforeItemId / ' +
+      'afterItemId. Subitems follow their parent. Every item is checked on its own: a refused item reports its reason and the others ' +
+      'still go through. Returns succeeded, failed and one result per item. dryRun true writes nothing.',
+    inputSchema: {
+      boardId: id,
+      moves: z
+        .array(
+          z.object({
+            itemId: id,
+            group: ref.optional(),
+            position: z.enum(['first', 'last']).optional(),
+            beforeItemId: id.optional(),
+            afterItemId: id.optional(),
+          }),
+        )
+        .min(1)
+        .max(MAX_ITEMS_PER_CALL),
+      dryRun: z.boolean().optional().describe('Default false. Check only; nothing is written.'),
+    },
+    run: (args) => service.moveItems(args),
+  }),
+  read({
     name: 'atrium_get_item_description',
     description:
       "Read-only. Returns an item's rich-text description as markdown (plus plain text and the names of any " +
@@ -156,7 +232,9 @@ export const itemTools = (service) => [
   read({
     name: 'atrium_find_items',
     description:
-      'Read-only. Finds active top-level items of a board: name contains text (case-insensitive), optionally in one group, ' +
+      'Read-only. Finds top-level items of a board (active by default; state archived or deleted lists the archive or the trash, ' +
+      'with subitems that were archived or trashed on their own, so atrium_restore_item and atrium_set_items_state can bring them back): ' +
+      'name contains text (case-insensitive), optionally in one group, ' +
       'and/or where columns equal a value (where: [{column, equals}]; equals is the readable cell text, a status label, a person uid, ' +
       'true/false, a number, or null for empty). All filters must match. Paged: pass nextOffset as offset for the next page.' +
       UNTRUSTED,
@@ -175,6 +253,7 @@ export const itemTools = (service) => [
         .optional(),
       limit: z.number().int().min(1).max(100).optional().describe('Default 25.'),
       offset: z.number().int().min(0).optional(),
+      state: z.enum(['active', 'archived', 'deleted']).optional().describe('Default active.'),
     },
     run: (args) => service.findItems(args),
   }),

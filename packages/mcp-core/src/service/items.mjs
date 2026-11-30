@@ -149,10 +149,368 @@ export function itemsService(h) {
   }
   const locateItem = async (args) => ({ boardId: (await locate(args)).boardId });
 
+  // ---- shared planners: one item's writes, used by the single tools and the bulk ones -------------
+
+  const notFound = (itemId) =>
+    new McpUserError(`Item "${itemId}" was not found on this board.`, 'not_found');
+  const assertActive = (itemId, data) => {
+    if (!data) throw notFound(itemId);
+    if (data.state !== 'active')
+      throw new McpUserError(`Item "${itemId}" is ${data.state}.`, 'not_found');
+    return data;
+  };
+
+  /** What the planners read: a board's item docs, kept in memory and updated as the plan advances. */
+  function envOver(getDocs) {
+    let index;
+    const byId = async () => (index ??= new Map((await getDocs()).map((d) => [d.id, d])));
+    return {
+      docs: getDocs,
+      async item(id) {
+        return (await byId()).get(id)?.data ?? null;
+      },
+      async activeItem(id) {
+        assertId(id, 'itemId');
+        return assertActive(id, (await byId()).get(id)?.data);
+      },
+      async subsOf(id) {
+        return (await getDocs()).filter((d) => d.data.parentItemId === id);
+      },
+      async positionsIn(groupId, exceptId) {
+        return (await getDocs())
+          .filter((d) => d.id !== exceptId && !d.data.parentItemId && d.data.groupId === groupId)
+          .map((d) => d.data.position);
+      },
+      /** Records a move, so the next item of a bulk call sees the new place. */
+      async moved(id, groupId, position) {
+        const doc = (await byId()).get(id);
+        if (doc) {
+          doc.data.groupId = groupId;
+          if (position !== undefined) doc.data.position = position;
+        }
+        for (const sub of await this.subsOf(id)) sub.data.groupId = groupId;
+      },
+      async mark(ids, state) {
+        const map = await byId();
+        for (const id of ids) if (map.has(id)) map.get(id).data.state = state;
+      },
+    };
+  }
+  /** One call's single item: reads the board's items only when a move needs them. */
+  function lazyEnv(boardId) {
+    let docs;
+    return envOver(
+      async () =>
+        (docs ??= await itemsOf(boardId, ['groupId', 'position', 'parentItemId', 'state'])),
+    );
+  }
+  /** A bulk call: the whole item list is read once. */
+  const snapshotEnv = (docs) => envOver(async () => docs);
+  /** The single state tools read just the item and its subitems. */
+  const directEnv = (boardId) => ({
+    async item(id) {
+      assertId(id, 'itemId');
+      return client.getDoc(`boards/${boardId}/items/${id}`);
+    },
+    async activeItem(id) {
+      return assertActive(id, await this.item(id));
+    },
+    subsOf: (id) => subitemDocs(boardId, id, { active: false }),
+    async mark() {},
+  });
+
+  const COMMIT_CHUNK = 450; // Firestore allows 500 writes per commit; an item's writes are never split.
+
+  function checkBulk(list, what) {
+    if (list.length === 0 || list.length > MAX_ITEMS_PER_CALL) {
+      throw new McpUserError(`Give between 1 and ${MAX_ITEMS_PER_CALL} ${what} per call.`);
+    }
+    return list;
+  }
+
+  const failureText = (error) =>
+    error instanceof McpUserError ? error.message : 'The write failed; try this item again.';
+
+  /** Commits per-item write groups in as few commits as fit; a failing commit is retried item by item. */
+  async function commitEntries(entries) {
+    const failures = new Map();
+    const chunks = [];
+    let current = [];
+    let size = 0;
+    for (const entry of entries) {
+      if (size + entry.writes.length > COMMIT_CHUNK && current.length > 0) {
+        chunks.push(current);
+        current = [];
+        size = 0;
+      }
+      current.push(entry);
+      size += entry.writes.length;
+    }
+    if (current.length > 0) chunks.push(current);
+    for (const chunk of chunks) {
+      try {
+        await client.commit(chunk.flatMap((e) => e.writes));
+      } catch (error) {
+        if (chunk.length === 1) {
+          failures.set(chunk[0].index, failureText(error));
+          continue;
+        }
+        for (const entry of chunk) {
+          try {
+            await client.commit(entry.writes);
+          } catch (inner) {
+            failures.set(entry.index, failureText(inner));
+          }
+        }
+      }
+    }
+    return failures;
+  }
+
+  /**
+   * Runs `plan(entry)` for each entry, collecting a per-item result: a refused item reports its reason
+   * and never stops the others. Without `dryRun` the planned writes are committed at the end.
+   */
+  async function runBulk(entries, dryRun, plan) {
+    const results = new Array(entries.length);
+    const toCommit = [];
+    const seen = new Set();
+    for (const [index, entry] of entries.entries()) {
+      const itemId = entry.itemId;
+      try {
+        if (seen.has(itemId)) {
+          throw new McpUserError(
+            `Item "${itemId}" appears twice in this call; give each item once.`,
+          );
+        }
+        seen.add(itemId);
+        const { writes, result } = await plan(entry);
+        results[index] = { index, itemId, ok: true, ...result };
+        toCommit.push({ index, writes });
+      } catch (error) {
+        if (!(error instanceof McpUserError)) throw error;
+        results[index] = { index, itemId, ok: false, error: error.message };
+      }
+    }
+    if (!dryRun) {
+      for (const [index, message] of await commitEntries(toCommit)) {
+        results[index] = { index, itemId: entries[index].itemId, ok: false, error: message };
+      }
+    }
+    const failed = results.filter((r) => !r.ok).length;
+    return { dryRun, succeeded: results.length - failed, failed, results };
+  }
+
+  async function planUpdate(loaded, boardId, itemId, item, { name, group, values }, env) {
+    const isSub = Boolean(item.parentItemId);
+    const columns = columnsForItem(loaded.board, item);
+    const cells = await convertValues(loaded, values, columns, { item: { ...item, id: itemId } });
+    assertRequiredKept(loaded, columns, item, cells);
+    let groupId;
+    let position;
+    if (group !== undefined && isSub) {
+      throw new McpUserError("A subitem stays in its parent's group; move the parent instead.");
+    }
+    if (group !== undefined) {
+      groupId = findGroup(loaded.board, group).id;
+      if (groupId !== item.groupId) {
+        position = positionAfter(await env.positionsIn(groupId, itemId));
+      } else {
+        groupId = undefined;
+      }
+    }
+    if (name === undefined && groupId === undefined && Object.keys(cells).length === 0) {
+      throw new McpUserError('Nothing to change: give a name, a group or values.');
+    }
+    const { set, remove } = buildItemPatch({ uid, now: now(), name, groupId, position, cells });
+    const writes = [{ op: 'update', path: `boards/${boardId}/items/${itemId}`, set, remove }];
+    if (groupId !== undefined) {
+      // Subitems follow their parent into the group, like the web's move (rules: same group).
+      for (const sub of await env.subsOf(itemId)) {
+        writes.push({
+          op: 'update',
+          path: `boards/${boardId}/items/${sub.id}`,
+          set: { groupId, updatedAt: ts(now()), updatedBy: uid },
+          remove: [],
+        });
+      }
+      await env.moved(itemId, groupId, position);
+    }
+    return {
+      writes,
+      result: {
+        id: itemId,
+        updated: [...Object.keys(set), ...remove].filter((k) => !k.startsWith('updated')),
+      },
+    };
+  }
+
+  async function planMove(
+    loaded,
+    boardId,
+    itemId,
+    item,
+    { group, position, beforeItemId, afterItemId },
+    env,
+  ) {
+    const placements = [position, beforeItemId, afterItemId].filter((p) => p !== undefined);
+    if (placements.length > 1) {
+      throw new McpUserError('Give one of position, beforeItemId or afterItemId, not several.');
+    }
+    if (position !== undefined && position !== 'first' && position !== 'last') {
+      throw new McpUserError('position is "first" or "last".');
+    }
+    const isSub = Boolean(item.parentItemId);
+    if (isSub && group !== undefined) {
+      throw new McpUserError("A subitem stays in its parent's group; move the parent instead.");
+    }
+    const targetGroupId =
+      group !== undefined && !isSub ? findGroup(loaded.board, group).id : item.groupId;
+    const siblings = (await env.docs())
+      .filter(
+        (d) =>
+          d.id !== itemId &&
+          d.data.state === 'active' &&
+          (isSub
+            ? d.data.parentItemId === item.parentItemId
+            : !d.data.parentItemId && d.data.groupId === targetGroupId),
+      )
+      .sort((a, b) => (a.data.position < b.data.position ? -1 : 1));
+    const anchorId = beforeItemId ?? afterItemId;
+    let before = null;
+    let after = null;
+    if (anchorId !== undefined) {
+      assertId(anchorId, beforeItemId !== undefined ? 'beforeItemId' : 'afterItemId');
+      const at = siblings.findIndex((d) => d.id === anchorId);
+      if (at < 0) {
+        throw new McpUserError(
+          `Item "${anchorId}" is not an active ${isSub ? 'sibling subitem' : 'item of the target group'}.`,
+        );
+      }
+      const edge = beforeItemId !== undefined ? at : at + 1; // index of the first item after the gap
+      before = siblings[edge - 1]?.data.position ?? null;
+      after = siblings[edge]?.data.position ?? null;
+    } else if (position === 'first') {
+      after = siblings[0]?.data.position ?? null;
+    } else {
+      before = siblings.at(-1)?.data.position ?? null;
+    }
+    const newPosition = positionBetween(before, after);
+    const groupChanged = targetGroupId !== item.groupId;
+    const writes = [
+      {
+        op: 'update',
+        path: `boards/${boardId}/items/${itemId}`,
+        set: {
+          ...(groupChanged ? { groupId: targetGroupId } : {}),
+          position: newPosition,
+          updatedAt: ts(now()),
+          updatedBy: uid,
+        },
+        remove: [],
+      },
+    ];
+    if (groupChanged) {
+      // Subitems follow their parent into the group (rules: same group).
+      for (const sub of await env.subsOf(itemId)) {
+        writes.push({
+          op: 'update',
+          path: `boards/${boardId}/items/${sub.id}`,
+          set: { groupId: targetGroupId, updatedAt: ts(now()), updatedBy: uid },
+          remove: [],
+        });
+      }
+    }
+    await env.moved(itemId, targetGroupId, newPosition);
+    const title = loaded.board.groups.find((g) => g.id === targetGroupId)?.title ?? targetGroupId;
+    return {
+      writes,
+      result: { id: itemId, group: title, position: newPosition, subitemsAlso: writes.length - 1 },
+    };
+  }
+
+  async function planRestore(loaded, boardId, itemId, env) {
+    const item = await env.item(itemId);
+    if (!item) throw notFound(itemId);
+    if (item.state === 'active') throw new McpUserError(`Item "${itemId}" is already active.`);
+    if (!['archived', 'deleted'].includes(item.state)) {
+      throw new McpUserError(`Item "${itemId}" is ${item.state} and cannot be restored.`);
+    }
+    const from = item.state;
+    const groups = sortedByPosition(loaded.board.groups);
+    let groupId = item.groupId;
+    if (item.parentItemId) {
+      const parent = await env.item(item.parentItemId);
+      if (!parent || parent.state !== 'active') {
+        throw new McpUserError('Restore the parent item first; a subitem comes back under it.');
+      }
+      groupId = parent.groupId;
+    } else if (!groups.some((g) => g.id === groupId)) {
+      groupId = groups[0].id; // the group was deleted meanwhile
+    }
+    const restore = (id, extra = {}) => ({
+      op: 'update',
+      path: `boards/${boardId}/items/${id}`,
+      set: { state: 'active', deletedAt: null, updatedAt: now(), updatedBy: uid, ...extra },
+    });
+    const writes = [restore(itemId, groupId !== item.groupId ? { groupId } : {})];
+    if (!item.parentItemId) {
+      // Subitems that went away with the parent (same state) come back with it.
+      for (const sub of await env.subsOf(itemId)) {
+        if (sub.data.state !== from) continue;
+        // A subitem trashed on its own, before the parent, stays in the trash.
+        if (from === 'deleted' && sub.data.deletedAt && item.deletedAt) {
+          if (millis(sub.data.deletedAt) < millis(item.deletedAt)) continue;
+        }
+        writes.push(restore(sub.id, { groupId }));
+      }
+    }
+    await env.mark(
+      writes.map((w) => w.path.split('/').at(-1)),
+      'active',
+    );
+    return {
+      writes,
+      result: {
+        id: itemId,
+        restoredFrom: from,
+        group: groups.find((g) => g.id === groupId)?.title ?? groupId,
+        subitemsAlso: writes.length - 1,
+      },
+    };
+  }
+
+  async function planState(loaded, boardId, itemId, state, env) {
+    if (state === 'active') return planRestore(loaded, boardId, itemId, env);
+    const item = await env.activeItem(itemId);
+    const targets = [{ id: itemId }];
+    // Subitems follow their parent into the archive or the trash (the web does the same).
+    if (!item.parentItemId) {
+      targets.push(...(await env.subsOf(itemId)).filter((d) => d.data.state === 'active'));
+    }
+    await env.mark(
+      targets.map((t) => t.id),
+      state,
+    );
+    return {
+      writes: targets.map((t) => ({
+        op: 'update',
+        path: `boards/${boardId}/items/${t.id}`,
+        set: {
+          state,
+          deletedAt: state === 'deleted' ? now() : null,
+          updatedAt: now(),
+          updatedBy: uid,
+        },
+      })),
+      result: { id: itemId, state, subitemsAlso: targets.length - 1 },
+    };
+  }
+
   return {
     locateItem,
     /** One item or subitem with its cells keyed by column id and by title, subitems nested. */
-    async getItem({ itemId, boardId }) {
+    async getItem({ itemId, boardId, byTitle = false }) {
       const located = await locate({ itemId, boardId });
       const { board, workspaceId, item } = located;
       const isSub = Boolean(item.parentItemId);
@@ -170,11 +528,18 @@ export function itemsService(h) {
         parentItemId: d.data.parentItemId ?? null,
         createdAt: iso(d.data.createdAt),
         updatedAt: iso(d.data.updatedAt),
-        values: readValues(context, d, cols, (c) => c.id),
-        valuesByTitle: readValues(context, d, cols, (c) => titles.get(c.id) ?? c.title),
+        ...(byTitle
+          ? { values: readValues(context, d, cols, (c) => titles.get(c.id) ?? c.title) }
+          : {
+              values: readValues(context, d, cols, (c) => c.id),
+              valuesByTitle: readValues(context, d, cols, (c) => titles.get(c.id) ?? c.title),
+            }),
       });
       return {
         ...shape(doc, columns),
+        ...(byTitle
+          ? { state: item.state, hasDescription: (item.description ?? null) !== null }
+          : {}),
         boardId: located.boardId,
         workspaceId,
         group: { id: item.groupId, title: groupTitle },
@@ -191,6 +556,7 @@ export function itemsService(h) {
       limit = 25,
       offset = 0,
       uniqueTitles = false,
+      state = 'active',
     }) {
       const { board } = await loadBoard(boardId, 'read');
       const groupId = group !== undefined ? findGroup(board, group).id : null;
@@ -223,11 +589,15 @@ export function itemsService(h) {
       };
       const groupTitle = new Map(board.groups.map((g) => [g.id, g.title]));
       const groupOrder = new Map(sortedByPosition(board.groups).map((g, i) => [g.id, i]));
-      const found = (await itemsOf(boardId))
+      // Only the rows in the asked state are read (one equality filter, no composite index).
+      const stateDocs = await client.runQuery(`boards/${boardId}/items`, { state });
+      const inState = new Set(stateDocs.map((d) => d.id));
+      const found = stateDocs
         .filter(
           (d) =>
-            d.data.state === 'active' &&
-            !d.data.parentItemId &&
+            // A subitem shows up only when it left alone (its parent is not in the same state), so a
+            // trashed item's own subitems do not crowd the list; restoring the parent brings them back.
+            (!d.data.parentItemId || (state !== 'active' && !inState.has(d.data.parentItemId))) &&
             (groupId === null || d.data.groupId === groupId) &&
             (needle === '' ||
               String(d.data.name ?? '')
@@ -251,9 +621,12 @@ export function itemsService(h) {
         seq: d.data.seq ?? null,
         name: d.data.name,
         group: groupTitle.get(d.data.groupId) ?? d.data.groupId,
+        ...(state !== 'active' ? { state: d.data.state } : {}),
+        ...(d.data.parentItemId ? { parentItemId: d.data.parentItemId } : {}),
         values: readValues(context, d, board.columns, (c) => rowTitles?.get(c.id) ?? c.title),
       }));
       return {
+        state,
         ...(context.notes?.length ? { notes: context.notes } : {}),
         total: found.length,
         offset,
@@ -308,177 +681,64 @@ export function itemsService(h) {
     async updateItem({ boardId, itemId, name, group, values }) {
       const loaded = await loadBoard(boardId, 'edit');
       const item = await loadItem(boardId, itemId);
-      const isSub = Boolean(item.parentItemId);
-      const columns = columnsForItem(loaded.board, item);
-      const cells = await convertValues(loaded, values, columns, { item: { ...item, id: itemId } });
-      assertRequiredKept(loaded, columns, item, cells);
-      let groupId;
-      let position;
-      if (group !== undefined && isSub) {
-        throw new McpUserError("A subitem stays in its parent's group; move the parent instead.");
-      }
-      if (group !== undefined) {
-        groupId = findGroup(loaded.board, group).id;
-        if (groupId !== item.groupId) {
-          const docs = await itemsOf(boardId, ['groupId', 'position', 'parentItemId']);
-          const positions = docs
-            .filter((d) => d.id !== itemId && !d.data.parentItemId && d.data.groupId === groupId)
-            .map((d) => d.data.position);
-          position = positionAfter(positions);
-        } else {
-          groupId = undefined;
-        }
-      }
-      if (name === undefined && groupId === undefined && Object.keys(cells).length === 0) {
-        throw new McpUserError('Nothing to change: give a name, a group or values.');
-      }
-      const { set, remove } = buildItemPatch({
-        uid,
-        now: now(),
-        name,
-        groupId,
-        position,
-        cells,
-      });
-      const writes = [{ op: 'update', path: `boards/${boardId}/items/${itemId}`, set, remove }];
-      if (groupId !== undefined) {
-        // Subitems follow their parent into the group, like the web's move (rules: same group).
-        for (const sub of await subitemDocs(boardId, itemId, { active: false })) {
-          writes.push({
-            op: 'update',
-            path: `boards/${boardId}/items/${sub.id}`,
-            set: { groupId, updatedAt: ts(now()), updatedBy: uid },
-            remove: [],
-          });
-        }
-      }
+      const { writes, result } = await planUpdate(
+        loaded,
+        boardId,
+        itemId,
+        item,
+        { name, group, values },
+        lazyEnv(boardId),
+      );
       await client.commit(writes);
-      return {
-        id: itemId,
-        updated: [...Object.keys(set), ...remove].filter((k) => !k.startsWith('updated')),
-      };
+      return result;
+    },
+    async updateItems({ boardId, items, dryRun = false }) {
+      const loaded = await loadBoard(boardId, 'edit');
+      const entries = checkBulk(items, 'items');
+      const env = snapshotEnv(await itemsOf(boardId));
+      return runBulk(entries, dryRun, async (entry) => {
+        const item = await env.activeItem(entry.itemId);
+        const { writes, result } = await planUpdate(
+          loaded,
+          boardId,
+          entry.itemId,
+          item,
+          entry,
+          env,
+        );
+        return { writes, result: { updated: result.updated } };
+      });
     },
     async restoreItem({ boardId, itemId }) {
       const loaded = await loadBoard(boardId, 'edit');
-      assertId(itemId, 'itemId');
-      const item = await client.getDoc(`boards/${boardId}/items/${itemId}`);
-      if (!item)
-        throw new McpUserError(`Item "${itemId}" was not found on this board.`, 'not_found');
-      if (item.state === 'active') throw new McpUserError(`Item "${itemId}" is already active.`);
-      if (!['archived', 'deleted'].includes(item.state)) {
-        throw new McpUserError(`Item "${itemId}" is ${item.state} and cannot be restored.`);
-      }
-      const groups = sortedByPosition(loaded.board.groups);
-      let groupId = item.groupId;
-      if (item.parentItemId) {
-        const parent = await client.getDoc(`boards/${boardId}/items/${item.parentItemId}`);
-        if (!parent || parent.state !== 'active') {
-          throw new McpUserError('Restore the parent item first; a subitem comes back under it.');
-        }
-        groupId = parent.groupId;
-      } else if (!groups.some((g) => g.id === groupId)) {
-        groupId = groups[0].id; // the group was deleted meanwhile
-      }
-      const restore = (id, extra = {}) => ({
-        op: 'update',
-        path: `boards/${boardId}/items/${id}`,
-        set: { state: 'active', deletedAt: null, updatedAt: now(), updatedBy: uid, ...extra },
-      });
-      const writes = [restore(itemId, groupId !== item.groupId ? { groupId } : {})];
-      if (!item.parentItemId) {
-        // Subitems that went away with the parent (same state) come back with it.
-        for (const sub of await subitemDocs(boardId, itemId, { active: false })) {
-          if (sub.data.state !== item.state) continue;
-          // A subitem trashed on its own, before the parent, stays in the trash.
-          if (item.state === 'deleted' && sub.data.deletedAt && item.deletedAt) {
-            if (millis(sub.data.deletedAt) < millis(item.deletedAt)) continue;
-          }
-          writes.push(restore(sub.id, { groupId }));
-        }
-      }
+      const { writes, result } = await planRestore(loaded, boardId, itemId, directEnv(boardId));
       await client.commit(writes);
-      return {
-        id: itemId,
-        restoredFrom: item.state,
-        group: groups.find((g) => g.id === groupId)?.title ?? groupId,
-        subitemsAlso: writes.length - 1,
-      };
+      return result;
     },
     async moveItem({ boardId, itemId, group, position, beforeItemId, afterItemId }) {
       const loaded = await loadBoard(boardId, 'edit');
       const item = await loadItem(boardId, itemId);
-      const placements = [position, beforeItemId, afterItemId].filter((p) => p !== undefined);
-      if (placements.length > 1) {
-        throw new McpUserError('Give one of position, beforeItemId or afterItemId, not several.');
-      }
-      if (position !== undefined && position !== 'first' && position !== 'last') {
-        throw new McpUserError('position is "first" or "last".');
-      }
-      const isSub = Boolean(item.parentItemId);
-      if (isSub && group !== undefined) {
-        throw new McpUserError("A subitem stays in its parent's group; move the parent instead.");
-      }
-      const targetGroupId =
-        group !== undefined && !isSub ? findGroup(loaded.board, group).id : item.groupId;
-      const docs = await itemsOf(boardId, ['groupId', 'position', 'parentItemId', 'state']);
-      const siblings = docs
-        .filter(
-          (d) =>
-            d.id !== itemId &&
-            d.data.state === 'active' &&
-            (isSub
-              ? d.data.parentItemId === item.parentItemId
-              : !d.data.parentItemId && d.data.groupId === targetGroupId),
-        )
-        .sort((a, b) => (a.data.position < b.data.position ? -1 : 1));
-      const anchorId = beforeItemId ?? afterItemId;
-      let before = null;
-      let after = null;
-      if (anchorId !== undefined) {
-        assertId(anchorId, beforeItemId !== undefined ? 'beforeItemId' : 'afterItemId');
-        const at = siblings.findIndex((d) => d.id === anchorId);
-        if (at < 0) {
-          throw new McpUserError(
-            `Item "${anchorId}" is not an active ${isSub ? 'sibling subitem' : 'item of the target group'}.`,
-          );
-        }
-        const edge = beforeItemId !== undefined ? at : at + 1; // index of the first item after the gap
-        before = siblings[edge - 1]?.data.position ?? null;
-        after = siblings[edge]?.data.position ?? null;
-      } else if (position === 'first') {
-        after = siblings[0]?.data.position ?? null;
-      } else {
-        before = siblings.at(-1)?.data.position ?? null;
-      }
-      const newPosition = positionBetween(before, after);
-      const groupChanged = targetGroupId !== item.groupId;
-      const writes = [
-        {
-          op: 'update',
-          path: `boards/${boardId}/items/${itemId}`,
-          set: {
-            ...(groupChanged ? { groupId: targetGroupId } : {}),
-            position: newPosition,
-            updatedAt: ts(now()),
-            updatedBy: uid,
-          },
-          remove: [],
-        },
-      ];
-      if (groupChanged) {
-        // Subitems follow their parent into the group (rules: same group).
-        for (const sub of await subitemDocs(boardId, itemId, { active: false })) {
-          writes.push({
-            op: 'update',
-            path: `boards/${boardId}/items/${sub.id}`,
-            set: { groupId: targetGroupId, updatedAt: ts(now()), updatedBy: uid },
-            remove: [],
-          });
-        }
-      }
+      const { writes, result } = await planMove(
+        loaded,
+        boardId,
+        itemId,
+        item,
+        { group, position, beforeItemId, afterItemId },
+        lazyEnv(boardId),
+      );
       await client.commit(writes);
-      const title = loaded.board.groups.find((g) => g.id === targetGroupId)?.title ?? targetGroupId;
-      return { id: itemId, group: title, position: newPosition, subitemsAlso: writes.length - 1 };
+      return result;
+    },
+    async moveItems({ boardId, moves, dryRun = false }) {
+      const loaded = await loadBoard(boardId, 'edit');
+      const entries = checkBulk(moves, 'moves');
+      const env = snapshotEnv(await itemsOf(boardId));
+      return runBulk(entries, dryRun, async (entry) => {
+        const item = await env.activeItem(entry.itemId);
+        const { writes, result } = await planMove(loaded, boardId, entry.itemId, item, entry, env);
+        const { id: _id, ...rest } = result;
+        return { writes, result: rest };
+      });
     },
     async getItemDescription({ boardId, itemId }) {
       await loadBoard(boardId, 'view');
@@ -534,24 +794,29 @@ export function itemsService(h) {
       };
     },
     async setItemState({ boardId, itemId, state }) {
-      await loadBoard(boardId, 'edit');
-      const item = await loadItem(boardId, itemId);
-      const targets = [{ id: itemId }];
-      // Subitems follow their parent into the archive or the trash (the web does the same).
-      if (!item.parentItemId) targets.push(...(await subitemDocs(boardId, itemId)));
-      await client.commit(
-        targets.map((t) => ({
-          op: 'update',
-          path: `boards/${boardId}/items/${t.id}`,
-          set: {
-            state,
-            deletedAt: state === 'deleted' ? now() : null,
-            updatedAt: now(),
-            updatedBy: uid,
-          },
-        })),
+      const loaded = await loadBoard(boardId, 'edit');
+      const { writes, result } = await planState(
+        loaded,
+        boardId,
+        itemId,
+        state,
+        directEnv(boardId),
       );
-      return { id: itemId, state, subitemsAlso: targets.length - 1 };
+      await client.commit(writes);
+      return result;
+    },
+    async setItemsState({ boardId, itemIds, state, dryRun = false }) {
+      const loaded = await loadBoard(boardId, 'edit');
+      const entries = checkBulk(
+        itemIds.map((itemId) => ({ itemId })),
+        'itemIds',
+      );
+      const env = snapshotEnv(await itemsOf(boardId));
+      return runBulk(entries, dryRun, async (entry) => {
+        const { writes, result } = await planState(loaded, boardId, entry.itemId, state, env);
+        const { id: _id, ...rest } = result;
+        return { writes, result: rest };
+      });
     },
     async setVote({ boardId, itemId, column, voted }) {
       const loaded = await loadBoard(boardId, 'edit');
