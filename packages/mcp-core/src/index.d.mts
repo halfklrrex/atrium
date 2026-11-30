@@ -89,6 +89,8 @@ export interface Actor {
   workspaceFilter?: string | string[] | null;
   /** `webhook:<hookId>`: stamped as `updatedVia` on the items this actor creates (incoming webhooks only). */
   via?: string;
+  /** `mcp`: the items this actor creates carry `updatedVia: 'mcp'` (the hosted connector only). */
+  source?: 'mcp';
 }
 
 export interface WorkspaceSummary {

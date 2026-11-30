@@ -50,6 +50,12 @@ function assertViaMarker(value) {
   return value;
 }
 
+/** `actor.source`: who the calls come from. Only the hosted connector sets it, to "mcp". */
+function assertSource(value) {
+  if (value !== 'mcp') throw new McpUserError('actor.source must be "mcp".');
+  return value;
+}
+
 export const NEUTRAL_MEMBER_NAME = 'A member';
 
 export const PICK_WORKSPACE_MESSAGE = 'Give workspaceId; call atrium_list_workspaces first.';
@@ -66,6 +72,11 @@ export function createService({
   // Set by the incoming-webhook route only: stamped on the items this actor creates as `updatedVia`
   // (`webhook:<hookId>`), so the activity log can say who really made them.
   const via = actor.via == null ? undefined : assertViaMarker(actor.via);
+  // Set by the hosted connector: items an agent creates carry `updatedVia: 'mcp'` (a webhook's own
+  // marker wins). Unlike `via` it changes nothing else. Only creates are marked: a client can never
+  // clear `updatedVia`, so marking edits would label a later human edit as the agent's.
+  const source = actor.source == null ? undefined : assertSource(actor.source);
+  const createdVia = via ?? source;
   // One workspace id, a list of them (a restricted API token), or none.
   const filterIds =
     actor.workspaceFilter == null
@@ -179,23 +190,29 @@ export function createService({
     const meta = await client.getDocMeta(`boards/${boardId}`);
     // Same message for "missing" and "not yours": never reveal boards outside the memberships.
     const notFound = new McpUserError(
-      `Board "${boardId}" was not found in your workspaces.`,
+      `Board "${boardId}" was not found in your workspaces. Call atrium_list_boards (give workspaceId) to see the boards you can use.`,
       'not_found',
     );
     if (!meta) throw notFound;
     const role = await roleOn(meta.data);
     if (!role) throw notFound;
     if (!states.includes(meta.data.state)) {
-      throw new McpUserError(`Board "${boardId}" is ${meta.data.state}, not active.`, 'not_found');
+      throw new McpUserError(
+        `Board "${boardId}" is ${meta.data.state}, not active. Use atrium_restore_board to bring it back (needs the board owner role).`,
+        'not_found',
+      );
     }
     if (need === 'owner' && role !== 'owner') {
       throw new McpUserError(
-        ownerMessage ?? "Changing a board's structure needs the board owner role.",
+        `${ownerMessage ?? "Changing a board's structure needs the board owner role."} The board owners are listed by atrium_get_board (access); ask one of them.`,
         'forbidden',
       );
     }
     if (need === 'edit' && !EDIT_ROLES.includes(role)) {
-      throw new McpUserError('You can only view this board.', 'forbidden');
+      throw new McpUserError(
+        'You can only view this board. Ask a board owner (listed by atrium_get_board, access) for edit access.',
+        'forbidden',
+      );
     }
     return {
       id: boardId,
@@ -323,8 +340,12 @@ export function createService({
     assertId(itemId, 'itemId');
     const item = await client.getDoc(`boards/${boardId}/items/${itemId}`);
     if (!item) throw new McpUserError(`Item "${itemId}" was not found on this board.`, 'not_found');
-    if (item.state !== 'active')
-      throw new McpUserError(`Item "${itemId}" is ${item.state}.`, 'not_found');
+    if (item.state !== 'active') {
+      throw new McpUserError(
+        `Item "${itemId}" is ${item.state}. Use atrium_restore_item with this id to bring it back.`,
+        'not_found',
+      );
+    }
     return item;
   }
 
@@ -499,6 +520,7 @@ export function createService({
     client,
     uid,
     via,
+    createdVia,
     now,
     membership,
     workspace,
