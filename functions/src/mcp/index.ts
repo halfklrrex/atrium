@@ -1,6 +1,6 @@
 import { onRequest } from 'firebase-functions/v2/https';
 import { db } from '../lib/admin';
-import { adminIdempotencyStore } from '../api/idempotency';
+import { adminMcpIdempotencyStore } from './idempotency';
 import { createAdminClient } from './admin-client';
 import { connectorEnabled, createMcpApp } from './app';
 import { RefusalAuditLimiter } from './audit-tools';
@@ -38,7 +38,7 @@ const usage = lazy(() => adminUsageStore(db()));
 const serverOps = lazy(() => adminServerOps());
 // Replay records for the `requestId` of the create tools: the public API's `apiIdempotency` store
 // (24-hour TTL, `{uid}_` ids), with `mcp:`-prefixed keys so the two never share a record.
-const idempotency = lazy(() => adminIdempotencyStore(db()));
+const idempotency = lazy(() => adminMcpIdempotencyStore(db()));
 
 // The environment switch plus the cached Firestore flag; Firestore is read only while the
 // environment switch is on, and a missing document or a failed read is permissive.

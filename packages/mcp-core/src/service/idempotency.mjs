@@ -3,7 +3,7 @@
 // the hosted connector passes the public API's `apiIdempotency` store, so the same 24-hour TTL, the
 // same pending lease and the same account-deletion sweep (`{uid}_` prefix) apply. Without a store
 // (the local stdio server) `requestId` is accepted and ignored.
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { McpUserError } from '../errors.mjs';
 
 export const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
@@ -32,26 +32,33 @@ export function canonicalJson(value) {
  */
 export function memoryIdempotencyStore({ ttlMs = 24 * 60 * 60 * 1000, leaseMs = 60_000 } = {}) {
   const records = new Map();
+  const startRun = (id, hash, now) => {
+    // The run token says whose pending marker this is: only its holder may complete or release it.
+    const token = randomBytes(8).toString('hex');
+    records.set(id, {
+      hash,
+      state: 'pending',
+      leaseUntil: now + leaseMs,
+      expiresAt: now + ttlMs,
+      token,
+    });
+    return { kind: 'run', token };
+  };
   return {
     records,
     async begin(id, hash, now) {
       const existing = records.get(id);
-      const fresh = { hash, state: 'pending', leaseUntil: now + leaseMs, expiresAt: now + ttlMs };
-      if (!existing || existing.expiresAt <= now) {
-        records.set(id, fresh);
-        return { kind: 'run' };
-      }
+      if (!existing || existing.expiresAt <= now) return startRun(id, hash, now);
       if (existing.hash !== hash) return { kind: 'mismatch' };
       if (existing.state === 'done') {
         return { kind: 'replay', status: existing.status, body: existing.body };
       }
-      if (existing.leaseUntil <= now) {
-        records.set(id, fresh);
-        return { kind: 'run' };
-      }
+      if (existing.leaseUntil <= now) return startRun(id, hash, now);
       return { kind: 'running' };
     },
-    async complete(id, hash, status, body, now) {
+    /** Stores the result only while `token` still holds the pending marker; returns whether it did. */
+    async complete(id, hash, status, body, now, token) {
+      if (records.get(id)?.token !== token) return false;
       records.set(id, {
         hash,
         state: 'done',
@@ -59,10 +66,15 @@ export function memoryIdempotencyStore({ ttlMs = 24 * 60 * 60 * 1000, leaseMs = 
         status,
         body,
         expiresAt: now + ttlMs,
+        token,
       });
+      return true;
     },
-    async release(id) {
+    /** Deletes the marker only while `token` still holds it. */
+    async release(id, token) {
+      if (records.get(id)?.token !== token) return false;
       records.delete(id);
+      return true;
     },
   };
 }
@@ -104,19 +116,20 @@ export function idempotencyService(uid, store, now) {
           ? { ...first, replayed: true }
           : { result: first, replayed: true };
       }
+      const token = begun.token;
       let result;
       try {
         result = await fn();
       } catch (error) {
         // Errors are not stored: free the key so the caller may retry.
-        await store.release(id).catch(() => undefined);
+        await store.release(id, token).catch(() => undefined);
         throw error;
       }
       const body = JSON.stringify(result ?? null);
       if (Buffer.byteLength(body) > MAX_STORED_RESULT_BYTES) {
-        await store.release(id).catch(() => undefined);
+        await store.release(id, token).catch(() => undefined);
       } else {
-        await store.complete(id, hash, 200, body, now().getTime()).catch(() => undefined);
+        await store.complete(id, hash, 200, body, now().getTime(), token).catch(() => undefined);
       }
       return result;
     },
