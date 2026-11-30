@@ -74,8 +74,9 @@ export function PrivacyPage() {
           </Heading>
           <p className={styles.text}>
             If you have an account, you can see and change your settings in{' '}
-            <Link to="/settings/privacy">Settings</Link>. You can download your data or delete your
-            account in Settings, under Privacy and data. For anything else, send a message from{' '}
+            <Link to="/settings/privacy">Settings</Link>, where you can also download your data.
+            Deleting your account in Settings is coming; until then, and for anything else, send a
+            message from{' '}
             <Link to="/feedback?new=complaint">Send feedback, Complaint or data request</Link>. Only
             the site admins read it, and they answer in the same place. You can also complain to
             your country&apos;s data protection authority.
