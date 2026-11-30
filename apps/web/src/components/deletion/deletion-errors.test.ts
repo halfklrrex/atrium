@@ -33,10 +33,14 @@ describe('classifyDeletionError', () => {
   it('tells the kill switch from a network failure (both are `unavailable`)', () => {
     expect(
       classifyDeletionError(
-        err('unavailable', undefined, {}, 'Account deletion is not available yet.'),
+        err('unavailable', 'kill-switch', {}, 'Account deletion is not available yet.'),
       ),
     ).toEqual({ kind: 'unavailable' });
-    expect(classifyDeletionError(err('unavailable', undefined, {}, 'Failed to fetch'))).toEqual({
+    expect(
+      classifyDeletionError(
+        err('unavailable', undefined, {}, 'Account deletion is not available yet.'),
+      ),
+    ).toEqual({
       kind: 'offline',
     });
     expect(classifyDeletionError(err('deadline-exceeded'))).toEqual({ kind: 'offline' });

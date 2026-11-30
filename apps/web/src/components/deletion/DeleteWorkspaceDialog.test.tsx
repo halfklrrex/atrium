@@ -113,11 +113,7 @@ describe('DeleteWorkspaceDialog', () => {
   });
 
   it.each([
-    [
-      'unavailable (kill switch)',
-      fail('unavailable', undefined, {}, 'Account deletion is not available yet.'),
-      /not available yet/,
-    ],
+    ['unavailable (kill switch)', fail('unavailable', 'kill-switch'), /not available yet/],
     ['not-owner', fail('permission-denied', 'not-owner'), /Only the owner/],
     ['not-found', fail('not-found'), /not found/],
     ['confirm-mismatch', fail('invalid-argument', 'confirm-mismatch'), /name does not match/],

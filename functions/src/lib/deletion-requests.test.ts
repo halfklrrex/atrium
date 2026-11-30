@@ -218,12 +218,15 @@ describe('the kill switch', () => {
   it('answers unavailable before touching anything, for all three actions', async () => {
     const { deps, store } = world({ enabled: () => false });
     for (const data of [{ action: 'plan' }, start()]) {
-      expect((await reason(deleteAccount(deps, actor(), data))).code).toBe('unavailable');
+      expect(await reason(deleteAccount(deps, actor(), data))).toEqual({
+        code: 'unavailable',
+        reason: 'kill-switch',
+      });
     }
     const ws = await reason(
       deleteWorkspace(deps, actor(), { workspaceId: 'solo', confirmName: 'Scratch' }),
     );
-    expect(ws.code).toBe('unavailable');
+    expect(ws).toEqual({ code: 'unavailable', reason: 'kill-switch' });
     expect(store.calls).toEqual([]);
     expect(store.jobs.size).toBe(0);
   });

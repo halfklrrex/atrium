@@ -21,9 +21,6 @@ interface ErrorShape {
   details?: { reason?: unknown; retryAfter?: unknown } | null;
 }
 
-/** The server's kill-switch answer (`HttpsError('unavailable', ...)`); a network failure has the same code. */
-const KILL_SWITCH_MESSAGE = /not available yet/i;
-
 export function classifyDeletionError(error: unknown): DeletionFailure {
   const e = (error ?? {}) as ErrorShape;
   const code = typeof e.code === 'string' ? e.code.replace(/^functions\//, '') : '';
@@ -37,6 +34,9 @@ export function classifyDeletionError(error: unknown): DeletionFailure {
     case 'account-not-approved':
     case 'not-owner':
       return { kind: reason };
+    // The server's kill switch (`unavailable` with this reason); a network failure has no reason.
+    case 'kill-switch':
+      return { kind: 'unavailable' };
     case 'too-many-requests':
       return {
         kind: 'too-many-requests',
@@ -46,9 +46,7 @@ export function classifyDeletionError(error: unknown): DeletionFailure {
       break;
   }
   if (code === 'unavailable') {
-    return typeof e.message === 'string' && KILL_SWITCH_MESSAGE.test(e.message)
-      ? { kind: 'unavailable' }
-      : { kind: 'offline' };
+    return { kind: 'offline' };
   }
   if (code === 'deadline-exceeded') return { kind: 'offline' };
   if (code === 'not-found') return { kind: 'not-found' };
