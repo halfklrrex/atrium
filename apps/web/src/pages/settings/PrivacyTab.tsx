@@ -8,11 +8,10 @@ import { describeExportError, downloadJson, exportFileName } from './data-export
 import styles from './Settings.module.css';
 import { SettingsCard } from './SettingsCard';
 
-/** Settings > Privacy and data. Download my data is live (GDPR-2 G1); deletion arrives with G2. */
+/** Settings > Privacy and data. Download my data (GDPR-2 G1) and Delete my account (G2; the callable answers "not available yet" until its switch is on). */
 export function PrivacyTab() {
   const openDialog = useUiStore((s) => s.openDialog);
   const links = aboutLinks();
-  const ask = () => openDialog({ type: 'feedback', category: 'complaint' });
   const [preparing, setPreparing] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -66,15 +65,24 @@ export function PrivacyTab() {
               Download my data
             </Button>
           </li>
+        </ul>
+      </SettingsCard>
+
+      <SettingsCard title="Danger zone">
+        <ul className={styles.rows}>
           <li className={styles.row}>
             <span className={styles.rowText}>
               <span className={styles.rowTitle}>Delete my account</span>
               <span className={styles.rowValue}>
-                Coming soon. Until then, use Send feedback, then Complaint or data request.
+                Permanently removes your account and your personal data.
               </span>
             </span>
-            <Button kind="secondary" onClick={ask}>
-              Request deletion
+            <Button
+              kind="secondary"
+              color="negative"
+              onClick={() => openDialog({ type: 'deleteAccount' })}
+            >
+              Delete my account
             </Button>
           </li>
         </ul>
