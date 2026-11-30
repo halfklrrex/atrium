@@ -68,9 +68,7 @@ async function measureOpen(session: Session, topLevel: number): Promise<OpenMeas
     (top) => {
       const p = window.__perf;
       return (
-        p.firstRow !== null &&
-        p.countSum >= top &&
-        performance.now() - p.lastCountChange > 800 // nothing changed for 800 ms
+        p.firstRow !== null && p.countSum >= top && performance.now() - p.lastCountChange > 800 // nothing changed for 800 ms
       );
     },
     topLevel,
@@ -155,7 +153,8 @@ async function scrollThrough(page: Page) {
 /** Waits until the table's group counts changed from `previous` and then stayed put. */
 async function waitForCountChange(page: Page, previous: number) {
   await page.waitForFunction(
-    (prev) => window.__perf.countSum !== prev && performance.now() - window.__perf.lastCountChange > 500,
+    (prev) =>
+      window.__perf.countSum !== prev && performance.now() - window.__perf.lastCountChange > 500,
     previous,
     { timeout: 120_000, polling: 100 },
   );
@@ -166,9 +165,9 @@ async function waitForCountChange(page: Page, previous: number) {
 }
 
 async function openView(page: Page, name: string, fallbackUrl: string, notes: string[]) {
-  const tab = page.getByRole('tab', { name, exact: true }).or(
-    page.getByRole('link', { name, exact: true }),
-  );
+  const tab = page
+    .getByRole('tab', { name, exact: true })
+    .or(page.getByRole('link', { name, exact: true }));
   try {
     await tab.first().click({ timeout: 8_000 });
   } catch {
@@ -239,7 +238,7 @@ for (const size of PERF_SIZES) {
     if (!session) throw new Error('no session');
     const { page, wire, dev } = session;
     const first = runs[0];
-    if (!first) throw new Error("no runs");
+    if (!first) throw new Error('no runs');
     const pick = (key: keyof OpenMeasure) => median(runs.map((r) => r[key]));
     board.open = {
       runs,

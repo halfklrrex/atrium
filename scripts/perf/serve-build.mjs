@@ -32,7 +32,8 @@ const env = {
 };
 
 console.log(`[perf-build] ATRIUM_PORT_OFFSET=${portOffset()}  preview:${port}`);
-const skip = process.env.PERF_SKIP_BUILD === '1' && existsSync(resolve(webDir, outDir, 'index.html'));
+const skip =
+  process.env.PERF_SKIP_BUILD === '1' && existsSync(resolve(webDir, outDir, 'index.html'));
 if (!skip) {
   const build = spawnSync(
     process.execPath,
