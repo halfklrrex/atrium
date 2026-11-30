@@ -206,6 +206,19 @@ describe('CalendarFeedsCard create', () => {
     expect(await within(link).findByText(/Could not copy/)).toBeInTheDocument();
   });
 
+  it('ignores the X while the create call is out, then shows the link', async () => {
+    const user = userEvent.setup();
+    let finish: (value: unknown) => void = () => undefined;
+    mocks.manage.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    render(<CalendarFeedsCard />);
+    await user.click(screen.getByRole('button', { name: 'New feed' }));
+    await user.click(screen.getByRole('button', { name: 'Create feed' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('dialog', { name: 'New calendar feed' })).toBeInTheDocument();
+    finish({ feedId: 'f1', url: URL_ONE, webcalUrl: WEBCAL_ONE });
+    expect(await screen.findByRole('dialog', { name: 'Your feed is ready' })).toBeInTheDocument();
+  });
+
   it('creates a board feed with the chosen date columns and done items', async () => {
     const user = userEvent.setup();
     mocks.manage.mockResolvedValue({ feedId: 'f2', url: URL_ONE, webcalUrl: WEBCAL_ONE });
