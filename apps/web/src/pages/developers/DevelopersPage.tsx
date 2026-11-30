@@ -4,6 +4,9 @@ import { Link } from 'react-router';
 import { BrandMark } from '../../components/BrandMark';
 import {
   API_BASE_URL,
+  CALENDAR_FEED_FACTS,
+  CALENDAR_FEED_PATH,
+  CALENDAR_FEED_RESPONSES,
   API_CALLS_PER_MINUTE,
   API_DAILY_CALLS,
   API_DAILY_WRITES,
@@ -40,6 +43,7 @@ const SECTIONS = [
   ['idempotency', 'Idempotency'],
   ['webhooks', 'Webhooks'],
   ['incoming-webhooks', 'Incoming webhooks'],
+  ['calendar', 'Calendar feeds'],
   ['openapi', 'OpenAPI'],
 ] as const;
 
@@ -333,6 +337,74 @@ export function DevelopersPage() {
             <li>
               Add an <code>Idempotency-Key</code> header, as above, so a retry cannot create the
               item twice. It is kept per hook for {IDEMPOTENCY_HOURS} hours.
+            </li>
+          </ul>
+        </Section>
+
+        <Section id="calendar" title="Calendar feeds">
+          <p className={styles.text}>
+            A calendar feed is a secret address that serves your dates as an iCalendar file, so
+            Apple Calendar, Google Calendar and Outlook can subscribe to it and stay up to date.
+            Create one in Settings &gt; Account &gt; Calendar feeds, for everything assigned to you
+            (My work) or for one board and the date and timeline columns you choose. The address is
+            shown once, so copy it then; treat it like a password, because anyone who has it can see
+            those items. Reset gives you a new address and stops the old one. Delete stops it for
+            good. The route is <code>GET {CALENDAR_FEED_PATH}</code> on the site root, starting with{' '}
+            <code>{CALENDAR_FEED_FACTS.baseUrl}</code>, and it needs no Authorization header.
+          </p>
+          <Heading type="h3" className={styles.subTitle}>
+            What shows up
+          </Heading>
+          <ul className={styles.list}>
+            <li>A date becomes an all-day event, or a 30-minute event when it has a time.</li>
+            <li>A timeline becomes an all-day event from its start to its end date.</li>
+            <li>
+              Items you cannot open any more disappear on the next refresh, and done items are left
+              out unless you include them.
+            </li>
+            <li>
+              Your calendar app decides how often it refreshes. Google can take many hours, so an
+              edit in Atrium does not show at once.
+            </li>
+          </ul>
+          <Heading type="h3" className={styles.subTitle}>
+            Answers
+          </Heading>
+          <div
+            className={styles.tableBox}
+            role="region"
+            aria-label="Calendar feed answers"
+            tabIndex={0}
+          >
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th scope="col">Status</th>
+                  <th scope="col">Meaning</th>
+                </tr>
+              </thead>
+              <tbody>
+                {CALENDAR_FEED_RESPONSES.map((entry) => (
+                  <tr key={entry.status}>
+                    <td>{entry.status}</td>
+                    <td>{entry.meaning}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Heading type="h3" className={styles.subTitle}>
+            Limits
+          </Heading>
+          <ul className={styles.list}>
+            <li>{CALENDAR_FEED_FACTS.maxFeeds} feeds per person.</li>
+            <li>
+              {CALENDAR_FEED_FACTS.callsPerMinute} requests a minute and{' '}
+              {CALENDAR_FEED_FACTS.dailyCalls.toLocaleString('en-US')} a day per feed.
+            </li>
+            <li>
+              A feed no calendar has fetched for {CALENDAR_FEED_FACTS.pauseAfterDays} days is
+              paused. Resume it in Settings, or reset it if you are not sure who has the address.
             </li>
           </ul>
         </Section>
