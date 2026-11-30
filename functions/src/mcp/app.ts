@@ -22,8 +22,11 @@ export const MCP_RESOURCE_METADATA_URL = `${ATRIUM_ORIGIN}/.well-known/oauth-pro
 export interface McpAppDeps {
   store: McpStore;
   server: ServerDeps;
-  /** The kill switch, read on every request: `MCP_CONNECTOR_ENABLED === 'true'`. */
-  isEnabled(): boolean;
+  /**
+   * The kill switches, read on every request: `MCP_CONNECTOR_ENABLED === 'true'` and the cached
+   * Firestore flag (`kill-switch.ts`). May answer asynchronously.
+   */
+  isEnabled(): boolean | Promise<boolean>;
 }
 
 export const connectorEnabled = (): boolean => process.env.MCP_CONNECTOR_ENABLED === 'true';
@@ -41,9 +44,14 @@ export function createMcpApp(deps: McpAppDeps): Express {
 
   // The kill switch comes first: while off, nothing below runs and no Firestore read happens.
   app.use((_req, res, next) => {
-    if (deps.isEnabled()) return next();
-    res.set('Cache-Control', 'no-store');
-    res.status(503).json({ error: 'connector_disabled' });
+    Promise.resolve()
+      .then(() => deps.isEnabled())
+      .then((enabled) => {
+        if (enabled) return next();
+        res.set('Cache-Control', 'no-store');
+        res.status(503).json({ error: 'connector_disabled' });
+      })
+      .catch(next);
   });
 
   // The SDK always advertises `client_secret_post`, but every client here is public (registration

@@ -30,6 +30,14 @@ export class MinuteLimiter {
     return recent.length >= this.max;
   }
 
+  /** Milliseconds until `key` has room again (0 when it has room now). */
+  retryAfterMs(key: string): number {
+    const now = this.now();
+    const recent = (this.hits.get(key) ?? []).filter((at) => at > now - this.windowMs);
+    if (recent.length < this.max) return 0;
+    return Math.max(0, recent[0]! + this.windowMs - now);
+  }
+
   /** Records a call and returns true, or returns false (recording nothing) when over the limit. */
   take(key: string): boolean {
     const now = this.now();
@@ -58,44 +66,75 @@ export interface UsageStore {
   consume(uid: string, day: string, write: boolean): Promise<UsageVerdict>;
 }
 
+/**
+ * The connector's two-step counting: a refused write (bad value, no permission) must not spend the
+ * daily write budget. `begin` counts the call and, for a write tool, only checks that a write still
+ * fits; `recordWrite` then counts the write once the tool has performed it. Two concurrent writes
+ * can slip one past the cap, which is acceptable for a safety net.
+ */
+export interface WriteBudgetStore extends UsageStore {
+  begin(uid: string, day: string, write: boolean): Promise<UsageVerdict>;
+  recordWrite(uid: string, day: string): Promise<void>;
+}
+
 /** `YYYY-MM-DD` in UTC. */
 export const usageDay = (now: number): string => new Date(now).toISOString().slice(0, 10);
+
+/** The next 00:00 UTC after `now` (when the daily counters start over). */
+export const nextUsageReset = (now: number): number => {
+  const d = new Date(now);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+};
 
 export function adminUsageStore(
   firestore: Firestore,
   caps: { calls: number; writes: number } = { calls: MCP_DAILY_CALLS, writes: MCP_DAILY_WRITES },
   /** The API reuses this store with its own collection and a TTL (`expiresAt`) on each counter. */
   options: { collection?: string; ttlMs?: number } = {},
-): UsageStore {
+): WriteBudgetStore {
   const collection = options.collection ?? MCP_USAGE;
+  /**
+   * One transaction. `call` adds a call, `write` adds a write, `checkWrite` refuses at the write
+   * cap (a pure `recordWrite` never refuses: the tool has already run).
+   */
+  const run = (
+    uid: string,
+    day: string,
+    step: { call: boolean; write: boolean; checkWrite: boolean },
+  ): Promise<UsageVerdict> =>
+    firestore.runTransaction(async (tx) => {
+      const ref = firestore.collection(collection).doc(uid);
+      const snap = await tx.get(ref);
+      const updatedAt = Timestamp.now();
+      // Pushed out on every counted call, so a counter that is no longer used expires by TTL.
+      const expiry =
+        options.ttlMs === undefined
+          ? {}
+          : { expiresAt: Timestamp.fromMillis(updatedAt.toMillis() + options.ttlMs) };
+      const sameDay = snap.exists && snap.get('day') === day;
+      const calls = sameDay ? Number(snap.get('calls') ?? 0) : 0;
+      const writes = sameDay ? Number(snap.get('writes') ?? 0) : 0;
+      if (step.call && calls >= caps.calls) return 'calls' as const;
+      if (step.checkWrite && writes >= caps.writes) return 'writes' as const;
+      const addCall = step.call ? 1 : 0;
+      const addWrite = step.write ? 1 : 0;
+      if (sameDay) {
+        tx.update(ref, {
+          calls: FieldValue.increment(addCall),
+          writes: FieldValue.increment(addWrite),
+          updatedAt,
+          ...expiry,
+        });
+      } else {
+        tx.set(ref, { day, calls: addCall, writes: addWrite, updatedAt, ...expiry });
+      }
+      return 'ok' as const;
+    });
   return {
-    consume: (uid, day, write) =>
-      firestore.runTransaction(async (tx) => {
-        const ref = firestore.collection(collection).doc(uid);
-        const snap = await tx.get(ref);
-        const updatedAt = Timestamp.now();
-        // Pushed out on every counted call, so a counter that is no longer used expires by TTL.
-        const expiry =
-          options.ttlMs === undefined
-            ? {}
-            : { expiresAt: Timestamp.fromMillis(updatedAt.toMillis() + options.ttlMs) };
-        const sameDay = snap.exists && snap.get('day') === day;
-        const calls = sameDay ? Number(snap.get('calls') ?? 0) : 0;
-        const writes = sameDay ? Number(snap.get('writes') ?? 0) : 0;
-        if (calls >= caps.calls) return 'calls' as const;
-        if (write && writes >= caps.writes) return 'writes' as const;
-        const add = write ? 1 : 0;
-        if (sameDay) {
-          tx.update(ref, {
-            calls: FieldValue.increment(1),
-            writes: FieldValue.increment(add),
-            updatedAt,
-            ...expiry,
-          });
-        } else {
-          tx.set(ref, { day, calls: 1, writes: add, updatedAt, ...expiry });
-        }
-        return 'ok' as const;
-      }),
+    consume: (uid, day, write) => run(uid, day, { call: true, write, checkWrite: write }),
+    begin: (uid, day, write) => run(uid, day, { call: true, write: false, checkWrite: write }),
+    recordWrite: async (uid, day) => {
+      await run(uid, day, { call: false, write: true, checkWrite: false });
+    },
   };
 }
