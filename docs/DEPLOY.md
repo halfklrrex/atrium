@@ -385,3 +385,26 @@ The two callables `deleteAccount` (actions `plan` and `start`) and `deleteWorksp
 1. **Invokers.** After the first deploy check that both callables carry the public invoker binding (the AGENTS.md deploy gotcha; delete and redeploy one that lacks it). Cloud Run service names are the lower-cased function names: `gcloud run services get-iam-policy deleteaccount --region=europe-west1 --project=atrium-board` (and `deleteworkspace`).
 2. **Enable.** Only after the web dialog (GDPR-2 PR 6) is live, set `ACCOUNT_DELETION_ENABLED=true` in a PR. Smoke test with a throwaway second account and workspace: plan, start, and watch the job finish (`deletionJobs` is empty again; the Auth user is deleted at least 65 minutes after the lock).
 3. **Emergency stop.** A PR setting `ACCOUNT_DELETION_ENABLED=false` stops new deletions at the next deploy. A job that is already running keeps going by design.
+
+## Calendar feeds (CAL-1 PR 3): owner steps before the enable PR
+
+The feeds ship **switched off**: `CALENDAR_FEEDS_ENABLED=false` in `functions/.env.atrium-board`. While it is off the `manageCalendarFeed` callable answers `failed-precondition` and `GET /api/calendar/...` answers `503`. Spec: `docs/specs/CAL-1-ics-feed.md`.
+
+### Request logs record the secret URL (owner step, not run)
+
+A feed URL (`/api/calendar/{feedId}.{secret}.ics`) carries its secret in the **path**, and so does an incoming webhook URL (`/api/hooks/{hookId}.{secret}`, P8 PR 7a). The application never logs the path (tests check the logger and the audit entries), but the platform does: Firebase Hosting forwards the request to the `api` Cloud Run service, and Cloud Run writes one **request log** per call (log name `projects/atrium-board/logs/run.googleapis.com%2Frequests`) whose `httpRequest.requestUrl` is the full URL, secret included. Those entries sit in the `_Default` log bucket (30 days by default) and are readable by anyone with `roles/logging.viewer` on the project (in practice the owner). The same applies to every incoming webhook call today. A leaked URL is revoked with Reset or Delete, but a secret already written to the logs stays there until it expires.
+
+Recommended before the enable PR: exclude these request logs from the `_Default` sink. This is **an owner step, nothing in the repository runs it**, and it was not run or verified by the agents (single line, project `atrium-board`; the `^;^` prefix makes `;` the separator so the commas and quotes of the filter survive):
+
+```
+gcloud logging sinks update _Default --project=atrium-board "--add-exclusion=^;^name=secret-url-request-logs;description=Calendar feed and incoming webhook URLs carry a secret in the path;filter=logName:\"run.googleapis.com%2Frequests\" AND httpRequest.requestUrl=~\"/api/(calendar|hooks)/\""
+```
+
+Effect: Cloud Run request logs for those two path prefixes are dropped (the application's own error logs and the `system/apiAudit` entries stay). Check with `gcloud logging sinks describe _Default --project=atrium-board` (the exclusion is listed), then fetch a feed and confirm no new request-log entry for it appears in Logs Explorer. Undo with `gcloud logging sinks update _Default --project=atrium-board --remove-exclusion=secret-url-request-logs`. Entries written before the exclusion are not removed. If the owner wants a clean slate, Reset the feeds (and rotate the incoming webhook secrets) after the exclusion is in place.
+
+### Other checks
+
+- **Cache headers.** `firebase.json` sets `Cache-Control: no-store` for `/api/**` in Hosting. The feed route sets `private, max-age=300` itself; which one reaches the client is checked at the smoke test (`curl -i` on a feed URL). Either is safe: a Hosting CDN never stores `private` or `no-store` responses.
+- **Collection-group index.** The daily pause queries `calendarFeeds.lastFetchedAt` through the field override already in `firestore.indexes.json`; until it is built the pause step logs a warning and skips.
+- **Invoker.** `manageCalendarFeed` is a new callable: after the first deploy check that it carries the public invoker binding (the AGENTS.md deploy gotcha; Cloud Run service name `managecalendarfeed`). The route is part of the `api` service, which already has it.
+- **Enable and stop.** The enable PR sets `CALENDAR_FEEDS_ENABLED=true` after the smoke test (a scratch board with fictional items, subscribe in a calendar app, Reset, confirm the old URL stops). To stop, a PR setting it to `false` (the route answers `503` after the deploy), or remove the `allUsers` invoker binding of the `api` service to stop the whole API.
