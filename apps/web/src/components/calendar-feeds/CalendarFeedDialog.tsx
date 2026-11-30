@@ -95,6 +95,11 @@ export function CalendarFeedDialog(props: CalendarFeedDialogProps) {
   const [unavailable, setUnavailable] = useState(false);
   const [created, setCreated] = useState<ManageCalendarFeedResult | null>(null);
 
+  // Escape, the backdrop and the X do nothing while the call is out, so the answer is never lost.
+  const close = () => {
+    if (!submitting) onClose();
+  };
+
   const toggleColumn = (id: string) => {
     if (!board) return;
     setError(null);
@@ -175,7 +180,14 @@ export function CalendarFeedDialog(props: CalendarFeedDialogProps) {
 
   if (unavailable) {
     return (
-      <Modal id="calendar-feed-dialog" show size="small" className={styles.sheet} onClose={onClose}>
+      <Modal
+        id="calendar-feed-dialog"
+        show
+        size="small"
+        className={styles.sheet}
+        closeButtonAriaLabel="Close"
+        onClose={onClose}
+      >
         <ModalBasicLayout>
           <ModalHeader title="Calendar feeds" />
           <ModalContent>
@@ -190,7 +202,14 @@ export function CalendarFeedDialog(props: CalendarFeedDialogProps) {
   }
 
   return (
-    <Modal id="calendar-feed-dialog" show size="medium" className={styles.sheet} onClose={onClose}>
+    <Modal
+      id="calendar-feed-dialog"
+      show
+      size="medium"
+      className={styles.sheet}
+      closeButtonAriaLabel="Close"
+      onClose={close}
+    >
       <ModalBasicLayout>
         <ModalHeader title={editing ? 'Edit calendar feed' : 'New calendar feed'} />
         <ModalContent>
@@ -340,7 +359,7 @@ export function CalendarFeedDialog(props: CalendarFeedDialogProps) {
           disabled: !canSubmit,
           loading: submitting,
         }}
-        secondaryButton={{ text: 'Cancel', onClick: onClose, disabled: submitting }}
+        secondaryButton={{ text: 'Cancel', onClick: close, disabled: submitting }}
       />
     </Modal>
   );
