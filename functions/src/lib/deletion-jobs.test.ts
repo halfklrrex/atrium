@@ -696,6 +696,32 @@ describe('a workspace deletion job', () => {
     } as unknown as Doc);
   };
 
+  it('stops between boards when the slice budget is spent, and resumes after the last one', async () => {
+    const store = seedWorld(new FakeDeletionStore());
+    for (const id of ['bDelA', 'bDelB', 'bDelC']) {
+      store.db.set(`boards/${id}`, {
+        workspaceId: WS_DEL,
+        kind: 'main',
+        access: {},
+        accessUids: [],
+      });
+    }
+    expect(await store.sealWorkspace(WS_DEL, WS_JOB, A)).toBe('seal');
+    create(store, { phase: 'boards' });
+    const boardsLeft = () =>
+      store.db.list('collection', 'boards').filter(([, d]) => d.workspaceId === WS_DEL).length;
+    expect(boardsLeft()).toBe(5);
+    // One board costs 20 operations: a budget of 20 allows exactly one board per slice.
+    const deps = depsFor(store, undefined, { maxSliceOps: 20 });
+    expect(await runDeletionSlice(deps, WS_JOB)).toBe('progressed');
+    expect(boardsLeft()).toBe(4);
+    expect(await runDeletionSlice(deps, WS_JOB)).toBe('progressed');
+    expect(boardsLeft()).toBe(3);
+    const result = await drive(store, WS_JOB, deps);
+    expect(result.outcome).toBe('gone');
+    expect(boardsLeft()).toBe(0);
+  });
+
   it('removes the workspace and everything pointing at it, and nothing else', async () => {
     const store = seedWorld(new FakeDeletionStore());
     // The callable seals in its own transaction before it creates the job.

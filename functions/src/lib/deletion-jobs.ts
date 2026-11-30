@@ -242,6 +242,9 @@ export const SLICE_MAX_MS = 240_000;
 export const SLICE_MAX_OPS = 2000;
 const PAGE = 200;
 const SMALL_PAGE = 25;
+/** Webhooks and incoming hooks each delete several linked rows, so a page is small and costly. */
+const HOOK_PAGE = 5;
+const HOOK_COST = 20;
 
 class Budget {
   private readonly startedAt: number;
@@ -359,14 +362,16 @@ async function pageQuery(
   spec: QuerySpec,
   after: string | null,
   handle: (paths: string[]) => Promise<void>,
+  pageSize = PAGE,
+  spend = 1,
 ): Promise<StepResult> {
   let cursor = after;
   for (;;) {
-    const paths = await ctx.store.queryPaths(spec, cursor, PAGE);
+    const paths = await ctx.store.queryPaths(spec, cursor, pageSize);
     if (paths.length === 0) return { done: true, after: null };
     await handle(paths);
-    ctx.budget.spend(paths.length);
-    if (paths.length < PAGE) return { done: true, after: null };
+    ctx.budget.spend(paths.length * spend);
+    if (paths.length < pageSize) return { done: true, after: null };
     cursor = paths[paths.length - 1] ?? null;
     if (!ctx.budget.more()) return { done: false, after: cursor };
   }
@@ -519,6 +524,13 @@ async function listAndDelete(
       if (kind === 'board') await ctx.store.markBoardDone(jobId, id);
       ctx.count(ACCESS_COUNT_KEY[kind]);
       ctx.budget.spend(20);
+      // One board can take minutes (files, items, recursive delete): the budget is checked after
+      // each entity, never only after a whole page of them.
+      if (!ctx.budget.more()) {
+        return id === ids[ids.length - 1] && ids.length < SMALL_PAGE
+          ? { done: true, after: null }
+          : { done: false, after: id };
+      }
     }
     if (ids.length < SMALL_PAGE) return { done: true, after: null };
     cursor = ids[ids.length - 1] ?? null;
@@ -725,6 +737,8 @@ async function personalStep(
           await store.deleteWebhooks(paths);
           ctx.count('webhooks', paths.length);
         },
+        HOOK_PAGE,
+        HOOK_COST,
       );
     case 'incoming-hooks':
       return pageQuery(
@@ -735,6 +749,8 @@ async function personalStep(
           await store.deleteIncomingHooks(paths);
           ctx.count('incomingHooks', paths.length);
         },
+        HOOK_PAGE,
+        HOOK_COST,
       );
     case 'teams': {
       let cursor = after;
