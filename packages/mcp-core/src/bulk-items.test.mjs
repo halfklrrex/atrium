@@ -550,3 +550,36 @@ test('the new tools carry the right scope and annotations', async () => {
   assert.equal(tools.atrium_find_items.inputSchema.state.safeParse('trash').success, false);
   assert.equal(tools.atrium_find_items.inputSchema.state.safeParse('deleted').success, true);
 });
+
+// ---- review fixes -------------------------------------------------------------------------------
+
+test('bulk restore gives a subitem the parent new group when the parent fell back to the first group', async () => {
+  const { client, call } = setup({
+    extraItems: {
+      'boards/b1/items/p': item({
+        name: 'P',
+        groupId: 'gone',
+        state: 'deleted',
+        deletedAt: new Date('2026-11-01T09:00:00Z'),
+      }),
+      'boards/b1/items/s': item({
+        name: 'S',
+        groupId: 'gone',
+        parentItemId: 'p',
+        state: 'deleted',
+        deletedAt: new Date('2026-11-01T08:00:00Z'), // trashed alone, before the parent
+      }),
+    },
+  });
+  const result = await call('atrium_set_items_state', {
+    boardId: 'b1',
+    state: 'active',
+    itemIds: ['p', 's'],
+  });
+  assert.deepEqual(
+    result.results.map((r) => r.ok),
+    [true, true],
+  );
+  assert.equal(stored(client, 'p').groupId, 'g1');
+  assert.equal(stored(client, 's').groupId, 'g1', 'the subitem follows its parent into g1');
+});

@@ -217,6 +217,7 @@ export function itemsService(h) {
     },
     subsOf: (id) => subitemDocs(boardId, id, { active: false }),
     async mark() {},
+    async moved() {},
   });
 
   const COMMIT_CHUNK = 450; // Firestore allows 500 writes per commit; an item's writes are never split.
@@ -453,7 +454,7 @@ export function itemsService(h) {
       path: `boards/${boardId}/items/${id}`,
       set: { state: 'active', deletedAt: null, updatedAt: now(), updatedBy: uid, ...extra },
     });
-    const writes = [restore(itemId, groupId !== item.groupId ? { groupId } : {})];
+    const writes = [restore(itemId, { groupId })];
     if (!item.parentItemId) {
       // Subitems that went away with the parent (same state) come back with it.
       for (const sub of await env.subsOf(itemId)) {
@@ -469,6 +470,8 @@ export function itemsService(h) {
       writes.map((w) => w.path.split('/').at(-1)),
       'active',
     );
+    // A later subitem in a bulk call reads its parent's group from here.
+    if (!item.parentItemId) await env.moved(itemId, groupId);
     return {
       writes,
       result: {
