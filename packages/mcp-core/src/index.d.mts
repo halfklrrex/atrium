@@ -618,20 +618,33 @@ export interface ServerOps {
   }): Promise<{ remaining: number }>;
 }
 
-/** What `createService({ idempotency })` needs: the decisions are the API's (`decideBegin`). */
+/**
+ * What `createService({ idempotency })` needs: the public API's decisions plus a run token. `begin`
+ * returns the token with `run`; `complete` and `release` act only while that token still holds the
+ * pending marker (a late first call must not touch a retry's record).
+ */
 export interface IdempotencyStore {
   begin(
     id: string,
     hash: string,
     now: number,
   ): Promise<
-    | { kind: 'run' }
+    | { kind: 'run'; token: string }
     | { kind: 'replay'; status: number; body: string }
     | { kind: 'mismatch' }
     | { kind: 'running' }
   >;
-  complete(id: string, hash: string, status: number, body: string, now: number): Promise<void>;
-  release(id: string): Promise<void>;
+  complete(
+    id: string,
+    hash: string,
+    status: number,
+    body: string,
+    now: number,
+    token: string,
+  ): Promise<boolean>;
+  release(id: string, token: string): Promise<boolean>;
+  /** Optional: a log line for an event worth one (a result that could not be stored). */
+  log?(message: string, meta: Record<string, unknown>): void;
 }
 
 /** An in-memory {@link IdempotencyStore} (tests, or in-process replay protection). */

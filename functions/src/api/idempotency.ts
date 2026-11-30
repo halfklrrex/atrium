@@ -88,13 +88,22 @@ export function requestHash(method: string, path: string, query: unknown, body: 
     .digest('hex');
 }
 
-const toDoc = (r: IdempotencyRecord): Record<string, unknown> => ({
+export const toDoc = (r: IdempotencyRecord): Record<string, unknown> => ({
   hash: r.hash,
   state: r.state,
   leaseUntil: Timestamp.fromMillis(r.leaseUntil),
   expiresAt: Timestamp.fromMillis(r.expiresAt),
   ...(r.status !== undefined ? { status: r.status } : {}),
   ...(r.body !== undefined ? { body: r.body } : {}),
+});
+
+export const fromDoc = (data: Record<string, unknown>): IdempotencyRecord => ({
+  hash: String(data.hash),
+  state: data.state === 'done' ? 'done' : 'pending',
+  leaseUntil: data.leaseUntil instanceof Timestamp ? data.leaseUntil.toMillis() : 0,
+  expiresAt: data.expiresAt instanceof Timestamp ? data.expiresAt.toMillis() : 0,
+  ...(typeof data.status === 'number' ? { status: data.status } : {}),
+  ...(typeof data.body === 'string' ? { body: data.body } : {}),
 });
 
 export function adminIdempotencyStore(firestore: Firestore): IdempotencyStore {
@@ -105,16 +114,7 @@ export function adminIdempotencyStore(firestore: Firestore): IdempotencyStore {
       return firestore.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         const data = snap.data();
-        const existing: IdempotencyRecord | undefined = data
-          ? {
-              hash: String(data.hash),
-              state: data.state === 'done' ? 'done' : 'pending',
-              leaseUntil: data.leaseUntil instanceof Timestamp ? data.leaseUntil.toMillis() : 0,
-              expiresAt: data.expiresAt instanceof Timestamp ? data.expiresAt.toMillis() : 0,
-              ...(typeof data.status === 'number' ? { status: data.status } : {}),
-              ...(typeof data.body === 'string' ? { body: data.body } : {}),
-            }
-          : undefined;
+        const existing = data ? fromDoc(data) : undefined;
         const { next, result } = decideBegin(existing, hash, now);
         if (next) tx.set(ref, toDoc(next));
         return result;

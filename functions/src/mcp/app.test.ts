@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createService, type McpService } from '@atrium/mcp-core';
 import { createFakeClient } from '@atrium/mcp-core/fake-client';
-import { FakeIdempotencyStore } from '../api/idempotency';
+import { FakeMcpIdempotencyStore } from './idempotency';
 import express from 'express';
 import { afterEach, describe, expect, it } from 'vitest';
 import { RefusalAuditLimiter } from './audit-tools';
@@ -704,7 +704,7 @@ describe('usage limits', () => {
 
   it('a replayed create (same requestId) returns the first result and spends no write', async () => {
     const usage = new FakeUsage();
-    const idempotency = new FakeIdempotencyStore();
+    const idempotency = new FakeMcpIdempotencyStore();
     const client = createFakeClient({
       'workspaces/w1': { name: 'Home', ownerId: UID, roles: { [UID]: 'owner' }, memberIds: [UID] },
       [`users/${UID}`]: { displayName: 'Avery Quinn' },
