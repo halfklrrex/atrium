@@ -121,7 +121,7 @@ export function myWorkService(h) {
     memberName,
     readValues,
     iso,
-  } = h;
+  } = h; // `h.loadBoard` is used by `calendarFeedBoard`
 
   /** The workspaces a call covers: the one named, or every workspace of the actor. */
   async function scopeOf(workspaceId) {
@@ -190,7 +190,14 @@ export function myWorkService(h) {
   }
 
   return {
-    async myWork({ workspaceId, includeTeams = true, dateColumn, due, limit = 50 } = {}) {
+    async myWork({
+      workspaceId,
+      includeTeams = true,
+      dateColumn,
+      due,
+      limit = 50,
+      withDates = false,
+    } = {}) {
       const workspaces = await scopeOf(workspaceId);
       const all = await readableBoards(workspaces);
       const boards = (await orderForMyWork(all)).slice(0, MY_WORK_BOARD_CAP);
@@ -259,6 +266,16 @@ export function myWorkService(h) {
           const columns = columnsForItem(board, doc.data);
           const date = dateOf(dateCol, doc.data.values?.[dateCol?.id]);
           return {
+            ...(withDates
+              ? {
+                  // CAL-1 calendar feeds: the raw cells and the item's update time, for the ICS writer.
+                  feed: {
+                    values: doc.data.values ?? {},
+                    updatedAtMs: millis(doc.data.updatedAt),
+                    groupTitle: groupTitle.get(doc.data.groupId) ?? null,
+                  },
+                }
+              : {}),
             boardId: board.id,
             boardName: board.name,
             itemId: doc.id,
@@ -275,6 +292,7 @@ export function myWorkService(h) {
       const rows = perBoard
         .flat()
         .filter((row) => due === undefined || bucket(row.date) === due)
+        .filter((row) => !withDates || !row.subitemOf)
         .sort((a, b) => {
           if ((a.date === null) !== (b.date === null)) return a.date === null ? 1 : -1;
           return (
@@ -283,8 +301,15 @@ export function myWorkService(h) {
             a.itemId.localeCompare(b.itemId)
           );
         });
-      const items = rows.slice(0, limit).map((row) => ({ ...row, due: bucket(row.date) }));
+      const items = rows
+        .slice(0, withDates ? rows.length : limit)
+        .map((row) => ({ ...row, due: bucket(row.date) }));
       return {
+        ...(withDates
+          ? {
+              feedBoards: boards.map((b) => ({ id: b.id, name: b.name, columns: b.columns })),
+            }
+          : {}),
         today,
         timeZone: profile?.timezone || 'UTC',
         total: rows.length,
@@ -295,6 +320,38 @@ export function myWorkService(h) {
             }
           : {}),
         items,
+      };
+    },
+
+    /**
+     * CAL-1: what a board calendar feed reads. The board needs read access (the same "not found" as
+     * every board tool), items are the active top-level ones, values are the raw cells.
+     */
+    async calendarFeedBoard({ boardId, workspaceId }) {
+      const loaded = await h.loadBoard(boardId, 'read');
+      if (workspaceId !== undefined && loaded.workspaceId !== workspaceId) {
+        throw new McpUserError(`Board "${boardId}" was not found in your workspaces.`, 'not_found');
+      }
+      const profile = await client.getDoc(`users/${uid}`);
+      const groupTitle = new Map((loaded.board.groups ?? []).map((g) => [g.id, g.title]));
+      const rows = await client.runQuery(
+        `boards/${boardId}/items`,
+        { state: 'active' },
+        { limit: 5000 },
+      );
+      return {
+        timeZone: profile?.timezone || 'UTC',
+        board: { id: boardId, name: loaded.board.name, columns: loaded.board.columns ?? [] },
+        items: rows
+          .filter((row) => !row.data.parentItemId)
+          .map((row) => ({
+            id: row.id,
+            boardId,
+            name: String(row.data.name ?? ''),
+            groupTitle: groupTitle.get(row.data.groupId) ?? null,
+            updatedAtMs: millis(row.data.updatedAt),
+            values: row.data.values ?? {},
+          })),
       };
     },
 

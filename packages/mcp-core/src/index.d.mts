@@ -133,6 +133,53 @@ export interface McpService {
     workspaceId: string;
     boards: { id: string; name: string; kind: string; state: string }[];
   }>;
+  /**
+   * What is on the actor's plate. `withDates` (CAL-1 calendar feeds) adds `feed` (raw cells, update
+   * time, group title) to every row and `feedBoards` (id, name, columns) to the result, leaves out
+   * subitems and ignores `limit`.
+   */
+  myWork(args?: {
+    workspaceId?: string;
+    includeTeams?: boolean;
+    dateColumn?: string;
+    due?: string;
+    limit?: number;
+    withDates?: boolean;
+  }): Promise<{
+    timeZone: string;
+    items: {
+      boardId: string;
+      itemId: string;
+      name: string;
+      feed?: {
+        values: Record<string, unknown>;
+        updatedAtMs: number | null;
+        groupTitle: string | null;
+      };
+    }[];
+    feedBoards?: {
+      id: string;
+      name: string;
+      columns: { id: string; type: string; settings?: unknown }[];
+    }[];
+  }>;
+  /** CAL-1: a readable board's active top-level items with raw cells, for a board calendar feed. */
+  calendarFeedBoard(args: { boardId: string; workspaceId?: string }): Promise<{
+    timeZone: string;
+    board: {
+      id: string;
+      name: string;
+      columns: { id: string; type: string; settings?: unknown }[];
+    };
+    items: {
+      id: string;
+      boardId: string;
+      name: string;
+      groupTitle: string | null;
+      updatedAtMs: number | null;
+      values: Record<string, unknown>;
+    }[];
+  }>;
   getBoard(args: {
     boardId: string;
     includeItems?: boolean;

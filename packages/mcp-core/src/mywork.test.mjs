@@ -426,3 +426,54 @@ test('the new tools are marked as scopes, and read tools carry the untrusted-con
   assert.equal(get('atrium_mark_notifications_read').scope, 'write');
   assert.equal(get('atrium_mark_notifications_read').annotations.destructiveHint, false);
 });
+
+test('my work withDates (CAL-1): raw cells, update time, no limit, subitems left out', async () => {
+  const { service } = setup({
+    ...myWorkItems(),
+    'boards/b1/items/i1': item('Dishes', {
+      values: { who: person(ME), due: { date: '2026-11-17', time: '09:00:00' } },
+      assigneeUids: [ME],
+      updatedAt: new Date('2026-11-10T08:00:00Z'),
+    }),
+    'boards/b1/items/sub1': item('Sub', {
+      values: { who: person(ME) },
+      assigneeUids: [ME],
+      parentItemId: 'i1',
+    }),
+  });
+  const result = await service.myWork({ withDates: true, limit: 1 });
+  assert.ok(result.items.length > 1, 'limit is ignored');
+  assert.equal(
+    result.items.some((i) => i.name === 'Sub'),
+    false,
+  );
+  const dishes = result.items.find((i) => i.name === 'Dishes');
+  assert.deepEqual(dishes.feed.values.due, { date: '2026-11-17', time: '09:00:00' });
+  assert.equal(dishes.feed.updatedAtMs, Date.parse('2026-11-10T08:00:00Z'));
+  assert.equal(dishes.feed.groupTitle, 'Todo');
+  assert.equal(result.feedBoards[0].id, 'b1');
+  assert.equal(result.feedBoards[0].columns.length, 3);
+  const plain = await service.myWork({});
+  assert.equal(plain.feedBoards, undefined);
+  assert.equal(plain.items[0].feed, undefined);
+});
+
+test('calendarFeedBoard (CAL-1): active top-level items of a readable board only', async () => {
+  const { service } = setup({
+    ...myWorkItems(),
+    'boards/b1/items/sub1': item('Sub', { parentItemId: 'i1' }),
+  });
+  const result = await service.calendarFeedBoard({ boardId: 'b1' });
+  assert.equal(result.board.name, 'Chores');
+  assert.equal(result.timeZone, 'UTC');
+  assert.deepEqual(result.items.map((i) => i.name).sort(), [
+    'Both',
+    'Dishes',
+    'Floating',
+    'Soccer',
+    'Stale',
+    'Taxes',
+  ]);
+  await assert.rejects(service.calendarFeedBoard({ boardId: 'secret' }), /not found/);
+  await assert.rejects(service.calendarFeedBoard({ boardId: 'nope' }), /not found/);
+});
