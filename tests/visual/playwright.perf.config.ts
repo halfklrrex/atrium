@@ -26,12 +26,15 @@ export default defineConfig({
     // Persistent Firestore cache and a real clock, like the app in a browser (the visual suite
     // freezes time and uses the memory cache).
     serviceWorkers: 'block',
+    // A missing control must fail its step in seconds, not hang until the test timeout.
+    actionTimeout: 20_000,
+    navigationTimeout: 60_000,
   },
   projects: [{ name: 'perf', use: { browserName: 'chromium' } }],
   webServer: [
     {
       command:
-        'pnpm --filter @atrium/functions build && node scripts/emulators.mjs --only auth,firestore,functions --import tests/visual/.perf-data',
+        'pnpm --filter @atrium/functions build && node scripts/emulators.mjs --only auth,firestore,functions',
       cwd: REPO_ROOT,
       env: { ATRIUM_EPHEMERAL_EMULATORS: '1' },
       url: HUB_URL,
