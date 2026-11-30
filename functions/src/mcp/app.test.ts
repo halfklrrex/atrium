@@ -642,7 +642,9 @@ describe('usage limits', () => {
 
 describe('audit entries', () => {
   it('records the board id and the item id of an update, and no text of the person', async () => {
-    const h = await start({ service: { updateItem: async () => ({ id: 'item9', updated: ['name'] }) } });
+    const h = await start({
+      service: { updateItem: async () => ({ id: 'item9', updated: ['name'] }) },
+    });
     const { body } = await connect(h);
     await callTool(h, body.access_token, 'atrium_update_item', {
       boardId: 'board1',

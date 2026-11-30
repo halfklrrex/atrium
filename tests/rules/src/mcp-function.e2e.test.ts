@@ -9,6 +9,7 @@ import type * as AdminModule from '../../../functions/src/lib/admin';
 import type * as AdminClientModule from '../../../functions/src/mcp/admin-client';
 import type * as AppModule from '../../../functions/src/mcp/app';
 import type * as ServerOpsModule from '../../../functions/src/mcp/server-ops';
+import type * as KillSwitchModule from '../../../functions/src/mcp/kill-switch';
 import type * as LimitsModule from '../../../functions/src/mcp/limits';
 import type * as StoreModule from '../../../functions/src/mcp/oauth/admin-store';
 import type * as ConsentModule from '../../../functions/src/mcp/oauth/consent';
@@ -28,6 +29,7 @@ let adminClient: typeof AdminClientModule;
 let app: typeof AppModule;
 let serverOps: typeof ServerOpsModule;
 let limits: typeof LimitsModule;
+let killSwitch: typeof KillSwitchModule;
 let stores: typeof StoreModule;
 let consent: typeof ConsentModule;
 let constants: typeof ConstantsModule;
@@ -42,6 +44,7 @@ beforeAll(async () => {
   app = await import('../../../functions/src/mcp/app');
   serverOps = await import('../../../functions/src/mcp/server-ops');
   limits = await import('../../../functions/src/mcp/limits');
+  killSwitch = await import('../../../functions/src/mcp/kill-switch');
   stores = await import('../../../functions/src/mcp/oauth/admin-store');
   consent = await import('../../../functions/src/mcp/oauth/consent');
   constants = await import('../../../functions/src/mcp/oauth/constants');
@@ -77,21 +80,28 @@ describe('the mcp function against the emulator', () => {
       });
 
     const store = stores.adminMcpStore(firestore);
+    // The Firestore flag with no cache, so each step below sees the document as just written.
+    const flags = killSwitch.createConnectorFlags({
+      envEnabled: () => true,
+      readConfig: async () => (await firestore.doc(killSwitch.MCP_CONFIG_PATH).get()).data(),
+      ttlMs: 0,
+    });
     const mcpApp = app.createMcpApp({
       store,
-      isEnabled: () => true,
+      isEnabled: () => flags.isEnabled(),
       server: {
         // Same wiring as functions/src/mcp/index.ts.
         createService: (who) =>
           createService({
             client: adminClient.createAdminClient(firestore),
-            actor: { uid: who, workspaceFilter: null },
+            actor: { uid: who, workspaceFilter: null, source: 'mcp' },
             serverOps: serverOps.adminServerOps(),
           }),
         usage: limits.adminUsageStore(firestore),
         limiter: new limits.MinuteLimiter(),
         audit: store,
         now: Date.now,
+        writesEnabled: () => flags.writesEnabled(),
       },
     });
     server = createServer(mcpApp);
@@ -177,6 +187,59 @@ describe('the mcp function against the emulator', () => {
       expect(JSON.parse(content[0]!.text)).toEqual({
         workspaces: [{ id: workspaceId, name: 'Team', role: 'owner' }],
       });
+
+      // A refused write (a board that does not exist) leaves the write budget alone; a performed
+      // one spends it, and the audit trail names the board and the item.
+      const text = (r: unknown) => (r as { content: { text: string }[] }).content[0]!.text;
+      const refused = await client.callTool({
+        name: 'atrium_create_items',
+        arguments: { boardId: 'nope', items: [{ name: 'X' }] },
+      });
+      expect(refused.isError).toBe(true);
+      expect(text(refused)).toContain('atrium_list_boards');
+      const usageRef = firestore.collection('mcpUsage').doc(uid);
+      expect((await usageRef.get()).get('writes')).toBe(0);
+      const board = await client.callTool({
+        name: 'atrium_create_board',
+        arguments: { workspaceId, name: 'Agent board' },
+      });
+      expect(board.isError).toBeFalsy();
+      const boardId = (JSON.parse(text(board)) as { id: string }).id;
+      expect((await usageRef.get()).get('writes')).toBe(1);
+      const made = await client.callTool({
+        name: 'atrium_create_items',
+        arguments: { boardId, items: [{ name: 'Row 1' }, { name: 'Row 2' }] },
+      });
+      expect(made.isError).toBeFalsy();
+      const createdId = (JSON.parse(text(made)) as { created: { id: string }[] }).created[0]!.id;
+      expect((await usageRef.get()).get('writes')).toBe(2);
+      const item = await firestore.doc(`boards/${boardId}/items/${createdId}`).get();
+      expect(item.get('updatedVia')).toBe('mcp');
+      const trail = await firestore
+        .collection('system')
+        .doc('mcpAudit')
+        .collection('entries')
+        .where('uid', '==', uid)
+        .where('tool', '==', 'atrium_create_items')
+        .get();
+      expect(trail.docs.map((snap) => snap.get('itemId'))).toContain(createdId);
+      expect(trail.docs.map((snap) => snap.get('boardId'))).toContain(boardId);
+
+      // The Firestore flag pauses writes (reads keep working), then the whole connector.
+      await firestore.doc(killSwitch.MCP_CONFIG_PATH).set({ writesEnabled: false });
+      const paused = await client.callTool({
+        name: 'atrium_create_board',
+        arguments: { workspaceId, name: 'Paused' },
+      });
+      expect(paused.isError).toBe(true);
+      expect(text(paused)).toContain('paused');
+      expect(
+        (await client.callTool({ name: 'atrium_list_workspaces', arguments: {} })).isError,
+      ).toBeFalsy();
+      await firestore.doc(killSwitch.MCP_CONFIG_PATH).set({ enabled: false });
+      expect((await fetch(`${base}/mcp`, { method: 'POST' })).status).toBe(503);
+      await firestore.doc(killSwitch.MCP_CONFIG_PATH).delete();
+      expect((await fetch(`${base}/mcp`, { method: 'POST' })).status).toBe(401);
     } finally {
       await client.close();
     }
