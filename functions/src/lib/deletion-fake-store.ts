@@ -244,6 +244,7 @@ export class FakeDeletionStore implements DeletionStore {
     kind: EntityKind,
     workspaceId: string | null,
     uid: string,
+    after: string | null,
     limit: number,
   ): Promise<string[]> {
     this.step('listAccessEntities');
@@ -256,6 +257,7 @@ export class FakeDeletionStore implements DeletionStore {
           (workspaceId === null || d.workspaceId === workspaceId),
       )
       .map(([path]) => path.split('/')[1] as string)
+      .filter((id) => (after ? id > after : true))
       .slice(0, limit);
   }
   async cleanupAccessEntity(kind: EntityKind, id: string, uid: string) {

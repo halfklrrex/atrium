@@ -478,6 +478,31 @@ describe('access cleanup never deletes what another explicit member can still se
   });
 });
 
+describe('access cleanup does not stop at entities it left unchanged', () => {
+  it('reaches the ones behind a full page of unchanged entities', async () => {
+    const store = fresh({ phase: 'personal' });
+    // 30 boards in a workspace the person is not in (the `access` step scans every workspace).
+    const ids = Array.from({ length: 30 }, (_, i) => `zz${String(i).padStart(2, '0')}`);
+    for (const id of ids) {
+      store.db.set(`boards/${id}`, {
+        workspaceId: 'wsStranger',
+        kind: 'shareable',
+        access: { [A]: 'viewer', [B]: 'owner' },
+        accessUids: [A, B],
+      });
+    }
+    // The first 26 cannot be cleaned (an injected race): they stay as they are, whatever is asked.
+    const real = store.cleanupAccessEntity.bind(store);
+    store.cleanupAccessEntity = async (kind, id, uid) =>
+      ids.indexOf(id) >= 0 && ids.indexOf(id) < 26 ? ('none' as const) : real(kind, id, uid);
+    const result = await drive(store, ACCOUNT_JOB, depsFor(store));
+    expect(result.outcome).toBe('gone');
+    for (const id of ids.slice(26)) {
+      expect(doc(store, `boards/${id}`).accessUids, id).toEqual([B]);
+    }
+  });
+});
+
 describe('the final step', () => {
   it('waits for notBefore, deletes the Auth user last, and only after the sweep pass', async () => {
     const store = fresh();
