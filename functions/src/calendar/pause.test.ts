@@ -51,6 +51,26 @@ describe('pauseIdleCalendarFeeds', () => {
     expect(log.info).not.toHaveBeenCalled();
   });
 
+  it('is not starved by feeds that are already paused: 250 of them before one live idle feed', async () => {
+    const store = fakeCalendarFeedStore();
+    const old = NOW - 400 * DAY;
+    for (let i = 0; i < 250; i += 1) {
+      store.feeds.set(
+        `a-paused/${String(i).padStart(4, '0')}`,
+        feed({ lastFetchedAt: old, pausedAt: old }),
+      );
+      store.feeds.set(`a-paused-never/${String(i).padStart(4, '0')}`, feed({ pausedAt: old }));
+    }
+    store.feeds.set('z-live/liveFetched', feed({ lastFetchedAt: old }));
+    store.feeds.set('z-live/liveNever', feed());
+    expect(await pauseIdleCalendarFeeds(store, NOW, logger())).toBe(2);
+    expect(store.feeds.get('z-live/liveFetched')?.pausedAt).toBe(NOW);
+    expect(store.feeds.get('z-live/liveNever')?.pausedAt).toBe(NOW);
+    // Nothing left to do: a second run pauses nothing and does not re-pause the paused ones.
+    expect(await pauseIdleCalendarFeeds(store, NOW + DAY, logger())).toBe(0);
+    expect(store.feeds.get('a-paused/0000')?.pausedAt).toBe(old);
+  });
+
   it("pauses at most a run's worth and the rest the next day", async () => {
     const store = fakeCalendarFeedStore();
     for (let i = 0; i < PAUSE_PER_RUN + 5; i += 1) store.feeds.set(`u1/f${i}`, feed());

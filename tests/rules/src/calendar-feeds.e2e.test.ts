@@ -213,6 +213,28 @@ describe('calendar feeds against the emulator', () => {
 
     // The daily pause: a feed never fetched and created 200 days ago is paused, and answers 404.
     const DAY = 24 * 60 * 60 * 1000;
+    // 250 already paused, old, never fetched feeds sort before this one: they must not starve it.
+    const stalePaused = {
+      name: 'Old',
+      kind: 'my_work',
+      boardId: null,
+      workspaceId: null,
+      columnIds: null,
+      includeDone: false,
+      prefix: 'abcdef',
+      createdAt: new Date(Date.now() - 400 * DAY),
+      updatedAt: new Date(Date.now() - 400 * DAY),
+      lastFetchedAt: null,
+      pausedAt: new Date(Date.now() - 100 * DAY),
+    };
+    const seeding = firestore.batch();
+    for (let i = 0; i < 250; i += 1) {
+      seeding.set(
+        firestore.doc(`users/a-${suffix}/calendarFeeds/p${String(i).padStart(4, '0')}`),
+        stalePaused,
+      );
+    }
+    await seeding.commit();
     await firestore
       .doc(`users/${uid}/calendarFeeds/${boardFeed.feedId}`)
       .update({ createdAt: new Date(Date.now() - 200 * DAY), lastFetchedAt: null });

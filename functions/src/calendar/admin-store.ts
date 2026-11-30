@@ -1,11 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { AccountStatus, BoardRole, WorkspaceRole } from '@atrium/shared';
-import {
-  Timestamp,
-  type DocumentSnapshot,
-  type Firestore,
-  type QuerySnapshot,
-} from 'firebase-admin/firestore';
+import { Timestamp, type DocumentSnapshot, type Firestore } from 'firebase-admin/firestore';
 import type { CalendarFeedRecord, CalendarFeedStore } from './store';
 
 /**
@@ -153,39 +148,28 @@ export function adminCalendarFeedStore(firestore: Firestore): CalendarFeedStore 
         .update({ lastFetchedAt: Timestamp.fromMillis(now) });
     },
 
-    async listIdleFeeds(cutoffMs, limit) {
-      const cutoff = Timestamp.fromMillis(cutoffMs);
-      const out: Array<{ uid: string; feedId: string }> = [];
-      const take = (snap: QuerySnapshot, pick: (d: DocumentSnapshot) => boolean) => {
-        for (const d of snap.docs) {
+    async listIdleFeedsPage({ cutoffMs, mode, after, pageSize }) {
+      const group = firestore.collectionGroup(CALENDAR_FEEDS);
+      // Fetched before the cutoff: a single-field range on the collection-group override. Never
+      // fetched: an equality on null, judged by creation time in memory. Both page with a cursor on
+      // the last document, so a pile of already paused feeds can never starve the live ones.
+      let query =
+        mode === 'fetched'
+          ? group.where('lastFetchedAt', '<', Timestamp.fromMillis(cutoffMs))
+          : group.where('lastFetchedAt', '==', null);
+      if (after) query = query.startAfter(await firestore.doc(after).get());
+      const snap = await query.limit(pageSize).get();
+      return {
+        feeds: snap.docs.flatMap((d) => {
           const uid = d.ref.parent.parent?.id;
-          if (uid && out.length < limit && d.get('pausedAt') == null && pick(d)) {
-            out.push({ uid, feedId: d.id });
-          }
-        }
-      };
-      // Fetched before the cutoff (a single-field range on the collection-group override).
-      take(
-        await firestore
-          .collectionGroup(CALENDAR_FEEDS)
-          .where('lastFetchedAt', '<', cutoff)
-          .limit(limit)
-          .get(),
-        () => true,
-      );
-      // Never fetched: judged by creation time, in memory.
-      if (out.length < limit) {
-        const never = await firestore
-          .collectionGroup(CALENDAR_FEEDS)
-          .where('lastFetchedAt', '==', null)
-          .limit(500)
-          .get();
-        take(never, (d) => {
+          if (!uid) return [];
           const created: unknown = d.get('createdAt');
-          return created instanceof Timestamp && created.toMillis() < cutoffMs;
-        });
-      }
-      return out;
+          const idleByCreation =
+            mode === 'fetched' || (created instanceof Timestamp && created.toMillis() < cutoffMs);
+          return [{ uid, feedId: d.id, qualifies: d.get('pausedAt') == null && idleByCreation }];
+        }),
+        next: snap.size >= pageSize ? (snap.docs.at(-1)?.ref.path ?? null) : null,
+      };
     },
 
     async pauseFeed(uid, feedId, now) {

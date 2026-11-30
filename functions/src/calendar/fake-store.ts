@@ -80,15 +80,28 @@ export function fakeCalendarFeedStore(): FakeCalendarFeedStore {
       const current = feeds.get(key(uid, feedId));
       if (current) feeds.set(key(uid, feedId), { ...current, lastFetchedAt: now });
     },
-    async listIdleFeeds(cutoffMs, limit) {
+    async listIdleFeedsPage({ cutoffMs, mode, after, pageSize }) {
       if (store.listError !== undefined) throw store.listError;
-      return [...feeds.entries()]
-        .filter(([, f]) => f.pausedAt === null && (f.lastFetchedAt ?? f.createdAt) < cutoffMs)
-        .slice(0, limit)
-        .map(([k]) => {
+      const matching = [...feeds.entries()]
+        .filter(([, f]) =>
+          mode === 'fetched'
+            ? f.lastFetchedAt !== null && f.lastFetchedAt < cutoffMs
+            : f.lastFetchedAt === null,
+        )
+        .filter(([k]) => after === null || k > after)
+        .sort(([a], [b]) => a.localeCompare(b));
+      const page = matching.slice(0, pageSize);
+      return {
+        feeds: page.map(([k, f]) => {
           const [uid, feedId] = k.split('/') as [string, string];
-          return { uid, feedId };
-        });
+          return {
+            uid,
+            feedId,
+            qualifies: f.pausedAt === null && (mode === 'fetched' || f.createdAt < cutoffMs),
+          };
+        }),
+        next: matching.length > pageSize ? (page.at(-1)?.[0] ?? null) : null,
+      };
     },
     async pauseFeed(uid, feedId, now) {
       const current = feeds.get(key(uid, feedId));
