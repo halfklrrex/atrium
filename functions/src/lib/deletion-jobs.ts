@@ -687,6 +687,7 @@ async function phaseMemberships(ctx: Ctx, job: JobState): Promise<Outcome> {
 const PERSONAL_STEPS = [
   'usage',
   'api-token-index',
+  'calendar-feed-index',
   'mcp-tokens',
   'mcp-auth-requests',
   'api-idempotency',
@@ -697,9 +698,10 @@ const PERSONAL_STEPS = [
 ] as const;
 type PersonalStep = (typeof PERSONAL_STEPS)[number];
 
-/** `apiTokenIndex`, `mcpTokens` and `mcpAuthRequests` are top-level collections keyed by hash or id with a `uid` field. */
+/** `apiTokenIndex`, `calendarFeedIndex`, `mcpTokens` and `mcpAuthRequests` are top-level collections keyed by hash or id with a `uid` field. */
 const UID_KEYED: Partial<Record<PersonalStep, string>> = {
   'api-token-index': 'apiTokenIndex',
+  'calendar-feed-index': 'calendarFeedIndex',
   'mcp-tokens': 'mcpTokens',
   'mcp-auth-requests': 'mcpAuthRequests',
 };
@@ -718,6 +720,7 @@ async function personalStep(
       ctx.budget.spend(await store.deleteUsageRows(uid));
       return done;
     case 'api-token-index':
+    case 'calendar-feed-index':
     case 'mcp-tokens':
     case 'mcp-auth-requests':
       return pageQuery(

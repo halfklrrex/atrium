@@ -414,6 +414,13 @@ Own worktree and `ATRIUM_PORT_OFFSET` per branch (10, 20, 40, ...; not 30). Hot 
 5. Main account: Workspace settings → Delete workspace on "Test delete", type its name: it disappears.
 6. After a day: the second account can sign in again only as a brand-new (pending) account (open question 3).
 
+## Addendum: calendar feeds (CAL-1, 2026-11-30)
+
+`users/{uid}/calendarFeeds/*` and the top-level `calendarFeedIndex/{sha256hex}` (docs/specs/CAL-1-ics-feed.md) join the lists above:
+
+- **Deletion (done in CAL-1 PR 2):** a personal step `calendar-feed-index` deletes the `calendarFeedIndex` rows whose `uid` is the person's, right after `api-token-index` and before any board or workspace work. The account is already marked blocked in the lock step, and the feed route answers `404` for a blocked account (CAL-1 PR 3), so the feeds have stopped before the rows go. `users/{uid}/calendarFeeds/*` goes with `recursiveDelete(users/{uid})`. No new index override: the `uid` equality query on a top-level collection needs none. The fake store and the Admin adapter need no change (the step uses the generic `queryPaths` and `applyToPaths`).
+- **Export (G1, still to do):** add `calendarFeeds` (name, kind, board id and name, workspace, columns, include-done switch, created, last fetched, paused; **never** the secret, its prefix beyond the six display characters, the hash or the URL). The index rows are not exported. Whoever builds the export's feed section also adds the field to `exportFileSchema` in `packages/shared/src/privacy.ts` and its test.
+
 ## Out of scope
 
 - Deleting pending or blocked accounts from `/admin` (open question 4).
