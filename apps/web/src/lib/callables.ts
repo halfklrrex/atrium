@@ -1,4 +1,9 @@
 import {
+  MANAGE_CALENDAR_FEED_CALLABLE,
+  manageCalendarFeedRequestSchema,
+  manageCalendarFeedResultSchema,
+  type ManageCalendarFeedRequest,
+  type ManageCalendarFeedResult,
   EXPORT_MY_DATA_CALLABLE,
   exportMyDataRequestSchema,
   personalDataExportSchema,
@@ -627,6 +632,20 @@ export const apiTokenCalls = {
       REVOKE_API_TOKEN_CALLABLE,
     )(revokeApiTokenRequestSchema.parse(request));
     return revokeApiTokenResultSchema.parse(data);
+  },
+};
+
+/**
+ * Settings > Account > Calendar feeds (CAL-1): one callable with an `action`. `create` and
+ * `reset` return the secret URL once; nothing else ever does.
+ */
+export const calendarFeedCalls = {
+  manage: async (request: ManageCalendarFeedRequest): Promise<ManageCalendarFeedResult> => {
+    const { data } = await httpsCallable<ManageCalendarFeedRequest, unknown>(
+      functions,
+      MANAGE_CALENDAR_FEED_CALLABLE,
+    )(manageCalendarFeedRequestSchema.parse(request));
+    return manageCalendarFeedResultSchema.parse(data);
   },
 };
 
