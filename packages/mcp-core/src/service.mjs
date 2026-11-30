@@ -328,17 +328,39 @@ export function createService({
     return item;
   }
 
+  // A bulk tool runs `withCallCache` so the member and team lists are read once per call, not per item.
+  let callCache = null;
+  const cachedInCall = (key, load) => {
+    if (callCache === null) return load();
+    if (!callCache.has(key)) callCache.set(key, load());
+    return callCache.get(key);
+  };
+  async function withCallCache(fn) {
+    if (callCache !== null) return fn();
+    callCache = new Map();
+    try {
+      return await fn();
+    } finally {
+      callCache = null;
+    }
+  }
+
   /**
    * The workspace's member docs by uid (`workspaces/{ws}/members/{uid}`: name, email and the shared
    * profile). Any member may read them under the rules; other people's `users/{uid}` docs are private.
    */
   async function memberProfiles(workspaceId) {
-    const rows = await client.listAllDocs(`workspaces/${workspaceId}/members`);
-    return new Map(rows.map((row) => [row.id, row.data]));
+    return cachedInCall(`members/${workspaceId}`, async () => {
+      const rows = await client.listAllDocs(`workspaces/${workspaceId}/members`);
+      return new Map(rows.map((row) => [row.id, row.data]));
+    });
   }
 
   /** The workspace's teams by id: `{ id, name, color, memberUids }`. */
   async function teamsOf(workspaceId) {
+    return cachedInCall(`teams/${workspaceId}`, () => loadTeams(workspaceId));
+  }
+  async function loadTeams(workspaceId) {
     const rows = await client.listAllDocs(`workspaces/${workspaceId}/teams`);
     return new Map(
       rows.map((row) => [
@@ -493,6 +515,7 @@ export function createService({
     loadItem,
     memberProfiles,
     teamsOf,
+    withCallCache,
     memberName,
     safeName,
     hideEmails,

@@ -557,6 +557,34 @@ test('the new tools carry the right scope and annotations', async () => {
 
 // ---- review fixes -------------------------------------------------------------------------------
 
+test('a bulk update reads the workspace member list once, not once per item', async () => {
+  const { client, call } = setup({
+    extraItems: {
+      'workspaces/w1/members/user-me': { name: 'Avery Quinn', email: 'avery@example.com' },
+    },
+    board: {
+      columns: [
+        column('note', 'text', 'Note', 'a0'),
+        column('req', 'text', 'Owner note', 'a1'),
+        column('lck', 'text', 'Locked', 'a2'),
+        column('who', 'people', 'Who', 'a3', { settings: { single: false } }),
+      ],
+    },
+  });
+  let reads = 0;
+  const real = client.listAllDocs.bind(client);
+  client.listAllDocs = async (path, ...rest) => {
+    if (path === 'workspaces/w1/members') reads += 1;
+    return real(path, ...rest);
+  };
+  const result = await call('atrium_update_items', {
+    boardId: 'b1',
+    items: ['i1', 'i2', 'i3'].map((itemId) => ({ itemId, values: { Who: 'avery@example.com' } })),
+  });
+  assert.equal(result.succeeded, 3, JSON.stringify(result.results));
+  assert.equal(reads, 1);
+});
+
 test('a subitem listed with its parent is reported ok, and one trashed on its own stays trashed on restore', async () => {
   const { client, call } = setup();
   const both = await call('atrium_set_items_state', {
