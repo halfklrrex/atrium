@@ -264,6 +264,19 @@ export function adminDeletionTx(
       );
       return snap.docs.map((d) => ({ uid: d.id, joinedAtMs: millis(d.get('joinedAt')) ?? 0 }));
     },
+    async listUnavailableUids(uids) {
+      const unavailable = new Set<string>();
+      if (uids.length === 0) return unavailable;
+      const users = uids.map((uid) => firestore.collection('users').doc(uid));
+      const jobs = uids.map((uid) => firestore.collection('deletionJobs').doc(accountJobId(uid)));
+      const snaps = await tx.getAll(...users, ...jobs);
+      uids.forEach((uid, i) => {
+        const status: unknown = snaps[i]?.get('accountStatus');
+        const approved = status === undefined || status === 'approved';
+        if (!approved || snaps[uids.length + i]?.exists) unavailable.add(uid);
+      });
+      return unavailable;
+    },
   };
 }
 
