@@ -240,6 +240,15 @@ Not touched: links from boards in **other** workspaces (Connect boards, Mirror, 
 - Other members are not asked and not blocked (owner decision 2). They lose access at the seal.
 - Web: Workspace settings dialog (`WorkspaceDialogs.tsx`, `WorkspaceSettingsDialog`), owners only: a **Delete workspace** button in a "Danger zone" section at the bottom. Confirm dialog: "Delete {name}? Its {n} boards, dashboards and files are deleted for all {m} members. This can't be undone." and "Type the workspace name to confirm". On success: toast "Workspace deleted", navigate to `/workspaces`, and if it was the last workspace the person had, call `retryBootstrap()` so `bootstrapUser` creates a new personal workspace.
 
+## Callables as built (PR 5 deviations from the text above)
+
+- **Locked or deleting callers are refused.** A token minted before the lock still passes `actorFromRequest`, so `plan`, a first `start` and `deleteWorkspace` also read `users/{uid}.accountStatus` and `deletionJobs/account-{uid}`: a job answers `permission-denied` reason `account-deleting`, a status other than `approved` answers `account-not-approved` (a missing field counts as approved, like `bootstrapUser`). Only a repeated `start` on an existing job may pass, to repeat the lock.
+- **No inheritance by people who are leaving.** The plan leaves out members whose own `deletionJobs/account-{uid}` exists or who are not approved. A workspace whose only other members are such people is treated as solo and deleted with the account. The engine's fallback owner (`pickFallbackOwner`) is not changed: a chosen owner who starts deleting after `start` can still inherit and is then handled by their own job's `memberships` phase.
+- **Rate limit** (2 s per person, on `users/{uid}.lastDeletionCallAt`) is claimed after the cheap checks (typed word, recent sign-in, caller state), and the error carries `retryAfter` in seconds.
+- **`deleteWorkspace` and an existing workspace job:** a `deletionJobs/workspace-{ws}` document that exists while the workspace is not sealed by it answers `failed-precondition` (the create's `ALREADY_EXISTS` is mapped) instead of a server error.
+- **Plan cap:** more than 500 workspaces for one person makes `plan` and `start` refuse with `failed-precondition` instead of planning from a truncated list.
+- **Last site admin** is decided from the Auth directory (enabled users with the `admin` claim, caller included), not from the token claim. Accepted limit at family scale: two admins who start deleting at the same moment can both pass the check.
+
 ## G2: delete my account
 
 ### The flow the person sees (Settings → Privacy and data → Delete my account)
