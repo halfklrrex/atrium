@@ -82,3 +82,65 @@ export const calendarFeedUrlSchema = z
 export function calendarFeedWebcalUrl(url: string): string {
   return url.replace(/^https:\/\//, 'webcal://');
 }
+
+// ---- the `manageCalendarFeed` callable ----------------------------------------------------------
+
+const columnIdsSchema = z.array(idSchema).min(1).max(200);
+
+/** One callable, four actions (keeps the function count down). `uid` is never in the request. */
+export const manageCalendarFeedRequestSchema = z.discriminatedUnion('action', [
+  z
+    .object({
+      action: z.literal('create'),
+      name: calendarFeedNameSchema,
+      kind: calendarFeedKindSchema,
+      /** Kind `board`: the board. Kind `my_work`: must be absent. */
+      boardId: idSchema.optional(),
+      /** Kind `my_work`: limit the feed to one workspace. Kind `board`: ignored (the board's own). */
+      workspaceId: idSchema.optional(),
+      /** Kind `board`: the date and timeline columns to include; absent means all of them. */
+      columnIds: columnIdsSchema.optional(),
+      includeDone: z.boolean().default(false),
+    })
+    .strict()
+    .refine((v) => (v.kind === 'board') === (v.boardId !== undefined), {
+      message: 'A board feed needs a board, and a My work feed has none',
+      path: ['boardId'],
+    })
+    .refine((v) => v.kind === 'board' || v.columnIds === undefined, {
+      message: 'Only a board feed chooses columns',
+      path: ['columnIds'],
+    }),
+  z.object({ action: z.literal('reset'), feedId: idSchema }).strict(),
+  z
+    .object({
+      action: z.literal('update'),
+      feedId: idSchema,
+      name: calendarFeedNameSchema.optional(),
+      /** `null` means all date and timeline columns again. */
+      columnIds: columnIdsSchema.nullable().optional(),
+      includeDone: z.boolean().optional(),
+      /** Resume a paused feed. */
+      resume: z.literal(true).optional(),
+    })
+    .strict()
+    .refine(
+      (v) =>
+        v.name !== undefined ||
+        v.columnIds !== undefined ||
+        v.includeDone !== undefined ||
+        v.resume !== undefined,
+      'Nothing to change.',
+    ),
+  z.object({ action: z.literal('delete'), feedId: idSchema }).strict(),
+]);
+export type ManageCalendarFeedRequest = z.infer<typeof manageCalendarFeedRequestSchema>;
+
+/** The URLs come back from `create` and `reset` only; the settings card never gets them again. */
+export const manageCalendarFeedResultSchema = z.object({
+  feedId: idSchema,
+  url: calendarFeedUrlSchema.optional(),
+  webcalUrl: z.string().startsWith('webcal://').optional(),
+  deleted: z.boolean().optional(),
+});
+export type ManageCalendarFeedResult = z.infer<typeof manageCalendarFeedResultSchema>;

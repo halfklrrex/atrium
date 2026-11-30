@@ -5,6 +5,7 @@ import {
   calendarFeedSchema,
   calendarFeedUrlSchema,
   calendarFeedWebcalUrl,
+  manageCalendarFeedRequestSchema,
 } from './calendar-feeds';
 
 const ts = { seconds: 1, nanoseconds: 0, toDate: () => new Date(1000), toMillis: () => 1000 };
@@ -68,5 +69,41 @@ describe('calendar feed URLs', () => {
     expect(calendarFeedWebcalUrl(url)).toBe(
       'webcal://atrium-workboards.web.app/api/calendar/f1.secret.ics',
     );
+  });
+});
+
+describe('manageCalendarFeedRequestSchema', () => {
+  it('accepts the four actions', () => {
+    for (const ok of [
+      { action: 'create', name: ' Mine ', kind: 'my_work' },
+      { action: 'create', name: 'Chores', kind: 'board', boardId: 'b1', columnIds: ['c1'] },
+      { action: 'reset', feedId: 'f1' },
+      { action: 'update', feedId: 'f1', columnIds: null },
+      { action: 'update', feedId: 'f1', resume: true },
+      { action: 'delete', feedId: 'f1' },
+    ]) {
+      expect(manageCalendarFeedRequestSchema.safeParse(ok).success, JSON.stringify(ok)).toBe(true);
+    }
+    expect(
+      manageCalendarFeedRequestSchema.parse({ action: 'create', name: ' Mine ', kind: 'my_work' }),
+    ).toMatchObject({ name: 'Mine', includeDone: false });
+  });
+
+  it('refuses a uid, a mismatched board, empty columns, an empty update and unknown actions', () => {
+    for (const bad of [
+      { action: 'delete', feedId: 'f1', uid: 'someone' },
+      { action: 'create', name: 'x', kind: 'board' },
+      { action: 'create', name: 'x', kind: 'my_work', boardId: 'b1' },
+      { action: 'create', name: 'x', kind: 'my_work', columnIds: ['c1'] },
+      { action: 'create', name: 'x', kind: 'board', boardId: 'b1', columnIds: [] },
+      { action: 'update', feedId: 'f1' },
+      { action: 'update', feedId: 'f1', resume: false },
+      { action: 'purge', feedId: 'f1' },
+      { action: 'reset' },
+    ]) {
+      expect(manageCalendarFeedRequestSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(
+        false,
+      );
+    }
   });
 });
