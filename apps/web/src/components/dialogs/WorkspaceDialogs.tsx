@@ -1,5 +1,6 @@
 import { createWorkspaceInputSchema, type WorkspaceKind } from '@atrium/shared';
 import {
+  Button,
   Modal,
   ModalBasicLayout,
   ModalContent,
@@ -12,6 +13,7 @@ import {
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../../auth/auth-context';
+import { useUiStore } from '../AppShell/ui-store';
 import { useWorkspace, writes } from '../../data';
 import { DEFAULT_WORKSPACE_COLOR } from '../../theme/palette';
 import { describeError } from '../boards/board-actions';
@@ -166,11 +168,13 @@ export function WorkspaceSettingsDialog({
   workspaceId: string;
   onClose: () => void;
 }) {
+  const { user } = useAuth();
   const { data: workspace } = useWorkspace(workspaceId);
   if (!workspace) return null;
   return (
     <WorkspaceSettingsForm
       workspaceId={workspaceId}
+      isOwner={!!user && workspace.ownerId === user.uid && workspace.roles[user.uid] === 'owner'}
       initial={{
         name: workspace.name,
         icon: workspace.icon,
@@ -184,10 +188,12 @@ export function WorkspaceSettingsDialog({
 
 function WorkspaceSettingsForm({
   workspaceId,
+  isOwner,
   initial,
   onClose,
 }: {
   workspaceId: string;
+  isOwner: boolean;
   initial: { name: string; icon: string; color: string; description: string };
   onClose: () => void;
 }) {
@@ -195,6 +201,7 @@ function WorkspaceSettingsForm({
   const [customIcon, setCustomIcon] = useState<string | null>(initial.icon);
   const [color, setColor] = useState(initial.color);
   const [description, setDescription] = useState(initial.description);
+  const openDialog = useUiStore((s) => s.openDialog);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -280,6 +287,21 @@ function WorkspaceSettingsForm({
             ) : null}
             <button type="submit" hidden />
           </form>
+          {isOwner ? (
+            <section className={styles.dangerZone} aria-labelledby="workspace-danger-zone">
+              <h3 id="workspace-danger-zone" className={styles.fieldLabel}>
+                Danger zone
+              </h3>
+              <Button
+                kind="secondary"
+                color="negative"
+                onClick={() => openDialog({ type: 'deleteWorkspace', workspaceId })}
+                disabled={submitting}
+              >
+                Delete workspace
+              </Button>
+            </section>
+          ) : null}
         </ModalContent>
       </ModalBasicLayout>
       <ModalFooter
