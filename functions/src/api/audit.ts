@@ -18,6 +18,8 @@ export interface ApiAuditEntry {
   boardId?: string;
   /** Incoming webhook calls: the hook's id (never its token or path). */
   hookId?: string;
+  /** Calendar feeds (CAL-1): the feed's id (never its token, path or URL). */
+  feedId?: string;
   ok: boolean;
   status: number;
   /** A short code (`not_found`, `rate_limited`, `invalid_token`, ...). */

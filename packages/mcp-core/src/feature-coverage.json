@@ -103,6 +103,10 @@
       "excluded": "The connector's own sign-in and grant management; never reachable from a tool call."
     },
     {
+      "names": ["manageCalendarFeed"],
+      "excluded": "A calendar feed URL is a standing credential (a secret in the link); an agent must not mint or reset one. The feeds are managed in Settings (CAL-1)."
+    },
+    {
       "names": ["createApiToken", "revokeApiToken"],
       "excluded": "A token is a standing credential; an agent must not mint one (audit recommends excluding; G12 covers a secret-free read)."
     },

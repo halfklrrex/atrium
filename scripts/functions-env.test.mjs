@@ -15,6 +15,7 @@ const ALLOWED_KEYS = [
   'API_ENABLED',
   'WEBHOOKS_ENABLED',
   'ACCOUNT_DELETION_ENABLED',
+  'CALENDAR_FEEDS_ENABLED',
 ];
 
 const entries = readFileSync(join(repoRoot, ENV_FILE), 'utf8')
@@ -64,6 +65,14 @@ test('ACCOUNT_DELETION_ENABLED is true or false', () => {
   assert.ok(
     value === 'true' || value === 'false',
     `ACCOUNT_DELETION_ENABLED must be "true" or "false", got "${value}"`,
+  );
+});
+
+test('CALENDAR_FEEDS_ENABLED is true or false', () => {
+  const value = entries.find(([key]) => key === 'CALENDAR_FEEDS_ENABLED')?.[1];
+  assert.ok(
+    value === 'true' || value === 'false',
+    `CALENDAR_FEEDS_ENABLED must be "true" or "false", got "${value}"`,
   );
 });
 
