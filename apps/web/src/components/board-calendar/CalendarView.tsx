@@ -356,6 +356,7 @@ export function CalendarView({ board }: CalendarViewProps) {
   const trailing = (
     <CalendarSettingsPopover
       boardId={boardId}
+      workspaceId={board.workspaceId}
       timeColumns={timeColumns}
       columns={columns}
       columnId={column?.def.id ?? null}
