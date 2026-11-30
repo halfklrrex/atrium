@@ -1,7 +1,7 @@
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { DeletionDecision, WorkspaceRole } from '@atrium/shared';
 import { describe, expect, it } from 'vitest';
-import { decideSeal, workspaceJobId, type PlanInput, type SealState } from './account-deletion';
+import { workspaceJobId, type PlanInput, type SealState } from './account-deletion';
 import type { CallerActor } from './actor';
 import { accountDeletionEnabled } from './deletion-flag';
 import {
@@ -55,19 +55,26 @@ class FakeStore implements DeletionRequestStore {
 
   blocked = new Set<string>();
 
-  async claimCall(uid: string, nowMs: number, minIntervalMs: number) {
-    this.calls.push('claim');
-    const last = this.lastCallAt.get(uid);
+  async claimCall(uid: string, nowMs: number, minIntervalMs: number, kind: 'plan' | 'write') {
+    this.calls.push(`claim-${kind}`);
+    const key = `${kind}:${uid}`;
+    const last = this.lastCallAt.get(key);
     if (last !== undefined && nowMs - last < minIntervalMs) {
       return { claimed: false, retryAfterMs: minIntervalMs - (nowMs - last) };
     }
-    this.lastCallAt.set(uid, nowMs);
+    this.lastCallAt.set(key, nowMs);
     return { claimed: true, retryAfterMs: 0 };
   }
   async getCallerState(uid: string) {
+    this.calls.push('caller-state');
     return { accountOk: !this.blocked.has(uid), jobExists: this.jobs.has(`account-${uid}`) };
   }
-  async unavailableUids(uids: string[]) {
+  async leavingUids(uids: string[]) {
+    this.calls.push('leaving');
+    return new Set(uids.filter((u) => this.jobs.has(`account-${u}`)));
+  }
+  async ineligibleUids(uids: string[]) {
+    this.calls.push('ineligible');
     return new Set(uids.filter((u) => this.blocked.has(u) || this.jobs.has(`account-${u}`)));
   }
   async loadPlanInput(uid: string, isLastSiteAdmin: boolean): Promise<PlanInput> {
@@ -125,11 +132,13 @@ class FakeStore implements DeletionRequestStore {
     workspaceId: string,
     uid: string,
     decide: (ws: (SealState & { name: string }) | null, jobUid: string | null) => WorkspaceDecision,
+    write: boolean,
   ) {
+    this.calls.push(write ? 'seal-write' : 'seal-dry');
     const ws = this.workspaces.get(workspaceId);
     const job = this.jobs.get(workspaceJobId(workspaceId));
     const decision = decide(ws ? { ...ws } : null, typeof job?.uid === 'string' ? job.uid : null);
-    if (decision === 'seal' && ws) {
+    if (decision === 'seal' && write && ws) {
       ws.pendingInvites = 0;
       ws.roles = {};
       ws.deletionJobId = workspaceJobId(workspaceId);
@@ -333,11 +342,6 @@ describe('deleteAccount start: refusals create nothing and lock nothing', () => 
     );
     await refuses({ ...start(), uid: BLAKE }, { code: 'invalid-argument', reason: undefined });
   });
-
-  it('an account that is not approved never reaches the callable logic (actorFromRequest)', () => {
-    // Covered by approved-only.test.ts: both callables call actorFromRequest(request) with no options.
-    expect(true).toBe(true);
-  });
 });
 
 describe('deleteAccount start', () => {
@@ -415,7 +419,7 @@ describe('deleteAccount start', () => {
 
   it('start is rate limited too', async () => {
     const { deps } = world();
-    await deleteAccount(deps, actor(), { action: 'plan' });
+    await deleteAccount(deps, actor(), start());
     expect((await reason(deleteAccount(deps, actor(), start()))).code).toBe('resource-exhausted');
   });
 });
@@ -502,14 +506,11 @@ describe('deleteWorkspace', () => {
     expect((await reason(deleteWorkspace(deps, actor(), input))).code).toBe('resource-exhausted');
   });
 
-  it('uses the same seal gate as the worker', () => {
-    expect(
-      decideSeal(
-        { ownerId: ME, roles: { [ME]: 'owner' }, deletionJobId: null },
-        'workspace-x',
-        BLAKE,
-      ),
-    ).toBe('not-owner');
+  it('uses the same seal gate as the worker: a workspace sealed by another job is refused', async () => {
+    const { deps, store } = world();
+    store.workspaces.get('shared')!.deletionJobId = 'workspace-other';
+    expect((await reason(deleteWorkspace(deps, actor(), input))).reason).toBe('not-owner');
+    expect(store.calls).not.toContain('seal-write');
   });
 });
 
@@ -561,14 +562,72 @@ describe('fixer pass: locked, blocked and deleting accounts', () => {
     }
   });
 
-  it('M2: a workspace whose only other members are unavailable is deleted with the account', async () => {
-    const { deps, store } = world();
+  it('M1: a blocked member keeps the workspace shared; they are not offered, and A can still delete it', async () => {
+    const { deps, store, advance } = world();
     store.blocked.add(BLAKE);
     store.blocked.add(CASEY);
     const plan = await deleteAccount(deps, actor(), { action: 'plan' });
     if (!('ownedShared' in plan)) throw new Error('expected a plan');
+    expect(plan.ownedShared.map((w) => w.workspaceId)).toEqual(['shared']);
+    expect(plan.ownedShared[0]?.otherMembers).toEqual([]);
+    expect(plan.ownedSolo.map((w) => w.workspaceId)).toEqual(['solo']);
+    advance(1);
+    expect((await reason(deleteAccount(deps, actor(), start([transfer])))).reason).toBe(
+      'plan-changed',
+    );
+    await deleteAccount(deps, actor(), start([{ workspaceId: 'shared', action: 'delete' }]));
+    expect(store.jobs.get(`account-${ME}`)).toMatchObject({
+      deleteWorkspaces: ['shared', 'solo'],
+    });
+  });
+
+  it('M1: members who are leaving drop out; with nobody else left the workspace is solo', async () => {
+    const { deps, store } = world();
+    store.jobs.set(`account-${BLAKE}`, { uid: BLAKE });
+    store.jobs.set(`account-${CASEY}`, { uid: CASEY });
+    const plan = await deleteAccount(deps, actor(), { action: 'plan' });
+    if (!('ownedShared' in plan)) throw new Error('expected a plan');
     expect(plan.ownedShared).toEqual([]);
     expect(plan.ownedSolo.map((w) => w.workspaceId).sort()).toEqual(['shared', 'solo']);
+  });
+
+  it('M2: plan-changed, then the dialog reload and the corrected start within 2 s are not rate limited', async () => {
+    const { deps, store } = world();
+    const bad = start([{ workspaceId: 'shared', action: 'transfer', newOwnerUid: 'uidStranger' }]);
+    expect((await reason(deleteAccount(deps, actor(), bad))).reason).toBe('plan-changed');
+    expect(store.calls.filter((c) => c.startsWith('claim'))).toEqual([]);
+    await expect(deleteAccount(deps, actor(), { action: 'plan' })).resolves.toBeDefined();
+    await expect(deleteAccount(deps, actor(), start())).resolves.toEqual({ status: 'started' });
+  });
+
+  it('M2: the last-site-admin refusal does not use the slot either', async () => {
+    const { deps, store } = world();
+    store.admins = [ME];
+    expect((await reason(deleteAccount(deps, actor(), start()))).reason).toBe('last-site-admin');
+    await expect(deleteAccount(deps, actor(), { action: 'plan' })).resolves.toBeDefined();
+  });
+
+  it('L1: a workspace id with a slash or other odd characters is invalid-argument', async () => {
+    for (const workspaceId of ['a/b', '../x', 'a b', '', 'x'.repeat(129), 'ws.1']) {
+      const { deps, store } = world();
+      expect(
+        (await reason(deleteWorkspace(deps, actor(), { workspaceId, confirmName: 'x' }))).code,
+      ).toBe('invalid-argument');
+      expect(store.calls).toEqual([]);
+    }
+  });
+
+  it('L4: a wrong name or a non-owner does not use the rate-limit slot, and nothing is written', async () => {
+    const { deps, store } = world();
+    const wrong = { workspaceId: 'shared', confirmName: 'nope' };
+    expect((await reason(deleteWorkspace(deps, actor(), wrong))).reason).toBe('confirm-mismatch');
+    expect(
+      (await reason(deleteWorkspace(deps, actor({ uid: BLAKE, email: null }), wrong))).reason,
+    ).toBe('not-owner');
+    expect(store.calls.filter((c) => c.startsWith('claim') || c === 'seal-write')).toEqual([]);
+    await expect(
+      deleteWorkspace(deps, actor(), { workspaceId: 'shared', confirmName: 'Family Plans' }),
+    ).resolves.toEqual({ status: 'started' });
   });
 
   it('L1: the retry after recent-sign-in or confirm-mismatch does not use up the rate limit', async () => {
@@ -578,7 +637,7 @@ describe('fixer pass: locked, blocked and deleting accounts', () => {
     expect((await reason(deleteAccount(deps, actor(), start([], 'x')))).reason).toBe(
       'confirm-mismatch',
     );
-    expect(store.calls).not.toContain('claim');
+    expect(store.calls.filter((c) => c.startsWith('claim'))).toEqual([]);
     // The corrected retry at the same instant goes through.
     await expect(deleteAccount(deps, actor(), start())).resolves.toEqual({ status: 'started' });
   });

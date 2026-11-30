@@ -8,6 +8,7 @@ import {
   type DeletionTransfer,
 } from '@atrium/shared';
 import { HttpsError } from 'firebase-functions/v2/https';
+import { z } from 'zod';
 import {
   assertConfirmWord,
   assertNotLastSiteAdmin,
@@ -45,6 +46,11 @@ import type { CallerActor } from './actor';
 /** Minimum time between two calls of the same person (plan, start or workspace deletion). */
 export const DELETION_CALL_MIN_INTERVAL_MS = 2000;
 
+/** A workspace id is one path segment: letters, digits, `-` and `_`, never a `/`. */
+const workspaceInputSchema = deleteWorkspaceRequestSchema.extend({
+  workspaceId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+});
+
 /** What the workspace transaction found, and so what the callable does. */
 export type WorkspaceDecision = 'started' | 'seal' | 'missing' | 'not-owner' | 'confirm-mismatch';
 
@@ -57,14 +63,17 @@ export interface DeletionRequestStore {
     uid: string,
     nowMs: number,
     minIntervalMs: number,
+    kind: 'plan' | 'write',
   ): Promise<{ claimed: boolean; retryAfterMs: number }>;
   /**
    * Whether the caller may still act: `accountOk` is false when `users/{uid}.accountStatus` is set
    * and is not `approved` (a locked or blocked account); `jobExists` when `deletionJobs/account-{uid}` exists.
    */
   getCallerState(uid: string): Promise<{ accountOk: boolean; jobExists: boolean }>;
-  /** Which of these people cannot inherit a workspace: their own deletion runs, or they are not approved. */
-  unavailableUids(uids: string[]): Promise<Set<string>>;
+  /** Which of these people have their own deletion running (`deletionJobs/account-{uid}` exists). */
+  leavingUids(uids: string[]): Promise<Set<string>>;
+  /** Which of these people cannot inherit a workspace: leaving, or an `accountStatus` other than approved. */
+  ineligibleUids(uids: string[]): Promise<Set<string>>;
   /** Everything `computeDeletionPlan` needs, read from the database. */
   loadPlanInput(uid: string, isLastSiteAdmin: boolean): Promise<PlanInput>;
   /** Every enabled Auth user that carries the `admin` claim. */
@@ -94,6 +103,8 @@ export interface DeletionRequestStore {
     workspaceId: string,
     uid: string,
     decide: (ws: (SealState & { name: string }) | null, jobUid: string | null) => WorkspaceDecision,
+    /** False: read and decide only, write nothing. */
+    write: boolean,
   ): Promise<WorkspaceDecision>;
 }
 
@@ -112,11 +123,16 @@ function assertEnabled(deps: DeletionRequestDeps): void {
   }
 }
 
-async function assertNotRushed(deps: DeletionRequestDeps, uid: string): Promise<void> {
+async function assertNotRushed(
+  deps: DeletionRequestDeps,
+  uid: string,
+  kind: 'plan' | 'write',
+): Promise<void> {
   const { claimed, retryAfterMs } = await deps.store.claimCall(
     uid,
     deps.now(),
     DELETION_CALL_MIN_INTERVAL_MS,
+    kind,
   );
   if (!claimed) {
     throw new HttpsError('resource-exhausted', 'Too many requests. Wait a moment and try again.', {
@@ -159,28 +175,37 @@ async function planFor(
   const adminUids = await deps.store.listAdminUids();
   const lastAdmin = isLastSiteAdmin(adminUids.includes(actor.uid), adminUids, actor.uid);
   const input = await deps.store.loadPlanInput(actor.uid, lastAdmin);
-  // Nobody can be given a workspace while their own deletion runs (or while they are blocked): they
-  // are left out of the plan, so a workspace with only such members is deleted with the account.
   const others = new Set<string>();
   for (const ws of input.workspaces) {
     if (ws.ownerId !== actor.uid) continue;
     for (const uid of Object.keys(ws.roles)) if (uid !== actor.uid) others.add(uid);
   }
-  const unavailable = others.size > 0 ? await deps.store.unavailableUids([...others]) : new Set();
-  if (unavailable.size === 0) return computeDeletionPlan(input);
-  return computeDeletionPlan({
+  const list = [...others];
+  // Only members who are leaving drop out of the plan (their own job removes them). A blocked or
+  // pending member stays, so the workspace stays shared and the owner must choose: a block can be
+  // undone, a deletion cannot. They are just never offered as the new owner.
+  const leaving = list.length > 0 ? await deps.store.leavingUids(list) : new Set<string>();
+  const ineligible = list.length > 0 ? await deps.store.ineligibleUids(list) : new Set<string>();
+  const plan = computeDeletionPlan({
     ...input,
     workspaces: input.workspaces.map((ws) =>
       ws.ownerId === actor.uid
         ? {
             ...ws,
             roles: Object.fromEntries(
-              Object.entries(ws.roles).filter(([uid]) => !unavailable.has(uid)),
+              Object.entries(ws.roles).filter(([uid]) => !leaving.has(uid)),
             ),
           }
         : ws,
     ),
   });
+  return {
+    ...plan,
+    ownedShared: plan.ownedShared.map((ws) => ({
+      ...ws,
+      otherMembers: ws.otherMembers.filter((m) => !ineligible.has(m.uid)),
+    })),
+  };
 }
 
 /** `deleteAccount`, actions `plan` and `start`. `data` is the raw callable payload. */
@@ -201,7 +226,7 @@ export async function deleteAccount(
 
   if (request.action === 'plan') {
     await assertCallerActive(deps, actor.uid, false);
-    await assertNotRushed(deps, actor.uid);
+    await assertNotRushed(deps, actor.uid, 'plan');
     return planFor(deps, actor);
   }
 
@@ -209,13 +234,18 @@ export async function deleteAccount(
   // `recent-sign-in` or `plan-changed` is not answered with `too-many-requests`.
   assertRecentSignIn(actor.claims.auth_time, deps.now());
   const { jobExists } = await assertCallerActive(deps, actor.uid, true);
-  await assertNotRushed(deps, actor.uid);
   // A retry of a call that timed out: the job is there, so only the lock may be missing. (The plan
-  // is not recomputed: the lock may already have cleared the caller's admin claim.)
+  // is not recomputed: the lock may already have cleared the caller's admin claim.) The read-only
+  // checks run before the rate-limit slot is claimed, so the dialog's reload after `plan-changed` or
+  // `last-site-admin` is not answered with `too-many-requests`; the slot is claimed once we write.
+  let choices: ReturnType<typeof validateDecisions> | null = null;
   if (!jobExists) {
     const plan = await planFor(deps, actor);
     assertNotLastSiteAdmin(plan.isLastSiteAdmin);
-    const choices = validateDecisions(plan, request.decisions, actor.uid);
+    choices = validateDecisions(plan, request.decisions, actor.uid);
+  }
+  await assertNotRushed(deps, actor.uid, 'write');
+  if (choices) {
     await deps.store.createAccountJob({
       uid: actor.uid,
       email: actor.email ? normalizeEmail(actor.email) : null,
@@ -239,7 +269,7 @@ export async function deleteWorkspace(
 ): Promise<DeleteWorkspaceResult> {
   // Kill switch first, then the input.
   assertEnabled(deps);
-  const parsed = deleteWorkspaceRequestSchema.safeParse(data ?? {});
+  const parsed = workspaceInputSchema.safeParse(data ?? {});
   if (!parsed.success) {
     throw new HttpsError(
       'invalid-argument',
@@ -249,16 +279,23 @@ export async function deleteWorkspace(
   }
   const input = parsed.data;
   await assertCallerActive(deps, actor.uid, false);
-  await assertNotRushed(deps, actor.uid);
   const jobId = workspaceJobId(input.workspaceId);
   const typed = input.confirmName.trim().toLowerCase();
-  const decision = await deps.store.sealWorkspaceJob(input.workspaceId, actor.uid, (ws, jobUid) => {
-    if (!ws) return 'missing';
+  const decide = (ws: (SealState & { name: string }) | null, jobUid: string | null) => {
+    if (!ws) return 'missing' as const;
     // The owner who already started this very job: an idempotent retry (the seal emptied `roles`).
-    if (ws.deletionJobId === jobId && jobUid === actor.uid) return 'started';
-    if (decideSeal(ws, jobId, actor.uid) !== 'seal') return 'not-owner';
-    return typed !== '' && ws.name.trim().toLowerCase() === typed ? 'seal' : 'confirm-mismatch';
-  });
+    if (ws.deletionJobId === jobId && jobUid === actor.uid) return 'started' as const;
+    if (decideSeal(ws, jobId, actor.uid) !== 'seal') return 'not-owner' as const;
+    return typed !== '' && ws.name.trim().toLowerCase() === typed
+      ? ('seal' as const)
+      : ('confirm-mismatch' as const);
+  };
+  // Dry run first: a wrong name or a non-owner is answered without using up the rate-limit slot.
+  let decision = await deps.store.sealWorkspaceJob(input.workspaceId, actor.uid, decide, false);
+  if (decision === 'seal') {
+    await assertNotRushed(deps, actor.uid, 'write');
+    decision = await deps.store.sealWorkspaceJob(input.workspaceId, actor.uid, decide, true);
+  }
   switch (decision) {
     case 'started':
     case 'seal':
