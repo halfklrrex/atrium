@@ -57,8 +57,11 @@ export function memoryIdempotencyStore({ ttlMs = 24 * 60 * 60 * 1000, leaseMs = 
     });
     return { kind: 'run', token };
   };
+  const logs = [];
   return {
     records,
+    logs,
+    log: (message, meta) => logs.push({ message, meta }),
     async begin(id, hash, now) {
       const existing = records.get(id);
       if (!existing || existing.expiresAt <= now) return startRun(id, hash, now);
@@ -145,10 +148,26 @@ export function idempotencyService(uid, store, now) {
         throw error;
       }
       const body = JSON.stringify(result ?? null);
-      if (Buffer.byteLength(body) > MAX_STORED_RESULT_BYTES) {
+      const bytes = Buffer.byteLength(body);
+      if (bytes > MAX_STORED_RESULT_BYTES) {
+        // Too big to keep: a retry of this call would run again, so say so in the log.
+        store.log?.('MCP requestId result too large to store; a retry would run again', {
+          tool: toolName,
+          bytes,
+        });
         await store.release(id, token).catch(() => undefined);
       } else {
-        await store.complete(id, hash, 200, body, now().getTime(), token).catch(() => undefined);
+        try {
+          const kept = await store.complete(id, hash, 200, body, now().getTime(), token);
+          if (!kept) {
+            store.log?.('MCP requestId result not stored: the run no longer holds the key', {
+              tool: toolName,
+            });
+          }
+        } catch (error) {
+          // The call succeeded, so the agent still gets its result; only the replay record is lost.
+          store.log?.('Could not store an MCP requestId result', { tool: toolName, error });
+        }
       }
       return result;
     },
