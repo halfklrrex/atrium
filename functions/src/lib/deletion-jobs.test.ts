@@ -311,6 +311,21 @@ describe('workspaces are sealed first and only when the person owns them', () =>
     }
   });
 
+  it('revokes the pending invites in the seal, so none can bring a member in afterwards', async () => {
+    const store = fresh();
+    store.db.set(`workspaces/${WS_DEL}/invites/iDone`, {
+      email: 'y@example.com',
+      status: 'accepted',
+    });
+    const deps = depsFor(store, undefined, { maxSliceOps: 1 });
+    for (let i = 0; i < 200 && !doc(store, `workspaces/${WS_DEL}`).deletionJobId; i += 1) {
+      await runDeletionSlice(deps, ACCOUNT_JOB);
+    }
+    expect(doc(store, `workspaces/${WS_DEL}`).deletionJobId).toBe(ACCOUNT_JOB);
+    expect(doc(store, `workspaces/${WS_DEL}/invites/iDel`).status).toBe('revoked');
+    expect(doc(store, `workspaces/${WS_DEL}/invites/iDone`).status).toBe('accepted');
+  });
+
   it('never deletes a workspace the person does not own, or that was transferred', async () => {
     // wsOther belongs to B; wsShared was transferred to B; both are (wrongly) in the delete list.
     const store = fresh({ deleteWorkspaces: [WS_OTHER, WS_SHARED, WS_SOLO] });

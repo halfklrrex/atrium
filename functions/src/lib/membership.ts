@@ -41,6 +41,8 @@ export interface WorkspaceData {
   ownerId: string;
   memberIds: string[];
   roles: Record<string, WorkspaceRole>;
+  /** Set once a deletion job has sealed the workspace (GDPR-2): nobody may join or be invited. */
+  deletionJobId?: string | null;
 }
 
 export interface InviteData {
@@ -102,6 +104,15 @@ function actorProfile(actor: Actor): MemberProfile {
   };
 }
 
+/** A sealed workspace (deletion in progress) gains no members and no invites. */
+function assertNotSealed(ws: WorkspaceData): void {
+  if (ws.deletionJobId) {
+    throw new HttpsError('failed-precondition', 'This workspace is being deleted.', {
+      reason: 'workspace-deleting',
+    });
+  }
+}
+
 async function loadWorkspace(tx: MembershipTx, workspaceId: string): Promise<WorkspaceData> {
   const ws = await tx.getWorkspace(workspaceId);
   if (!ws) throw new HttpsError('not-found', 'Workspace not found.');
@@ -134,6 +145,7 @@ export async function createInviteInTransaction(
   baseUrl: string,
 ): Promise<CreateInviteResult> {
   const ws = await loadWorkspace(tx, req.workspaceId);
+  assertNotSealed(ws);
   const actorRole = requireAdmin(ws, actor.uid);
   if (!invitableRoles(actorRole).includes(req.role)) {
     throw denied('Only the workspace owner can invite admins.');
@@ -221,6 +233,7 @@ export async function acceptInviteInTransaction(
 ): Promise<AcceptInviteResult> {
   const email = requireVerifiedEmail(actor);
   const ws = await loadWorkspace(tx, req.workspaceId);
+  assertNotSealed(ws);
   const invite = await tx.getInvite(req.workspaceId, req.inviteId);
   if (!invite) throw new HttpsError('not-found', 'Invite not found.');
   if (invite.email !== email) {

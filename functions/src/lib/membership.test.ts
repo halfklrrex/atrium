@@ -234,6 +234,15 @@ describe('createInvite', () => {
     );
   });
 
+  it('creates no invite in a workspace that a deletion job sealed', async () => {
+    const store = seed();
+    store.workspaces.get(WS)!.deletionJobId = 'workspace-ws1';
+    expect(await code(invite(store, actor('owner'), 'a@example.com', 'member'))).toBe(
+      'failed-precondition',
+    );
+    expect(store.invites.size).toBe(0);
+  });
+
   it('returns the link, expires in 14 days and lowercases the email', async () => {
     const store = seed();
     const result = await invite(store, actor('owner'), 'Friend@Example.COM', 'member');
@@ -395,6 +404,23 @@ describe('acceptInvite', () => {
     const store = seed();
     store.invites.set(`${WS}/i1`, pendingInvite());
     expect(await code(accept(store, actor('friend', { email: 'FRIEND@Example.com' })))).toBe('ok');
+  });
+
+  it('refuses to add anyone to a workspace that a deletion job sealed', async () => {
+    const store = seed();
+    store.invites.set(`${WS}/i1`, pendingInvite());
+    // What the seal leaves behind: no members, a job id (the invite was pending before the seal).
+    store.workspaces.set(WS, {
+      name: 'Team',
+      ownerId: 'owner',
+      memberIds: [],
+      roles: {},
+      deletionJobId: 'workspace-ws1',
+    });
+    expect(await code(accept(store))).toBe('failed-precondition');
+    expect(store.workspaces.get(WS)!.roles.friend).toBeUndefined();
+    expect(store.workspaces.get(WS)!.memberIds).toEqual([]);
+    expect(store.invites.get(`${WS}/i1`)!.status).toBe('pending');
   });
 
   it('refuses a verified account with another email', async () => {
