@@ -185,7 +185,8 @@ export const automationTools = (service) => [
     description:
       `Creates an automation on a board. ${SAFETY}` +
       'It is created SWITCHED OFF unless you pass enabled: true; leave it off, tell the person what it does and only switch it on (atrium_set_automation_enabled, or enabled: true here) after they confirm. ' +
-      `${RECIPE} Needs the board owner role. The automation runs as you.`,
+      `${RECIPE} Needs the board owner role. The automation runs as you.` +
+      UNTRUSTED_AUTOMATIONS,
     inputSchema: {
       boardId,
       name: z
@@ -205,7 +206,8 @@ export const automationTools = (service) => [
     description:
       `Changes an automation: name, trigger, conditions, actions or timezone (each replaces the whole part you give; the rest stays). ${SAFETY}` +
       'If it is switched on the change is live at once, so confirm with the person first. It keeps running as the person who made it; ' +
-      `takeOver: true makes it run as you instead (your permissions). ${RECIPE} Needs the board owner role.`,
+      `takeOver: true makes it run as you instead (your permissions). ${RECIPE} Needs the board owner role.` +
+      UNTRUSTED_AUTOMATIONS,
     inputSchema: {
       boardId,
       automation,
@@ -223,7 +225,8 @@ export const automationTools = (service) => [
     description:
       `Switches an automation on or off. ${SAFETY}` +
       'Only switch one ON after the person has confirmed, naming what it does. It is checked against the board first (a deleted column refuses it); ' +
-      'switching on clears the reason it was off. Repeating the same call changes nothing. Needs the board owner role.',
+      'switching on clears the reason it was off. Repeating the same call changes nothing. Needs the board owner role.' +
+      UNTRUSTED_AUTOMATIONS,
     inputSchema: { boardId, automation, enabled: z.boolean() },
     run: (args) => service.setAutomationEnabled(args),
   }),
@@ -231,7 +234,8 @@ export const automationTools = (service) => [
     name: 'atrium_delete_automation',
     description:
       'DESTRUCTIVE. Deletes an automation for good (there is no trash). The answer returns the whole definition, so it can be recreated with atrium_create_automation (it comes back switched off). ' +
-      'Prefer atrium_set_automation_enabled with enabled: false when the person only wants it to stop. Needs the board owner role.',
+      'Prefer atrium_set_automation_enabled with enabled: false when the person only wants it to stop. Needs the board owner role.' +
+      UNTRUSTED_AUTOMATIONS,
     inputSchema: { boardId, automation },
     run: (args) => service.deleteAutomation(args),
   }),

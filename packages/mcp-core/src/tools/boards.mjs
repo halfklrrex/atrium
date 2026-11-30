@@ -19,7 +19,8 @@ export const boardTools = (service) => [
     name: 'atrium_list_workspaces',
     description:
       'Read-only. Lists the Atrium workspaces you are a member of (id, name, your role). Call it first when a ' +
-      'tool asks for a workspaceId.',
+      'tool asks for a workspaceId.' +
+      UNTRUSTED,
     inputSchema: {},
     run: () => service.listWorkspaces(),
   }),
@@ -27,7 +28,8 @@ export const boardTools = (service) => [
     name: 'atrium_list_boards',
     description:
       'Read-only. Lists the boards you can see in a workspace (id, name, kind, state); state picks active (the default), ' +
-      'archived or deleted (the trash). workspaceId may be left out when you are a member of exactly one workspace.',
+      'archived or deleted (the trash). workspaceId may be left out when you are a member of exactly one workspace.' +
+      UNTRUSTED,
     inputSchema: {
       workspaceId,
       state: z.enum(['active', 'archived', 'deleted']).optional().describe('Default active.'),
@@ -59,7 +61,8 @@ export const boardTools = (service) => [
     description:
       'Read-only. Lists the board templates you can create a board from: the built-in ones and the templates saved in the ' +
       'workspace (id, source, name, description, column titles and types, group titles, number of sample items). Pass an id to ' +
-      'atrium_create_board as templateId. workspaceId may be left out when you are a member of exactly one workspace.',
+      'atrium_create_board as templateId. workspaceId may be left out when you are a member of exactly one workspace.' +
+      UNTRUSTED,
     inputSchema: { workspaceId },
     run: (args) => service.listTemplates(args),
   }),
@@ -69,7 +72,8 @@ export const boardTools = (service) => [
       'Creates a new board at the end of the workspace root, owned by you. Without templateId it has the default Person, ' +
       'Status and Date columns, two groups and no sample items. With templateId (from atrium_list_templates) it gets the ' +
       "template's columns and groups and, unless includeSampleItems is false, its sample items. Needs the member role or " +
-      'higher in the workspace. Additive.',
+      'higher in the workspace. Additive.' +
+      UNTRUSTED,
     inputSchema: {
       name: z.string().trim().min(1).max(120),
       description: z.string().max(1000).optional(),
@@ -100,7 +104,8 @@ export const boardTools = (service) => [
   change({
     name: 'atrium_delete_group',
     description:
-      'Removes an empty group from the board layout. Refuses while the group still has active items or is the last group.',
+      'Removes an empty group from the board layout. Refuses while the group still has active items or is the last group.' +
+      UNTRUSTED,
     inputSchema: { boardId: id, group: ref },
     run: (args) => service.deleteGroup(args),
   }),
@@ -128,7 +133,8 @@ export const boardTools = (service) => [
     name: 'atrium_update_column_settings',
     description:
       "Changes a column's settings. Use settings.addLabels to add status labels, dropdown options or tags; labels are " +
-      'never removed and the column type never changes. Needs the board owner role.',
+      'never removed and the column type never changes. Needs the board owner role.' +
+      UNTRUSTED,
     inputSchema: {
       boardId: id,
       column: ref,
@@ -139,7 +145,8 @@ export const boardTools = (service) => [
   change({
     name: 'atrium_rename_column',
     description:
-      'Renames a column (found by id or title). The new title must not be used by another column. Needs the board owner role.',
+      'Renames a column (found by id or title). The new title must not be used by another column. Needs the board owner role.' +
+      UNTRUSTED,
     inputSchema: { boardId: id, column: ref, title: z.string().trim().min(1).max(120) },
     run: (args) => service.renameColumn(args),
   }),
@@ -147,42 +154,48 @@ export const boardTools = (service) => [
     name: 'atrium_delete_column',
     description:
       'Deletes a column and clears its values from every item. Cannot be undone. Calculated, managed and required columns ' +
-      'keep their stored leftovers (invisible without the column). If cleaning up values fails after the column is gone, the answer carries a warning and the count cleared. Needs the board owner role.',
+      'keep their stored leftovers (invisible without the column). If cleaning up values fails after the column is gone, the answer carries a warning and the count cleared. Needs the board owner role.' +
+      UNTRUSTED,
     inputSchema: { boardId: id, column: ref },
     run: (args) => service.deleteColumn(args),
   }),
   change({
     name: 'atrium_reorder_columns',
     description:
-      'Sets the order of the columns of a board. List every column (id or title) exactly once, in the wanted order. Needs the board owner role.',
+      'Sets the order of the columns of a board. List every column (id or title) exactly once, in the wanted order. Needs the board owner role.' +
+      UNTRUSTED,
     inputSchema: { boardId: id, columns: z.array(ref).min(1).max(200) },
     run: (args) => service.reorderColumns(args),
   }),
   change({
     name: 'atrium_lock_column',
     description:
-      'Locks a column so only board owners can change its cells. Locking twice changes nothing. Needs the board owner role.',
+      'Locks a column so only board owners can change its cells. Locking twice changes nothing. Needs the board owner role.' +
+      UNTRUSTED,
     inputSchema: { boardId: id, column: ref },
     run: (args) => service.setColumnLock({ ...args, locked: true }),
   }),
   change({
     name: 'atrium_unlock_column',
     description:
-      'Unlocks a column so editors can change its cells again. Needs the board owner role.',
+      'Unlocks a column so editors can change its cells again. Needs the board owner role.' +
+      UNTRUSTED,
     inputSchema: { boardId: id, column: ref },
     run: (args) => service.setColumnLock({ ...args, locked: false }),
   }),
   change({
     name: 'atrium_reorder_groups',
     description:
-      'Sets the order of the groups of a board. List every group (id or title) exactly once, in the wanted order. Needs the board owner role.',
+      'Sets the order of the groups of a board. List every group (id or title) exactly once, in the wanted order. Needs the board owner role.' +
+      UNTRUSTED,
     inputSchema: { boardId: id, groups: z.array(ref).min(1).max(200) },
     run: (args) => service.reorderGroups(args),
   }),
   addOnce({
     name: 'atrium_rename_board',
     description:
-      "Changes a board's name and/or description (give at least one). Returns the new and previous values. Needs the editor role.",
+      "Changes a board's name and/or description (give at least one). Returns the new and previous values. Needs the editor role." +
+      UNTRUSTED,
     inputSchema: {
       boardId: id,
       name: z.string().trim().min(1).max(120).optional(),
@@ -193,7 +206,8 @@ export const boardTools = (service) => [
   addOnce({
     name: 'atrium_archive_board',
     description:
-      'Archives an active board (hidden from the sidebar, restorable with atrium_restore_board). Needs the board owner role.',
+      'Archives an active board (hidden from the sidebar, restorable with atrium_restore_board). Needs the board owner role.' +
+      UNTRUSTED,
     inputSchema: { boardId: id },
     run: (args) => service.setBoardState({ ...args, to: 'archived' }),
   }),
@@ -201,14 +215,16 @@ export const boardTools = (service) => [
     name: 'atrium_delete_board',
     description:
       'Moves a board to the trash; it is purged after 30 days, and atrium_restore_board brings it back until then. ' +
-      'Needs the board owner role.',
+      'Needs the board owner role.' +
+      UNTRUSTED,
     inputSchema: { boardId: id },
     run: (args) => service.setBoardState({ ...args, to: 'deleted' }),
   }),
   addOnce({
     name: 'atrium_restore_board',
     description:
-      'Restores an archived or trashed board to active. Its items keep their own states. Needs the board owner role.',
+      'Restores an archived or trashed board to active. Its items keep their own states. Needs the board owner role.' +
+      UNTRUSTED,
     inputSchema: { boardId: id },
     run: (args) => service.setBoardState({ ...args, to: 'active' }),
   }),

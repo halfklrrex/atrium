@@ -9,7 +9,8 @@ export const itemTools = (service) => [
     name: 'atrium_create_items',
     description:
       `Creates up to ${MAX_ITEMS_PER_CALL} items at the end of their groups. Each item: name, optional group ` +
-      '(id or title, default the first group) and optional values. Additive.',
+      '(id or title, default the first group) and optional values. Additive.' +
+      UNTRUSTED,
     inputSchema: {
       boardId: id,
       items: z
@@ -192,7 +193,8 @@ export const itemTools = (service) => [
     name: 'atrium_duplicate_item',
     description:
       'Copies an item (or a subitem) next to the original as "Name (copy)", with its cell values and, for an item, its active subitems. ' +
-      'Calculated and server-managed cells, descriptions and updates are not copied. Additive.',
+      'Calculated and server-managed cells, descriptions and updates are not copied. Additive.' +
+      UNTRUSTED,
     inputSchema: { boardId: id, itemId: id },
     run: (args) => service.duplicateItem(args),
   }),
@@ -203,7 +205,8 @@ export const itemTools = (service) => [
       'and the original (with its updates and files) goes to the trash, so atrium_restore_item brings it back. Values are mapped to the target by column id, else by title and type; ' +
       'status, dropdown and tags map by label text and never create labels. Calculated, files, time tracking, button and dependency cells, ' +
       'unmatched columns and the description are not copied. If anything would be left behind (or the item has updates) the call refuses until allowDataLoss is true; ' +
-      'dryRun previews the report without writing. Board automations on the target see a new item. Needs the editor role on both boards.',
+      'dryRun previews the report without writing. Board automations on the target see a new item. Needs the editor role on both boards.' +
+      UNTRUSTED,
     inputSchema: {
       boardId: id,
       itemId: id,
@@ -265,7 +268,8 @@ export const itemTools = (service) => [
     name: 'atrium_restore_item',
     description:
       'Restores an archived or deleted (trashed) item or subitem to active, with the subitems that went away with it. ' +
-      'A subitem needs an active parent. If its group was deleted meanwhile the item lands in the first group. Needs the editor role.',
+      'A subitem needs an active parent. If its group was deleted meanwhile the item lands in the first group. Needs the editor role.' +
+      UNTRUSTED,
     inputSchema: { boardId: id, itemId: id },
     run: (args) => service.restoreItem(args),
   }),
@@ -274,7 +278,8 @@ export const itemTools = (service) => [
     description:
       'Moves an item to a group (id or title; default its own group) and a place in it: position "first" or "last" ' +
       '(default last), or right before or after another item of that group (beforeItemId / afterItemId; give one placement). ' +
-      'Subitems follow their parent. A subitem cannot change group, only its place among its siblings. Needs the editor role.',
+      'Subitems follow their parent. A subitem cannot change group, only its place among its siblings. Needs the editor role.' +
+      UNTRUSTED,
     inputSchema: {
       boardId: id,
       itemId: id,

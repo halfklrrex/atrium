@@ -73,14 +73,16 @@ export const docTools = (service) => [
   change({
     name: 'atrium_delete_doc',
     description:
-      'Moves a doc to the trash (purged after 30 days); undo with atrium_restore_doc. Needs the doc owner role.',
+      'Moves a doc to the trash (purged after 30 days); undo with atrium_restore_doc. Needs the doc owner role.' +
+      DOC_UNTRUSTED,
     inputSchema: { docId: id },
     run: (args) => service.deleteDoc(args),
   }),
   addOnce({
     name: 'atrium_restore_doc',
     description:
-      'Brings a doc back from the trash. Repeating it on an active doc changes nothing. Needs the doc owner role.',
+      'Brings a doc back from the trash. Repeating it on an active doc changes nothing. Needs the doc owner role.' +
+      DOC_UNTRUSTED,
     inputSchema: { docId: id },
     run: (args) => service.restoreDoc(args),
   }),
