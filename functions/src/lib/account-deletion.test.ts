@@ -246,9 +246,30 @@ describe('pickFallbackOwner', () => {
   });
   it('skips excluded members and keeps the order for the rest', () => {
     const roles = { [ME]: 'owner', [CASEY]: 'member', [BLAKE]: 'admin', [DREW]: 'member' } as const;
-    expect(pickFallbackOwner(roles, joins, ME, new Set([BLAKE]))).toBe(DREW);
-    expect(pickFallbackOwner(roles, joins, ME, new Set([BLAKE, DREW]))).toBe(CASEY);
-    expect(pickFallbackOwner(roles, joins, ME, new Set([BLAKE, DREW, CASEY]))).toBeNull();
+    expect(pickFallbackOwner(roles, joins, ME, new Map([[BLAKE, 'leaving']]))).toBe(DREW);
+    expect(
+      pickFallbackOwner(
+        roles,
+        joins,
+        ME,
+        new Map([
+          [BLAKE, 'leaving'],
+          [DREW, 'leaving'],
+        ]),
+      ),
+    ).toBe(CASEY);
+    expect(
+      pickFallbackOwner(
+        roles,
+        joins,
+        ME,
+        new Map([
+          [BLAKE, 'leaving'],
+          [DREW, 'leaving'],
+          [CASEY, 'leaving'],
+        ]),
+      ),
+    ).toBeNull();
   });
 });
 
@@ -256,7 +277,7 @@ describe('pickFallbackOwner', () => {
 function fakeTx(
   workspace: { ownerId: string; roles: Record<string, WorkspaceRole> } | null,
   joins: Array<{ uid: string; joinedAtMs: number }> = [],
-  unavailable: string[] = [],
+  unavailable: Record<string, 'leaving' | 'unapproved'> = {},
 ) {
   const events: string[] = [];
   const tx: DeletionMembershipTx = {
@@ -277,7 +298,7 @@ function fakeTx(
     },
     async listUnavailableUids(uids) {
       events.push('read:unavailable');
-      return new Set(uids.filter((u) => unavailable.includes(u)));
+      return new Map(uids.flatMap((u) => (unavailable[u] ? ([[u, unavailable[u]]] as const) : [])));
     },
     transferOwnership: (_ws, to, from) => void events.push(`write:transfer:${from}->${to}`),
     removeMember: (_ws, uid) => void events.push(`write:remove:${uid}`),
@@ -320,7 +341,7 @@ describe('transferAndLeaveInTransaction', () => {
   });
 
   it('falls back when the chosen member is leaving or not approved', async () => {
-    const { tx, events } = fakeTx({ ownerId: ME, roles }, [], [CASEY]);
+    const { tx, events } = fakeTx({ ownerId: ME, roles }, [], { [CASEY]: 'leaving' });
     expect(await transferAndLeaveInTransaction(tx, 'ws', ME, CASEY)).toEqual({
       kind: 'transferred',
       newOwnerUid: BLAKE,
@@ -340,7 +361,10 @@ describe('transferAndLeaveInTransaction', () => {
       { uid: CASEY, joinedAtMs: 20 },
       { uid: DREW, joinedAtMs: 10 },
     ];
-    const { tx } = fakeTx({ ownerId: ME, roles: four }, joins, [BLAKE, CASEY]);
+    const { tx } = fakeTx({ ownerId: ME, roles: four }, joins, {
+      [BLAKE]: 'leaving',
+      [CASEY]: 'unapproved',
+    });
     expect(await transferAndLeaveInTransaction(tx, 'ws', ME, BLAKE)).toEqual({
       kind: 'transferred',
       newOwnerUid: DREW,
@@ -349,9 +373,25 @@ describe('transferAndLeaveInTransaction', () => {
   });
 
   it('says delete, writing nothing, when every other member is unavailable', async () => {
-    const { tx, events } = fakeTx({ ownerId: ME, roles }, [], [BLAKE, CASEY]);
+    const { tx, events } = fakeTx({ ownerId: ME, roles }, [], {
+      [BLAKE]: 'leaving',
+      [CASEY]: 'leaving',
+    });
     expect(await transferAndLeaveInTransaction(tx, 'ws', ME, CASEY)).toEqual({ kind: 'delete' });
     expect(events.filter((e) => e.startsWith('write:'))).toEqual([]);
+  });
+
+  it('neither transfers nor deletes when a blocked or pending member remains', async () => {
+    for (const reasons of [
+      { [BLAKE]: 'unapproved', [CASEY]: 'unapproved' },
+      { [BLAKE]: 'leaving', [CASEY]: 'unapproved' },
+    ] as const) {
+      const { tx, events } = fakeTx({ ownerId: ME, roles }, [], { ...reasons });
+      expect(await transferAndLeaveInTransaction(tx, 'ws', ME, CASEY)).toEqual({
+        kind: 'no-eligible-owner',
+      });
+      expect(events.filter((e) => e.startsWith('write:'))).toEqual([]);
+    }
   });
 
   it('says delete when nobody else is left, writing nothing', async () => {

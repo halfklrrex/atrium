@@ -274,6 +274,8 @@ export function ownershipOf(
 // ---------------------------------------------------------------------------------------------
 
 /** The transaction the transfer and removal steps need: the membership writes plus the join dates. */
+export type Unavailable = 'leaving' | 'unapproved';
+
 export interface DeletionMembershipTx extends Pick<
   MembershipTx,
   'getWorkspace' | 'transferOwnership' | 'removeMember'
@@ -281,11 +283,11 @@ export interface DeletionMembershipTx extends Pick<
   /** `joinedAt` (epoch ms, 0 when unknown) of the workspace's member docs. */
   listMemberJoins(workspaceId: string): Promise<Array<{ uid: string; joinedAtMs: number }>>;
   /**
-   * Which of `uids` can not inherit a workspace: the account is not approved (`accountStatus` is
-   * pending or blocked; a missing user document counts as approved) or `deletionJobs/account-{uid}`
-   * exists, so that person is leaving too. Read inside the transaction, before any write.
+   * Which of `uids` can not inherit a workspace, and why: `leaving` when `deletionJobs/account-{uid}`
+   * exists, else `unapproved` when `accountStatus` is pending or blocked (a missing user document
+   * counts as approved). Eligible members are absent. Read inside the transaction, before any write.
    */
-  listUnavailableUids(uids: ReadonlyArray<string>): Promise<ReadonlySet<string>>;
+  listUnavailableUids(uids: ReadonlyArray<string>): Promise<ReadonlyMap<string, Unavailable>>;
 }
 
 export type TransferOutcome =
@@ -293,7 +295,12 @@ export type TransferOutcome =
   | { kind: 'skipped' }
   | { kind: 'transferred'; newOwnerUid: string; fallback: boolean }
   /** Nobody else is left: the workspace goes to the deletion list. */
-  | { kind: 'delete' };
+  | { kind: 'delete' }
+  /**
+   * Nobody eligible can inherit, but a member who is not leaving (blocked or pending) remains: the
+   * workspace is neither transferred nor deleted, and the job reports an error for the lead.
+   */
+  | { kind: 'no-eligible-owner' };
 
 /**
  * Who inherits when the chosen new owner is gone: the remaining member with the highest role (admin,
@@ -304,7 +311,7 @@ export function pickFallbackOwner(
   roles: Readonly<Record<string, WorkspaceRole>>,
   joins: ReadonlyArray<{ uid: string; joinedAtMs: number }>,
   leaving: string,
-  excluded: ReadonlySet<string> = new Set(),
+  excluded: ReadonlyMap<string, unknown> = new Map(),
 ): string | null {
   const joined = new Map(joins.map((j) => [j.uid, j.joinedAtMs > 0 ? j.joinedAtMs : Infinity]));
   const candidates = Object.entries(roles)
@@ -339,7 +346,10 @@ export async function transferAndLeaveInTransaction(
     preferredRole !== 'owner' &&
     !unavailable.has(preferred);
   const target = valid ? preferred : pickFallbackOwner(ws.roles, joins, uid, unavailable);
-  if (!target) return { kind: 'delete' };
+  if (!target) {
+    const stays = [...unavailable.values()].some((reason) => reason === 'unapproved');
+    return stays ? { kind: 'no-eligible-owner' } : { kind: 'delete' };
+  }
   tx.transferOwnership(workspaceId, target, uid);
   tx.removeMember(workspaceId, uid);
   return { kind: 'transferred', newOwnerUid: target, fallback: !valid };

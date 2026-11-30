@@ -234,12 +234,15 @@ describe('the deletion engine on the Admin SDK adapter', () => {
     const unavailable = await store.transaction((tx) =>
       tx.listUnavailableUids([fixture.B, fixture.C, 'uidNoUserDoc']),
     );
-    expect([...unavailable].sort()).toEqual([fixture.B, fixture.C].sort());
+    expect(Object.fromEntries(unavailable)).toEqual({
+      [fixture.B]: 'unapproved',
+      [fixture.C]: 'leaving',
+    });
     // The same read through the in-memory store, so the two adapters stay equal.
     const fromFake = await fake.transaction((tx) =>
       tx.listUnavailableUids([fixture.B, fixture.C, 'uidNoUserDoc']),
     );
-    expect([...fromFake].sort()).toEqual([...unavailable].sort());
+    expect(Object.fromEntries(fromFake)).toEqual(Object.fromEntries(unavailable));
   });
 
   it('pages through collection-group and collection queries with a path cursor', async () => {
