@@ -103,7 +103,7 @@ export async function resetUserState(
 ): Promise<void> {
   const user = firestore.collection('users').doc(AVERY.uid);
   await firestore.collection('workspaces').doc(IDS.emptyWorkspace).delete();
-  for (const name of ['favorites', 'recents', 'notifications', 'mcpGrants']) {
+  for (const name of ['favorites', 'recents', 'notifications', 'mcpGrants', 'calendarFeeds']) {
     const stale = await user.collection(name).listDocuments();
     await Promise.all(stale.map((ref) => ref.delete()));
   }
@@ -2421,4 +2421,63 @@ export async function clearIntegrations(): Promise<void> {
   const board = firestore.collection('boards').doc(IDS.roadmap);
   await firestore.recursiveDelete(board.collection('webhooks'));
   await firestore.recursiveDelete(board.collection('incomingHooks'));
+}
+
+/**
+ * Calendar feeds of the signed-in user (CAL-1): one My work feed, one board feed on two dates
+ * columns, a never-used feed and a paused one. No secret is stored, like the real documents.
+ * `resetUserState` removes them again.
+ */
+export async function seedCalendarFeeds(): Promise<void> {
+  const feeds = adminDb().collection('users').doc(AVERY.uid).collection('calendarFeeds');
+  const base = {
+    workspaceId: null,
+    boardId: null,
+    columnIds: null,
+    includeDone: false,
+    createdAt: ago(20 * DAY),
+    updatedAt: ago(20 * DAY),
+    lastFetchedAt: null,
+    pausedAt: null,
+  };
+  await Promise.all([
+    feeds.doc('feedMyWork').set({
+      ...base,
+      name: 'My work',
+      kind: 'my_work',
+      prefix: 'k3J9Qx',
+      lastFetchedAt: ago(2 * HOUR),
+    }),
+    feeds.doc('feedRoadmap').set({
+      ...base,
+      name: 'Product roadmap',
+      kind: 'board',
+      boardId: IDS.roadmap,
+      workspaceId: IDS.personalWorkspace,
+      columnIds: ['date'],
+      prefix: 'p7Lm2Z',
+      createdAt: ago(10 * DAY),
+      lastFetchedAt: ago(30 * HOUR),
+    }),
+    feeds.doc('feedTrip').set({
+      ...base,
+      name: 'Trip planning',
+      kind: 'board',
+      boardId: IDS.trip,
+      workspaceId: IDS.familyWorkspace,
+      prefix: 'q1Vb8N',
+      createdAt: ago(5 * DAY),
+    }),
+    feeds.doc('feedPaused').set({
+      ...base,
+      name: 'Sprint dates',
+      kind: 'board',
+      boardId: IDS.sprint,
+      workspaceId: IDS.personalWorkspace,
+      prefix: 'w5Hd0T',
+      createdAt: ago(200 * DAY),
+      lastFetchedAt: ago(190 * DAY),
+      pausedAt: ago(DAY),
+    }),
+  ]);
 }
