@@ -1,4 +1,5 @@
 import { CALENDAR_FEED_PAUSE_AFTER_DAYS, type CalendarFeed } from '@atrium/shared';
+import { CALENDAR_FEED_RESPONSE_INVALID } from '../../lib/calendar-feed-errors';
 import { describeWait } from '../../pages/settings/data-export';
 
 /** The only column types a feed can place on a calendar. */
@@ -42,11 +43,13 @@ export type FeedFailure =
   | { kind: 'feed-gone' }
   | { kind: 'invalid-columns' }
   | { kind: 'account-not-approved' }
+  | { kind: 'maybe-done' }
   | { kind: 'offline' }
   | { kind: 'other' };
 
 interface ErrorShape {
   code?: unknown;
+  message?: unknown;
   details?: { reason?: unknown; retryAfter?: unknown } | null;
 }
 
@@ -62,8 +65,15 @@ export function classifyFeedError(error: unknown, action: FeedAction): FeedFailu
       ? { kind: 'too-many-requests', retryAfter: e.details.retryAfter }
       : { kind: 'too-many-feeds' };
   }
+  if (e.code === CALENDAR_FEED_RESPONSE_INVALID) return { kind: 'maybe-done' };
   if (code === 'not-found') {
-    return action === 'create' ? { kind: 'board-not-readable' } : { kind: 'feed-gone' };
+    // The server words a missing board or workspace "Board not found." and a missing feed
+    // "No such calendar feed.": an edit of a board feed can fail on either.
+    const aboutBoard =
+      typeof e.message === 'string' && /^(Board|Workspace) not found/i.test(e.message);
+    return action === 'create' || aboutBoard
+      ? { kind: 'board-not-readable' }
+      : { kind: 'feed-gone' };
   }
   if (code === 'invalid-argument') return { kind: 'invalid-columns' };
   if (code === 'unavailable' || code === 'deadline-exceeded') return { kind: 'offline' };
@@ -87,6 +97,10 @@ export function describeFeedFailure(failure: FeedFailure, action: FeedAction): s
       return 'Pick date or timeline columns of this board.';
     case 'account-not-approved':
       return "Your account isn't approved yet.";
+    case 'maybe-done':
+      return action === 'create'
+        ? 'Your feed may have been created. Check the list before trying again.'
+        : 'Your change may have been saved. Check the list before trying again.';
     case 'offline':
       return 'You appear to be offline. Try again in a moment.';
     case 'other':
