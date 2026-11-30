@@ -59,14 +59,22 @@ export function CalendarFeedDialog(props: CalendarFeedDialogProps) {
   const { data: workspaces } = useWorkspaces(editing ? null : uid);
   const [workspaceChoice, setWorkspaceChoice] = useState<string | null>(null);
   const workspaceId = workspaceChoice ?? preset?.workspaceId ?? workspaces[0]?.id;
-  const { data: listed } = useBoards(editing ? undefined : workspaceId, uid);
+  const { data: listed, loading: boardsLoading } = useBoards(
+    editing ? undefined : workspaceId,
+    uid,
+  );
   const { boards: byId } = useBoardsByIds(editing?.boardId ? [editing.boardId] : []);
 
   const [kind, setKind] = useState<Kind>(preset ? 'board' : 'my_work');
   const [boardChoice, setBoardChoice] = useState<string | null>(null);
+  // The board the person (or the Calendar view) asked for is never swapped for another one: while
+  // the list loads there is none, and if it is not in the list that is an error, not a fallback.
+  const wantedBoardId = boardChoice ?? (workspaceChoice ? null : (preset?.boardId ?? null));
   const board: BoardDoc | null = editing
     ? ((editing.boardId ? byId[editing.boardId] : null) ?? null)
-    : (listed.find((b) => b.id === (boardChoice ?? preset?.boardId)) ?? listed[0] ?? null);
+    : wantedBoardId
+      ? (listed.find((b) => b.id === wantedBoardId) ?? null)
+      : (listed[0] ?? null);
   const feedKind: Kind = editing ? editing.kind : kind;
 
   const dateColumns = (board?.columns ?? []).filter(isFeedColumn);
@@ -110,6 +118,7 @@ export function CalendarFeedDialog(props: CalendarFeedDialogProps) {
   };
 
   const needsBoard = feedKind === 'board' && !editing;
+  const boardMissing = needsBoard && !boardsLoading && !!wantedBoardId && !board;
   const columnsMissing = feedKind === 'board' && !!board && selectedColumns.length === 0;
   const canSubmit =
     !submitting && name.trim().length > 0 && (!needsBoard || (!!board && dateColumns.length > 0));
@@ -289,7 +298,12 @@ export function CalendarFeedDialog(props: CalendarFeedDialogProps) {
                     </select>
                   </div>
                 ) : null}
-                {listed.length === 0 ? (
+                {boardMissing ? (
+                  <p className={styles.error} role="alert">
+                    You can&apos;t open that board.
+                  </p>
+                ) : null}
+                {boardsLoading && !board ? null : listed.length === 0 ? (
                   <p className={styles.muted}>This workspace has no boards yet.</p>
                 ) : (
                   <div className={styles.field}>
@@ -299,12 +313,13 @@ export function CalendarFeedDialog(props: CalendarFeedDialogProps) {
                     <select
                       id={`${groupId}-board`}
                       className={styles.select}
-                      value={board?.id ?? ''}
+                      value={board?.id ?? listed[0]?.id ?? ''}
                       onChange={(e) => {
                         setError(null);
-                        setBoardChoice(e.target.value);
+                        if (e.target.value) setBoardChoice(e.target.value);
                       }}
                     >
+                      {board ? null : <option value="">Pick a board</option>}
                       {listed.map((b) => (
                         <option key={b.id} value={b.id}>
                           {b.name}
