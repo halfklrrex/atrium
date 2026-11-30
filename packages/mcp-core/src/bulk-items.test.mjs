@@ -553,6 +553,24 @@ test('the new tools carry the right scope and annotations', async () => {
 
 // ---- review fixes -------------------------------------------------------------------------------
 
+test('move_items refuses a move anchored to an item whose own move failed', async () => {
+  const { client, call } = setup();
+  const result = await call('atrium_move_items', {
+    boardId: 'b1',
+    moves: [
+      { itemId: 'i1', group: 'No such group' },
+      { itemId: 'i2', afterItemId: 'i1' },
+      { itemId: 'i3', position: 'first' },
+    ],
+  });
+  assert.deepEqual(
+    result.results.map((r) => r.ok),
+    [false, false, true],
+  );
+  assert.match(result.results[1].error, /anchored to "i1".*not applied/);
+  assert.equal(stored(client, 'i2').position, 'a1', 'i2 did not move');
+});
+
 test('bulk restore gives a subitem the parent new group when the parent fell back to the first group', async () => {
   const { client, call } = setup({
     extraItems: {
