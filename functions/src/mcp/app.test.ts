@@ -745,6 +745,50 @@ describe('usage limits', () => {
     expect(usage.writes).toBe(1);
   });
 
+  it('audits a replay as replayed, without the original item ids or count', async () => {
+    const idempotency = new FakeMcpIdempotencyStore();
+    const client = createFakeClient({
+      'workspaces/w1': { name: 'Home', ownerId: UID, roles: { [UID]: 'owner' }, memberIds: [UID] },
+      [`users/${UID}`]: { displayName: 'Avery Quinn' },
+      'boards/b1': {
+        workspaceId: 'w1',
+        state: 'active',
+        kind: 'private',
+        access: { [UID]: 'owner' },
+        accessUids: [UID],
+        position: 'a0',
+        folderId: null,
+        name: 'Plan',
+        description: '',
+        columns: [],
+        subitemColumns: [],
+        groups: [{ id: 'g1', title: 'Todo', color: '#579bfc', position: 'a0' }],
+      },
+    });
+    const h = await start();
+    h.setService(
+      createService({
+        client,
+        actor: { uid: UID, workspaceFilter: null, source: 'mcp' },
+        idempotency,
+      }) as unknown as McpService,
+    );
+    const { body } = await connect(h);
+    const args = { boardId: 'b1', items: [{ name: 'One' }], requestId: 'audit-key-0001' };
+    await callTool(h, body.access_token, 'atrium_create_items', args);
+    await callTool(h, body.access_token, 'atrium_create_items', args);
+    const calls = h.store.audit.filter(
+      (entry) => entry.kind === 'tool_call' && entry.tool === 'atrium_create_items',
+    );
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toMatchObject({ count: 1, ok: true });
+    expect(calls[0]!.itemId).toBeTruthy();
+    expect(calls[0]!.replayed).toBeUndefined();
+    expect(calls[1]).toMatchObject({ replayed: true, ok: true });
+    expect(calls[1]!.itemId).toBeUndefined();
+    expect(calls[1]!.count).toBeUndefined();
+  });
+
   it('tells the agent to check first when a create under a requestId failed unexpectedly', async () => {
     const usage = new FakeUsage();
     const h = await start({

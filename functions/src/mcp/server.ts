@@ -106,7 +106,12 @@ export function buildServerFor(authInfo: AuthInfo, deps: ServerDeps): McpServer 
     const started = deps.now();
     const finish = async (
       result: CallToolResult,
-      extra: { error?: ToolCallErrorCode; data?: unknown; errorId?: string } = {},
+      extra: {
+        error?: ToolCallErrorCode;
+        data?: unknown;
+        errorId?: string;
+        replayed?: boolean;
+      } = {},
     ) => {
       let suppressed = 0;
       if (deps.refusalAudit && (extra.error === 'read_only' || extra.error === 'writes_paused')) {
@@ -121,6 +126,7 @@ export function buildServerFor(authInfo: AuthInfo, deps: ServerDeps): McpServer 
         ...(extra.error ? { error: extra.error } : {}),
         ...(extra.data !== undefined ? { result: extra.data } : {}),
         ...(extra.errorId ? { errorId: extra.errorId } : {}),
+        ...(extra.replayed ? { replayed: true } : {}),
         ...(suppressed ? { suppressed } : {}),
       });
       return result;
@@ -159,11 +165,13 @@ export function buildServerFor(authInfo: AuthInfo, deps: ServerDeps): McpServer 
         const result = await tool.run((args ?? {}) as Record<string, unknown>);
         // A replay of a create (same `requestId`, same arguments) wrote nothing: it does not spend
         // the daily write budget.
-        if (write && (result as { replayed?: unknown } | null)?.replayed === true) {
-          await refundWrite();
-        }
+        const replayed = (result as { replayed?: unknown } | null)?.replayed === true;
+        if (write && replayed) await refundWrite();
         const text = JSON.stringify(stripControlChars(result)) ?? 'null';
-        return await finish({ content: [{ type: 'text', text }] }, { data: result });
+        return await finish(
+          { content: [{ type: 'text', text }] },
+          { data: result, ...(replayed ? { replayed: true } : {}) },
+        );
       } catch (error) {
         if (error instanceof McpUserError) {
           if (write && !error.mayHaveWritten) await refundWrite();
