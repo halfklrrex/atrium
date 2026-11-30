@@ -94,6 +94,8 @@ export async function auditToolCall(
     result?: unknown;
     /** The short reference of an unexpected error, also in the server log. */
     errorId?: string;
+    /** The call returned the stored result of an earlier one (same requestId): nothing was created. */
+    replayed?: boolean;
     /** Refusal rows left out since the last written one (see `RefusalAuditLimiter`). */
     suppressed?: number;
   },
@@ -112,7 +114,9 @@ export async function auditToolCall(
     tool: call.tool,
     ...(typeof boardId === 'string' ? { boardId: boardId.slice(0, 64) } : {}),
     ...(target ?? {}),
-    ...auditItem(call.args, call.result),
+    // A replay created nothing: it keeps the itemId argument, but not the original ids or count.
+    ...auditItem(call.args, call.replayed ? undefined : call.result),
+    ...(call.replayed ? { replayed: true } : {}),
     ok: call.error === undefined,
     ...(call.error ? { error: call.error } : {}),
     ...(call.errorId ? { errorId: call.errorId } : {}),

@@ -84,6 +84,8 @@ export interface McpAuditEntry {
   /** The item a tool call acted on (or the first one it created), and how many rows a create made. */
   itemId?: string;
   count?: number;
+  /** The call returned the stored result of an earlier one (same requestId); it created nothing. */
+  replayed?: boolean;
   ok?: boolean;
   error?: string;
   /** Short reference shown to the agent for an unexpected error; searchable in the function log. */
