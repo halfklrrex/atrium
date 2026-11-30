@@ -37,8 +37,6 @@ declare global {
 const VIEWPORT = { width: 1440, height: 900 };
 const SETTLE_MS = 800;
 const LOAD_TIMEOUT_MS = 300_000;
-const KANBAN_VIEW = 'Status board';
-const CALENDAR_VIEW = 'Calendar';
 
 interface OpenMeasure {
   firstRowMs: number;
@@ -150,29 +148,36 @@ async function scrollThrough(page: Page) {
   });
 }
 
-/** Waits until the table's group counts changed from `previous` and then stayed put. */
-async function waitForCountChange(page: Page, previous: number) {
+/** Waits until the table's visible rows changed from `previous` and then stayed put for 500 ms. */
+async function waitForRowsChange(page: Page, previous: string) {
   await page.waitForFunction(
     (prev) =>
-      window.__perf.countSum !== prev && performance.now() - window.__perf.lastCountChange > 500,
+      window.__perf.rowSignature !== prev && performance.now() - window.__perf.lastRowChange > 500,
     previous,
     { timeout: 120_000, polling: 100 },
   );
   return page.evaluate(() => ({
-    sum: window.__perf.countSum,
-    at: window.__perf.lastCountChange,
+    signature: window.__perf.rowSignature,
+    at: window.__perf.lastRowChange,
+    // The group headers keep showing the unfiltered count, so the rows are the evidence.
+    rowsInDom: document.querySelectorAll('[role="row"][data-item-id]').length,
   }));
 }
 
-async function openView(page: Page, name: string, fallbackUrl: string, notes: string[]) {
-  const tab = page
-    .getByRole('tab', { name, exact: true })
-    .or(page.getByRole('link', { name, exact: true }));
+/** Opens a view tab; returns true when it had to load the URL instead (the page clock restarts). */
+async function openView(
+  page: Page,
+  viewId: string,
+  fallbackUrl: string,
+  notes: string[],
+): Promise<boolean> {
   try {
-    await tab.first().click({ timeout: 8_000 });
+    await page.locator(`[data-view-id="${viewId}"]`).click({ timeout: 8_000 });
+    return false;
   } catch {
-    notes.push(`view "${name}": tab not found, opened by URL (includes a full page load)`);
+    notes.push(`view "${viewId}": tab not found, opened by URL (includes a full page load)`);
     await page.goto(fallbackUrl);
+    return true;
   }
 }
 
@@ -233,7 +238,19 @@ for (const size of PERF_SIZES) {
       if (session) await session.context.close();
       session = await newSession(browser);
       await session.page.goto(boardUrl, { waitUntil: 'commit' });
-      runs.push(await measureOpen(session, size));
+      try {
+        runs.push(await measureOpen(session, size));
+      } catch (error) {
+        const shown = await session.page
+          .locator('main')
+          .innerText({ timeout: 5_000 })
+          .catch(() => '');
+        notes.push(
+          `cold open ${run + 1} never finished loading: ${String(error).slice(0, 120)}; the page showed "${shown.slice(0, 160).replace(/\s+/g, ' ')}"`,
+        );
+        await session.context.close();
+        return;
+      }
     }
     if (!session) throw new Error('no session');
     const { page, wire, dev } = session;
@@ -286,21 +303,23 @@ for (const size of PERF_SIZES) {
         while (el && el.scrollHeight <= el.clientHeight + 1) el = el.parentElement;
         if (el) el.scrollTop = 0;
       });
-      await page.getByRole('button', { name: 'Search' }).first().click();
+      await page
+        .getByRole('toolbar', { name: 'Board tools' })
+        .getByRole('button', { name: 'Search' })
+        .click();
       const input = page.getByLabel('Search this board');
-      const before = await page.evaluate(() => window.__perf.countSum);
+      const before = await page.evaluate(() => window.__perf.rowSignature);
       const start = await now(page);
       await input.fill('garden');
-      const applied = await waitForCountChange(page, before);
+      const applied = await waitForRowsChange(page, before);
       const clearStart = await now(page);
       await page.getByRole('button', { name: 'Clear search' }).click();
-      const cleared = await waitForCountChange(page, applied.sum);
+      const cleared = await waitForRowsChange(page, applied.signature);
       board.filter = {
         applyMs: Math.round(applied.at - start),
         clearMs: Math.round(cleared.at - clearStart),
-        countBefore: before,
-        countFiltered: applied.sum,
-        countAfterClear: cleared.sum,
+        rowsInDomFiltered: applied.rowsInDom,
+        rowsInDomAfterClear: cleared.rowsInDom,
         longTasks: await longTasksIn(page, start, cleared.at),
       };
     } catch (error) {
@@ -315,10 +334,9 @@ for (const size of PERF_SIZES) {
         .getAttribute('data-item-id');
       if (!itemId) throw new Error('no row');
       const cell = page.locator(`[data-cell="${itemId}:budget"]`);
+      // A click on an editable cell opens its inline editor at once.
       await cell.click();
-      await page.keyboard.press('Enter');
-      await page.keyboard.press('Control+A');
-      await page.keyboard.type('987654');
+      await cell.locator('input').fill('987654');
       const start = await now(page);
       const wallStart = Date.now();
       await page.keyboard.press('Enter');
@@ -345,13 +363,14 @@ for (const size of PERF_SIZES) {
     }
 
     // ---- Kanban and Calendar: switched to from the table, in the same session.
-    for (const [key, name, path] of [
-      ['kanban', KANBAN_VIEW, 'perf-kanban'],
-      ['calendar', CALENDAR_VIEW, 'perf-calendar'],
+    for (const [key, path] of [
+      ['kanban', 'perf-kanban'],
+      ['calendar', 'perf-calendar'],
     ] as const) {
       try {
         const start = await now(page);
-        await openView(page, name, `${boardUrl}/views/${path}`, notes);
+        const reloaded = await openView(page, path, `${boardUrl}/views/${path}`, notes);
+        const from = reloaded ? 0 : start;
         await page.waitForFunction(
           (kind) => {
             const p = window.__perf;
@@ -367,9 +386,9 @@ for (const size of PERF_SIZES) {
           items: window.__perf.calendarCount,
         }));
         board[key] = {
-          ms: Math.round(probe.at - start),
+          ms: Math.round(probe.at - from),
           drawn: key === 'kanban' ? probe.cards : probe.items,
-          longTasks: await longTasksIn(page, start, probe.at),
+          longTasks: await longTasksIn(page, from, probe.at),
         };
       } catch (error) {
         notes.push(`${key} view failed: ${String(error).slice(0, 200)}`);

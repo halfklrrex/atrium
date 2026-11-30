@@ -14,6 +14,9 @@ export interface PageProbe {
   cardCount: number;
   calendarCount: number;
   lastViewChange: number;
+  /** The first rows' ids plus the groups' heights: changes when a filter or search changes the table. */
+  rowSignature: string;
+  lastRowChange: number;
 }
 
 /**
@@ -31,6 +34,8 @@ export function installProbe(): void {
     cardCount: 0,
     calendarCount: 0,
     lastViewChange: 0,
+    rowSignature: '',
+    lastRowChange: 0,
   };
   w.__perf = probe;
   try {
@@ -58,6 +63,18 @@ export function installProbe(): void {
     if (sum !== probe.countSum) {
       probe.countSum = sum;
       probe.lastCountChange = now;
+    }
+    const rows = [...document.querySelectorAll('[role="row"][data-item-id]')]
+      .slice(0, 6)
+      .map((row) => row.getAttribute('data-item-id'))
+      .join(',');
+    const heights = [...document.querySelectorAll('[role="grid"][aria-label$=" items"]')]
+      .map((grid) => Math.round(grid.getBoundingClientRect().height))
+      .join(',');
+    const signature = `${rows}|${heights}`;
+    if (signature !== probe.rowSignature) {
+      probe.rowSignature = signature;
+      probe.lastRowChange = now;
     }
     const cards = document.querySelectorAll('[data-card]').length;
     const calendar = document.querySelectorAll('[data-item]').length;
