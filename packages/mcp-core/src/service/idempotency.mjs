@@ -109,6 +109,10 @@ export function idempotencyService(uid, store, now) {
      */
     async runIdempotent(toolName, requestId, args, fn) {
       if (!store) return fn();
+      // Fail closed: a record id without a user (`_mcp:key`) would be shared by everyone.
+      if (typeof uid !== 'string' || uid === '') {
+        throw new McpUserError('requestId cannot be used without a signed-in user.');
+      }
       if (typeof requestId !== 'string' || !REQUEST_ID_PATTERN.test(requestId)) {
         throw new McpUserError(
           'requestId must be 8 to 64 characters: letters, digits, "-" or "_".',

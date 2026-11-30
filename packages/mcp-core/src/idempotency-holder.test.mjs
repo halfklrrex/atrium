@@ -5,7 +5,11 @@ import { test } from 'node:test';
 import { McpUserError } from './errors.mjs';
 import { createFakeClient } from './fake-client.mjs';
 import { createService } from './service.mjs';
-import { MAX_STORED_RESULT_BYTES, memoryIdempotencyStore } from './service/idempotency.mjs';
+import {
+  MAX_STORED_RESULT_BYTES,
+  idempotencyService,
+  memoryIdempotencyStore,
+} from './service/idempotency.mjs';
 
 const WS = 'w1';
 const ME = 'user-me';
@@ -164,6 +168,21 @@ test('a result over the size limit is not stored and the log says so', async () 
   assert.equal(store.records.size, 0);
   assert.match(store.logs[0].message, /too large/);
   assert.equal(store.logs[0].meta.tool, 'atrium_create_doc');
+});
+
+test('requestId fails closed without a user id', async () => {
+  const store = memoryIdempotencyStore();
+  const hook = idempotencyService('', store, now);
+  let ran = false;
+  await assert.rejects(
+    hook.runIdempotent('atrium_create_board', 'req-nouid-0001', {}, async () => {
+      ran = true;
+      return {};
+    }),
+    /without a signed-in user/,
+  );
+  assert.equal(ran, false);
+  assert.equal(store.records.size, 0);
 });
 
 test('a plain user error that wrote nothing frees the key', async () => {
