@@ -14,7 +14,7 @@ import { PERF_SIZES, PERF_STORAGE_STATE, PERF_URL } from './env';
  * index and activity functions (about a second each), which takes hours for 10,000 items and would
  * compete with the browser for the CPU while it is measured. Callable functions still work, so the
  * app signs in and bootstraps as usual. (Exporting the seeded data instead does not work: the
- * emulator's export leaves out the named database `atrium-1`.)
+ * emulator's export leaves out the named database.)
  *
  * The saved session belongs to the dev server's origin, so its origin is rewritten to the address
  * the measured app is served from.
