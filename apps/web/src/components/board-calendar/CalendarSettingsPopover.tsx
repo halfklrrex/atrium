@@ -86,7 +86,7 @@ export function CalendarSettingsPopover({
           </select>
 
           <label className={styles.settingsLabel} htmlFor="calendar-color">
-            Colour by
+            Color by
           </label>
           <select
             id="calendar-color"
