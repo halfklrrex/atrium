@@ -10,5 +10,5 @@
       "@atrium/shared": ["../../packages/shared/src/index.ts"]
     }
   },
-  "include": ["src", "playwright.config.ts"]
+  "include": ["src", "playwright.config.ts", "playwright.perf.config.ts"]
 }

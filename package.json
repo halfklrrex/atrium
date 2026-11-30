@@ -28,6 +28,9 @@
     "licenses:check": "node scripts/third-party-notices.mjs --check",
     "format": "prettier --write .",
     "showcase": "tsx scripts/showcase/seed-showcase.mjs",
+    "perf:seed": "tsx scripts/perf/seed-big-board.mjs",
+    "perf:bundle": "node scripts/perf/bundle-report.mjs",
+    "test:perf": "pnpm --filter @atrium/visual-tests test:perf",
     "admin:grant": "tsx scripts/admin-grant.mjs",
     "mcp": "tsx scripts/mcp/atrium-mcp.mjs",
     "e2e:membership": "tsx scripts/e2e-membership.mjs"

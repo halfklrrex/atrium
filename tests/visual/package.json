@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test:visual": "playwright test --project=chromium --project=mobile-webkit",
     "test:visual:update": "playwright test --update-snapshots --project=chromium --project=mobile-webkit",
-    "test:visual:audit": "playwright test --project=mobile-audit"
+    "test:visual:audit": "playwright test --project=mobile-audit",
+    "test:perf": "playwright test -c playwright.perf.config.ts"
   },
   "dependencies": {
     "@atrium/shared": "workspace:*"
