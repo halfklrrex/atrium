@@ -88,6 +88,8 @@ export function CalendarFeedDialog(props: CalendarFeedDialogProps) {
         ? dateColumns.filter((c) => savedColumns.includes(c.id)).map((c) => c.id)
         : dateColumns.map((c) => c.id);
   const allSelected = selectedColumns.length === dateColumns.length;
+  // An edit only touches the saved columns when the person changed the column set.
+  const columnsEdited = columnChoice !== null && columnChoice.boardId === board?.id;
 
   const [nameChoice, setNameChoice] = useState<string | null>(null);
   const defaultName = editing
@@ -119,7 +121,8 @@ export function CalendarFeedDialog(props: CalendarFeedDialogProps) {
 
   const needsBoard = feedKind === 'board' && !editing;
   const boardMissing = needsBoard && !boardsLoading && !!wantedBoardId && !board;
-  const columnsMissing = feedKind === 'board' && !!board && selectedColumns.length === 0;
+  const columnsMissing =
+    feedKind === 'board' && !!board && selectedColumns.length === 0 && (!editing || columnsEdited);
   const canSubmit =
     !submitting && name.trim().length > 0 && (!needsBoard || (!!board && dateColumns.length > 0));
 
@@ -140,7 +143,7 @@ export function CalendarFeedDialog(props: CalendarFeedDialogProps) {
           feedId: editing.id,
           name: name.trim(),
           includeDone,
-          ...(editing.kind === 'board' && board
+          ...(editing.kind === 'board' && board && columnsEdited
             ? { columnIds: allSelected ? null : selectedColumns }
             : {}),
         };
