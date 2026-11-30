@@ -721,6 +721,30 @@ describe('a workspace deletion job', () => {
     } as unknown as Doc);
   };
 
+  it('the sweep removes favorites, recents and notifications written while it ran', async () => {
+    const store = seedWorld(new FakeDeletionStore());
+    expect(await store.sealWorkspace(WS_DEL, WS_JOB, A)).toBe('seal');
+    create(store);
+    const deps = depsFor(store);
+    // Run until the workspace is gone and the job waits for its sweep.
+    for (let i = 0; i < 500 && doc(store, `deletionJobs/${WS_JOB}`).status === 'running'; i += 1) {
+      await runDeletionSlice(deps, WS_JOB);
+    }
+    expect(doc(store, `deletionJobs/${WS_JOB}`).status).toBe('sweep-pending');
+    expect(exists(store, `workspaces/${WS_DEL}`)).toBe(false);
+    // A session that still had the workspace open wrote these after the first pass.
+    store.db.set(`users/${B}/favorites/bLateFav`, { boardId: 'bLate', workspaceId: WS_DEL });
+    store.db.set(`users/${B}/recents/bLateRecent`, { boardId: 'bLate', workspaceId: WS_DEL });
+    store.db.set(`users/${C}/notifications/nLate`, { workspaceId: WS_DEL, actorId: B });
+    store.db.set(`users/${C}/notifications/nKeep`, { workspaceId: WS_OTHER, actorId: B });
+    const result = await drive(store, WS_JOB, deps);
+    expect(result.outcome).toBe('gone');
+    expect(exists(store, `users/${B}/favorites/bLateFav`)).toBe(false);
+    expect(exists(store, `users/${B}/recents/bLateRecent`)).toBe(false);
+    expect(exists(store, `users/${C}/notifications/nLate`)).toBe(false);
+    expect(exists(store, `users/${C}/notifications/nKeep`)).toBe(true);
+  });
+
   it('stops between boards when the slice budget is spent, and resumes after the last one', async () => {
     const store = seedWorld(new FakeDeletionStore());
     for (const id of ['bDelA', 'bDelB', 'bDelC']) {

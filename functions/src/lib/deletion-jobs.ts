@@ -508,6 +508,28 @@ interface WorkspaceStepResult extends StepResult {
   skip?: boolean;
 }
 
+/**
+ * Deletes the rows that point at a workspace by its id: the favorites, recents and notifications of
+ * every user (`users/*` documents with that `workspaceId`). Returns the cursor when the budget ran out.
+ */
+function runReferenceSteps(
+  ctx: Ctx,
+  workspaceId: string,
+  cursor: { step: string | null; after: string | null },
+): Promise<{ step: (typeof REFERENCE_STEPS)[number]; after: string | null } | null> {
+  return runSteps(ctx, REFERENCE_STEPS, cursor, (name, after) =>
+    pageQuery(
+      ctx,
+      { scope: 'group', name, field: 'workspaceId', op: '==', value: workspaceId },
+      after,
+      async (paths) => {
+        await ctx.store.applyToPaths(paths, { type: 'delete' });
+        ctx.count(name);
+      },
+    ),
+  );
+}
+
 async function listAndDelete(
   ctx: Ctx,
   kind: EntityKind,
@@ -572,23 +594,7 @@ async function workspaceStep(
     case 'docs':
       return listAndDelete(ctx, 'doc', workspaceId, after, ctx.jobId);
     case 'references': {
-      const rest = await runSteps(ctx, REFERENCE_STEPS, decodeCursor(after), (name, cursor) =>
-        pageQuery(
-          ctx,
-          {
-            scope: 'group',
-            name,
-            field: 'workspaceId',
-            op: '==',
-            value: workspaceId,
-          },
-          cursor,
-          async (paths) => {
-            await ctx.store.applyToPaths(paths, { type: 'delete' });
-            ctx.count(name);
-          },
-        ),
-      );
+      const rest = await runReferenceSteps(ctx, workspaceId, decodeCursor(after));
       return rest
         ? { done: false, after: encodeCursor(rest.step, rest.after) }
         : { done: true, after: null };
@@ -957,6 +963,40 @@ async function phaseUser(ctx: Ctx, job: JobState): Promise<Outcome> {
 
 // --- sweep
 
+/**
+ * The second pass over the favorites, recents and notifications that point at the workspaces this job
+ * deleted: a row a user's session wrote while the deletion ran (the first pass could not see it yet)
+ * is removed here. Only a workspace that is gone, or that this very job sealed, is touched. Returns
+ * the cursor when the budget ran out, or null when every workspace is done.
+ */
+async function sweepReferences(
+  ctx: Ctx,
+  job: JobState,
+  raw: string | null,
+): Promise<string | null> {
+  const ids =
+    job.kind === 'workspace' ? (job.workspaceId ? [job.workspaceId] : []) : job.deleteWorkspaces;
+  let index = 0;
+  let inner: string | null = null;
+  if (raw) {
+    const cut = raw.indexOf('~');
+    index = Math.max(0, Number(raw.slice(0, cut)) || 0);
+    inner = raw.slice(cut + 1) || null;
+  }
+  while (index < ids.length) {
+    const workspaceId = ids[index] as string;
+    const ws = await ctx.store.getWorkspace(workspaceId);
+    if (ws === null || isSealedBy(ws, ctx.jobId)) {
+      const rest = await runReferenceSteps(ctx, workspaceId, decodeCursor(inner));
+      if (rest) return `${index}~${encodeCursor(rest.step, rest.after)}`;
+    }
+    index += 1;
+    inner = null;
+    if (index < ids.length && !ctx.budget.more()) return `${index}~`;
+  }
+  return null;
+}
+
 async function phaseSweep(ctx: Ctx, job: JobState): Promise<Outcome> {
   if (job.kind === 'account' && job.sub.phase !== 'sweep') {
     // Start of the sweep: repeat the person's phases from empty cursors (normally they find nothing),
@@ -967,7 +1007,15 @@ async function phaseSweep(ctx: Ctx, job: JobState): Promise<Outcome> {
     // Too early (the daily purge starts sweeps only after `notBefore`; this is the belt to its braces).
     return notDone(job.sub, { status: 'sweep-pending' });
   }
-  let after = job.sub.after ?? null;
+  // The cursor is `refs|{workspace index}~{step}|{path}` while the references are swept, then
+  // `boards|{board id}` while the recorded boards are deleted a second time.
+  const cursor = decodeCursor(job.sub.after);
+  if (cursor.step !== 'boards') {
+    const next = await sweepReferences(ctx, job, cursor.step === 'refs' ? cursor.after : null);
+    if (next !== null) return notDone({ ...job.sub, after: encodeCursor('refs', next) });
+    if (!ctx.budget.more()) return notDone({ ...job.sub, after: encodeCursor('boards', null) });
+  }
+  let after = cursor.step === 'boards' ? cursor.after : null;
   for (;;) {
     const ids = await ctx.store.listRecordedBoards(ctx.jobId, after, SMALL_PAGE);
     for (const id of ids) {
@@ -976,7 +1024,7 @@ async function phaseSweep(ctx: Ctx, job: JobState): Promise<Outcome> {
     }
     if (ids.length < SMALL_PAGE) break;
     after = ids[ids.length - 1] ?? null;
-    if (!ctx.budget.more()) return notDone({ ...job.sub, after });
+    if (!ctx.budget.more()) return notDone({ ...job.sub, after: encodeCursor('boards', after) });
   }
   // Last of all: the Auth user, after everything else is gone and the token window has passed.
   if (job.kind === 'account') await ctx.store.deleteAuthUser(job.uid);
