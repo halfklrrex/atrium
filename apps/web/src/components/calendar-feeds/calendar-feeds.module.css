@@ -105,10 +105,10 @@
   gap: var(--space-8);
 }
 
-/* Phones: a full-screen sheet with 44px targets. The doubled class beats the app's phone rule for
+/* Phones: a full-screen sheet with 44px targets. The attribute selectors outrank the app's phone rule for
    Vibe's Modal in index.css. Inputs are 16px already (coarse pointers, index.css). */
 @media (width < 768px) {
-  .sheet.sheet {
+  .sheet.sheet[data-vibe='Modal'][role='dialog'][aria-modal='true'] {
     --modal-width: 100%;
     --modal-max-height: 100%;
     --modal-inline-padding: var(--space-16);
