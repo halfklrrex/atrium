@@ -241,6 +241,8 @@ describe('the mcp function against the emulator', () => {
       await firestore.doc(killSwitch.MCP_CONFIG_PATH).delete();
       expect((await fetch(`${base}/mcp`, { method: 'POST' })).status).toBe(401);
     } finally {
+      // Never leave the flag behind for another test, even when an assertion above failed.
+      await firestore.doc(killSwitch.MCP_CONFIG_PATH).delete();
       await client.close();
     }
 
