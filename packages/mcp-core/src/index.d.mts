@@ -317,7 +317,12 @@ export interface McpService {
     dryRun: boolean;
     needsAllowDataLoss: boolean;
   }>;
-  getActivity(args: { boardId: string; itemId?: string; limit?: number }): Promise<unknown>;
+  getActivity(args: {
+    boardId: string;
+    itemId?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<unknown>;
   listMembers(args?: {
     boardId?: string;
     workspaceId?: string;

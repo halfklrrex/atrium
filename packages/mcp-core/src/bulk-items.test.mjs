@@ -553,6 +553,34 @@ test('the new tools carry the right scope and annotations', async () => {
 
 // ---- review fixes -------------------------------------------------------------------------------
 
+test('get_activity pages with offset and nextOffset', async () => {
+  const events = Object.fromEntries(
+    Array.from({ length: 5 }, (_, i) => [
+      `boards/b1/activity/e${i}`,
+      {
+        kind: 'cell',
+        itemId: 'i1',
+        createdAt: new Date(NOW.getTime() + i * 1000),
+        actorName: 'Avery Quinn',
+      },
+    ]),
+  );
+  const { call } = setup({ extraItems: events });
+  const first = await call('atrium_get_activity', { boardId: 'b1', limit: 2 });
+  assert.equal(first.total, 5);
+  assert.equal(first.nextOffset, 2);
+  assert.deepEqual(
+    first.events.map((e) => e.id),
+    ['e4', 'e3'],
+  );
+  const last = await call('atrium_get_activity', { boardId: 'b1', limit: 2, offset: 4 });
+  assert.deepEqual(
+    last.events.map((e) => e.id),
+    ['e0'],
+  );
+  assert.equal(last.nextOffset, undefined);
+});
+
 test('move_items refuses a move anchored to an item whose own move failed', async () => {
   const { client, call } = setup();
   const result = await call('atrium_move_items', {

@@ -220,12 +220,13 @@ export const itemTools = (service) => [
     name: 'atrium_get_activity',
     description:
       "Read-only. The board's recent activity log (newest first), optionally only for one item and its subitems: " +
-      'kind, actor, time, item, column, old and new value text. Entries expire after 90 days.' +
+      'kind, actor, time, item, column, old and new value text. Entries expire after 90 days. Paged: pass nextOffset as offset for the next page.' +
       UNTRUSTED,
     inputSchema: {
       boardId: id,
       itemId: id.optional(),
       limit: z.number().int().min(1).max(200).optional().describe('Default 30.'),
+      offset: z.number().int().min(0).optional(),
     },
     run: (args) => service.getActivity(args),
   }),
