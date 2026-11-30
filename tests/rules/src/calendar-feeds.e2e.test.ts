@@ -119,6 +119,7 @@ describe('calendar feeds against the emulator', () => {
           hideEmails: true,
         }),
       limiter: calendarRoute.newCalendarLimiter(),
+      ipMisses: calendarRoute.newCalendarMissLimiter(),
       usage: limits.adminCalendarUsageStore(firestore),
       audit: auditStore,
       now: Date.now,
