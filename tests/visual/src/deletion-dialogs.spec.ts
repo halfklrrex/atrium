@@ -177,7 +177,7 @@ for (const theme of ['light', 'dark'] as const) {
         await stubDeletionCallables(page, 'workspace');
         await page.goto(`/workspaces/${IDS.personalWorkspace}`);
         await appReady(page);
-        await page.getByRole('button', { name: 'Workspace options' }).click();
+        await page.getByRole('main').getByRole('button', { name: 'Workspace options' }).click();
         await page.getByRole('menuitem', { name: 'Workspace settings' }).click();
         await page.getByRole('button', { name: 'Delete workspace' }).click();
         const dialog = page.getByRole('dialog', { name: /^Delete / });
