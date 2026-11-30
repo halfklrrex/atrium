@@ -405,10 +405,10 @@ export function adminDeletionStore(firestore: Firestore): DeletionStore {
       return snap.docs.map((d) => d.id);
     },
     deleteEntity,
-    async listAccessEntities(kind, workspaceId, uid, limit) {
+    async listAccessEntities(kind, workspaceId, uid, afterId, limit) {
       // One query on `accessUids` alone (no composite index needed); the workspace is filtered here.
       const found: string[] = [];
-      let after: string | null = null;
+      let after: string | null = afterId;
       while (found.length < limit) {
         let query = firestore
           .collection(COLLECTION[kind])
