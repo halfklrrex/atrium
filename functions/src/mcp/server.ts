@@ -46,7 +46,10 @@ export function rateLimitMessage(retryAfterMs: number): string {
 /** Says which daily cap was hit and when the UTC day, and so the count, starts over. */
 export function dailyLimitMessage(verdict: Exclude<UsageVerdict, 'ok'>, now: number): string {
   const minutes = Math.max(1, Math.ceil((nextUsageReset(now) - now) / 60_000));
-  const wait = minutes >= 120 ? `${Math.ceil(minutes / 60)} hours` : `${minutes} minutes`;
+  const wait =
+    minutes >= 120
+      ? `${Math.round(minutes / 60)} hours`
+      : `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
   const reset = `The count starts over at 00:00 UTC, in about ${wait}.`;
   return verdict === 'writes'
     ? `Daily limit reached: ${MCP_DAILY_WRITES} writes a day. Reads still work. ${reset}`
