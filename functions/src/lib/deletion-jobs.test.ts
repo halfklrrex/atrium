@@ -438,6 +438,18 @@ describe('the transfer', () => {
     expect(doc(store, `workspaces/${WS_SHARED}`).ownerId).toBe(B);
   });
 
+  it('does not delete the workspace when the only other members are blocked or pending', async () => {
+    const store = fresh();
+    store.db.set(`users/${B}`, { accountStatus: 'blocked' });
+    store.db.set(`users/${C}`, { accountStatus: 'pending' });
+    await drive(store, ACCOUNT_JOB, depsFor(store));
+    const ws = doc(store, `workspaces/${WS_SHARED}`);
+    expect(ws.ownerId).toBe(A);
+    expect(ws.deletionJobId).toBeUndefined();
+    expect(exists(store, 'boards/bMain')).toBe(true);
+    expect(doc(store, `deletionJobs/${ACCOUNT_JOB}`).lastError).toContain('no-eligible-owner');
+  });
+
   it('deletes the workspace when every other member is leaving, never when one can inherit', async () => {
     const store = fresh();
     store.db.set(`deletionJobs/account-${B}`, { status: 'running' });

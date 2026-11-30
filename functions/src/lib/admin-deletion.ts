@@ -15,7 +15,7 @@ import { revokeAllApiTokens } from '../api/tokens';
 import { adminMcpStore } from '../mcp/oauth/admin-store';
 import { revokeAllMcpGrants } from '../mcp/oauth/grants';
 import { accountJobId, decideSeal, planAccessCleanup } from './account-deletion';
-import type { DeletionJobReader, DeletionMembershipTx } from './account-deletion';
+import type { DeletionJobReader, DeletionMembershipTx, Unavailable } from './account-deletion';
 import { adminAccountAuth } from './admin-account';
 import { adminInboxAuth, adminInboxStore } from './admin-inbox';
 import { deleteThread } from './inbox';
@@ -265,7 +265,7 @@ export function adminDeletionTx(
       return snap.docs.map((d) => ({ uid: d.id, joinedAtMs: millis(d.get('joinedAt')) ?? 0 }));
     },
     async listUnavailableUids(uids) {
-      const unavailable = new Set<string>();
+      const unavailable = new Map<string, Unavailable>();
       if (uids.length === 0) return unavailable;
       const users = uids.map((uid) => firestore.collection('users').doc(uid));
       const jobs = uids.map((uid) => firestore.collection('deletionJobs').doc(accountJobId(uid)));
@@ -273,7 +273,8 @@ export function adminDeletionTx(
       uids.forEach((uid, i) => {
         const status: unknown = snaps[i]?.get('accountStatus');
         const approved = status === undefined || status === 'approved';
-        if (!approved || snaps[uids.length + i]?.exists) unavailable.add(uid);
+        if (snaps[uids.length + i]?.exists) unavailable.set(uid, 'leaving');
+        else if (!approved) unavailable.set(uid, 'unapproved');
       });
       return unavailable;
     },
