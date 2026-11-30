@@ -348,10 +348,11 @@ describe('leaveInTransaction', () => {
     expect(await leaveInTransaction(fakeTx(null).tx, 'ws', ME)).toBe('absent');
   });
   it('asks the same ownership question as the seal: a damaged owner field is not left either', async () => {
-    for (const ws of [
-      { ownerId: ME, roles: { [ME]: 'admin' as const } },
-      { ownerId: BLAKE, roles: { [BLAKE]: 'owner' as const, [ME]: 'owner' as const } },
-    ]) {
+    const damaged: Array<{ ownerId: string; roles: Record<string, WorkspaceRole> }> = [
+      { ownerId: ME, roles: { [ME]: 'admin' } },
+      { ownerId: BLAKE, roles: { [BLAKE]: 'owner', [ME]: 'owner' } },
+    ];
+    for (const ws of damaged) {
       const t = fakeTx(ws);
       expect(await leaveInTransaction(t.tx, 'ws', ME)).toBe('owner');
       expect(t.events.filter((e) => e.startsWith('write:'))).toEqual([]);
