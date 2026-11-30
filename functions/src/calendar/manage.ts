@@ -55,6 +55,8 @@ export class CallGate {
   }
 }
 
+/** `details.reason` of the kill-switch refusal, so the web app can show an "unavailable" state. */
+export const CALENDAR_DISABLED_REASON = 'kill-switch';
 export const CALENDAR_DISABLED_MESSAGE = 'Calendar feeds are not switched on for this site yet.';
 
 /** A fresh secret: 32 random bytes, base64url (43 characters, no `.`). Never log it. */
@@ -132,7 +134,11 @@ export async function manageCalendarFeed(
   uid: string,
   input: ManageCalendarFeedRequest,
 ): Promise<ManageCalendarFeedResult> {
-  if (!deps.enabled()) throw new HttpsError('failed-precondition', CALENDAR_DISABLED_MESSAGE);
+  if (!deps.enabled()) {
+    throw new HttpsError('failed-precondition', CALENDAR_DISABLED_MESSAGE, {
+      reason: CALENDAR_DISABLED_REASON,
+    });
+  }
   if (deps.callGate && !deps.callGate.take(uid)) {
     throw new HttpsError('resource-exhausted', 'Too many requests. Wait a moment and try again.', {
       retryAfter: Math.ceil(CALENDAR_CALL_GAP_MS / 1000),

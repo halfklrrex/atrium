@@ -351,6 +351,10 @@ describe('manageCalendarFeed: call limit and audit throttle', () => {
     expect(await code(manageCalendarFeed(off, ME, { action: 'delete', feedId: 'f' }))).toBe(
       'failed-precondition',
     );
+    const refused = await manageCalendarFeed(off, ME, { action: 'delete', feedId: 'f' }).catch(
+      (e: unknown) => e,
+    );
+    expect((refused as HttpsError).details).toEqual({ reason: 'kill-switch' });
   });
 
   it('writes one audit row per person, feed and action in ten minutes', async () => {
