@@ -354,6 +354,67 @@ describe('CalendarFeedsCard edit, reset, delete, resume', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('renames a board feed whose saved columns were all deleted, without sending columns', async () => {
+    const user = userEvent.setup();
+    mocks.feeds = [
+      feed({ id: 'f2', name: 'Old name', kind: 'board', boardId: 'b1', columnIds: ['gone'] }),
+    ];
+    mocks.manage.mockResolvedValue({ feedId: 'f2' });
+    render(<CalendarFeedsCard />);
+    await user.click(screen.getByRole('button', { name: 'Edit Old name' }));
+    const dialog = screen.getByRole('dialog', { name: 'Edit calendar feed' });
+    await user.clear(within(dialog).getByLabelText('Name'));
+    await user.type(within(dialog).getByLabelText('Name'), 'New name');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(mocks.manage).toHaveBeenCalledWith({
+        action: 'update',
+        feedId: 'f2',
+        name: 'New name',
+        includeDone: false,
+      }),
+    );
+  });
+
+  it('blocks an edit that empties the column set, and keeps an explicit full list as it was', async () => {
+    const user = userEvent.setup();
+    mocks.feeds = [
+      feed({ id: 'f2', name: 'Plan', kind: 'board', boardId: 'b1', columnIds: ['due', 'tl'] }),
+    ];
+    mocks.manage.mockResolvedValue({ feedId: 'f2' });
+    render(<CalendarFeedsCard />);
+    await user.click(screen.getByRole('button', { name: 'Edit Plan' }));
+    const dialog = screen.getByRole('dialog', { name: 'Edit calendar feed' });
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Due date' }));
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Timeline' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Pick at least one date column.');
+    expect(mocks.manage).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Due date' }));
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Timeline' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.manage).toHaveBeenCalledOnce());
+    // Changed and changed back: the person edited the set, so it is saved as "all".
+    expect(mocks.manage).toHaveBeenCalledWith(expect.objectContaining({ columnIds: null }));
+  });
+
+  it('does not rewrite an untouched explicit full column list to null', async () => {
+    const user = userEvent.setup();
+    mocks.feeds = [
+      feed({ id: 'f2', name: 'Plan', kind: 'board', boardId: 'b1', columnIds: ['due', 'tl'] }),
+    ];
+    mocks.manage.mockResolvedValue({ feedId: 'f2' });
+    render(<CalendarFeedsCard />);
+    await user.click(screen.getByRole('button', { name: 'Edit Plan' }));
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Edit calendar feed' })).getByRole('button', {
+        name: 'Save',
+      }),
+    );
+    await waitFor(() => expect(mocks.manage).toHaveBeenCalledOnce());
+    expect(mocks.manage.mock.calls[0]![0]).not.toHaveProperty('columnIds');
+  });
+
   it('resets after a confirmation and shows the new link once', async () => {
     const user = userEvent.setup();
     mocks.feeds = [feed()];
