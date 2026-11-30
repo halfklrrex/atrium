@@ -48,6 +48,9 @@ vi.mock('../../data', async (importOriginal) => ({
   useItems: () => ({ data: mocks.items, loading: false, error: null }),
   useWorkspace: () => ({ data: { roles: { u1: mocks.role } }, loading: false, error: null }),
   usePresence: () => ({ viewers: [] }),
+  useWorkspaces: () => ({ data: [{ id: 'w1', name: 'Home' }], loading: false, error: null }),
+  useBoards: () => ({ data: [board], loading: false, error: null }),
+  useBoardsByIds: () => ({ boards: {}, loading: false }),
   updateBoardStructure: vi.fn(),
   itemWrites: {
     create: mocks.create,
@@ -510,6 +513,18 @@ describe('Calendar settings popover', () => {
     expect(currentViewState('b1').calendar?.firstDayOfWeek).toBe('sunday');
     await userEvent.click(panel.getByRole('checkbox', { name: 'Show weekends' }));
     expect(currentViewState('b1').calendar?.showWeekends).toBe(false);
+  });
+
+  it('"Subscribe to calendar" opens the feed dialog on this board', async () => {
+    open();
+    await userEvent.click(screen.getByRole('button', { name: 'Calendar settings' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Subscribe to calendar' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New calendar feed' }));
+    expect(dialog.getByRole('radio', { name: 'One board' })).toBeChecked();
+    expect(dialog.getByLabelText('Board')).toHaveValue('b1');
+    expect(dialog.getByRole('checkbox', { name: 'Due' })).toBeChecked();
+    expect(dialog.getByRole('checkbox', { name: 'Plan' })).toBeChecked();
+    expect(screen.queryByRole('dialog', { name: 'Calendar settings' })).toBeNull();
   });
 
   it('shows "Group" for a colour column that no longer exists', async () => {
