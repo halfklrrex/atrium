@@ -56,12 +56,25 @@ describe('callables are approved-only by default', () => {
     expect(problems, `${problems.join('\n')}\n${SEE}`).toEqual([]);
   });
 
-  it('exportMyData is approved-only: it calls actorFromRequest(request) with no options', () => {
-    const source = stripComments(readFileSync(join(CALLABLE_DIR, 'exportMyData.ts'), 'utf8'));
-    expect(source).toMatch(/actorFromRequest\s*\(\s*request\s*\)/);
-    expect(source).not.toMatch(/\ballow\s*:/);
-    expect(MAY_PASS_ALLOW.has('exportMyData.ts')).toBe(false);
-  });
+  it.each(['exportMyData.ts', 'deleteAccount.ts', 'deleteWorkspace.ts'])(
+    '%s is approved-only: it calls actorFromRequest(request) with no options',
+    (file) => {
+      const source = stripComments(readFileSync(join(CALLABLE_DIR, file), 'utf8'));
+      expect(source).toMatch(/actorFromRequest\s*\(\s*request\s*\)/);
+      expect(source).not.toMatch(/\ballow\s*:/);
+      expect(MAY_PASS_ALLOW.has(file)).toBe(false);
+    },
+  );
+
+  it.each(['deleteAccount.ts', 'deleteWorkspace.ts'])(
+    '%s is behind the ACCOUNT_DELETION_ENABLED kill switch and never takes a uid from the input',
+    (file) => {
+      const source = stripComments(readFileSync(join(CALLABLE_DIR, file), 'utf8'));
+      expect(source).toMatch(/enabled:\s*accountDeletionEnabled/);
+      expect(source).not.toMatch(/\.uid\b/);
+      expect(source).not.toMatch(/request\.data\.\w*[uU]id/);
+    },
+  );
 
   it('bootstrapUser stays the only direct request.auth reader and opts out explicitly', () => {
     const source = stripComments(readFileSync(join(CALLABLE_DIR, 'bootstrapUser.ts'), 'utf8'));

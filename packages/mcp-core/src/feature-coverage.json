@@ -91,6 +91,10 @@
       "excluded": "Account-level GDPR export of everything about the person; the person downloads it in Settings."
     },
     {
+      "names": ["deleteAccount", "deleteWorkspace"],
+      "excluded": "Irreversible account-level deletion with a typed confirmation and a recent sign-in; the person does it in Settings and Workspace settings, never an agent."
+    },
+    {
       "names": ["leaveBoard"],
       "excluded": "Interactive membership state (spec MCP-gap-batch-2 and the OPS4 spec)."
     },
