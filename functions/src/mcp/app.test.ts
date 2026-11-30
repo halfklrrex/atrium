@@ -1,7 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { McpService } from '@atrium/mcp-core';
+import { createService, type McpService } from '@atrium/mcp-core';
+import { createFakeClient } from '@atrium/mcp-core/fake-client';
+import { FakeIdempotencyStore } from '../api/idempotency';
 import express from 'express';
 import { afterEach, describe, expect, it } from 'vitest';
 import { RefusalAuditLimiter } from './audit-tools';
@@ -77,7 +79,7 @@ async function start(options: Options = {}) {
   const store = new FakeMcpStore();
   store.accounts.set(UID, 'approved');
   const clock = { now: Date.now() };
-  const state = { enabled: options.enabled ?? true };
+  const state: { enabled: boolean; service?: McpService } = { enabled: options.enabled ?? true };
   const usage = options.usage ?? new FakeUsage();
   const service = {
     listWorkspaces: async () => ({ workspaces: [{ id: 'w1', name: 'Home', role: 'owner' }] }),
@@ -86,7 +88,7 @@ async function start(options: Options = {}) {
     ...options.service,
   } as unknown as McpService;
   const serverDeps: ServerDeps = {
-    createService: () => service,
+    createService: () => state.service ?? service,
     usage,
     limiter: new MinuteLimiter(options.limiterMax ?? 60, () => clock.now),
     audit: store,
@@ -102,7 +104,10 @@ async function start(options: Options = {}) {
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { store, clock, state, usage, base, app: mcp };
+  const setService = (next: McpService) => {
+    state.service = next;
+  };
+  return { store, clock, state, usage, base, app: mcp, setService };
 }
 
 type Harness = Awaited<ReturnType<typeof start>>;
@@ -694,6 +699,49 @@ describe('usage limits', () => {
     });
     const { body } = await connect(h);
     await callTool(h, body.access_token, 'atrium_create_board', { name: 'A' });
+    expect(usage.writes).toBe(1);
+  });
+
+  it('a replayed create (same requestId) returns the first result and spends no write', async () => {
+    const usage = new FakeUsage();
+    const idempotency = new FakeIdempotencyStore();
+    const client = createFakeClient({
+      'workspaces/w1': { name: 'Home', ownerId: UID, roles: { [UID]: 'owner' }, memberIds: [UID] },
+      [`users/${UID}`]: { displayName: 'Avery Quinn' },
+    });
+    const h = await start({ usage });
+    // Swap in a real service over the in-memory Firestore and the API's idempotency store.
+    const service = createService({
+      client,
+      actor: { uid: UID, workspaceFilter: null, source: 'mcp' },
+      idempotency,
+    });
+    h.setService(service as unknown as McpService);
+    const { body } = await connect(h);
+    const args = { name: 'Plan', workspaceId: 'w1', requestId: 'retry-key-0001' };
+    const first = await callTool(h, body.access_token, 'atrium_create_board', args);
+    expect(first.isError).toBeUndefined();
+    expect(usage.writes).toBe(1);
+    const boards = () => [...client.docs.keys()].filter((k) => /^boards\/[^/]+$/.test(k)).length;
+    expect(boards()).toBe(1);
+
+    const again = await callTool(h, body.access_token, 'atrium_create_board', args);
+    expect(again.isError).toBeUndefined();
+    expect(JSON.parse(again.content[0]!.text)).toMatchObject({ replayed: true });
+    expect(boards()).toBe(1);
+    // The replay is a call, but not a write.
+    expect(usage.calls).toBe(2);
+    expect(usage.writes).toBe(1);
+    expect(idempotency.records.has(`${UID}_mcp:retry-key-0001`)).toBe(true);
+
+    // Same key, other arguments: refused, nothing written, nothing spent.
+    const other = await callTool(h, body.access_token, 'atrium_create_board', {
+      ...args,
+      name: 'Other',
+    });
+    expect(other.isError).toBe(true);
+    expect(other.content[0]!.text).toMatch(/different arguments/);
+    expect(boards()).toBe(1);
     expect(usage.writes).toBe(1);
   });
 
