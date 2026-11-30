@@ -1226,16 +1226,19 @@ export function itemsService(h) {
       await client.commit(writes);
       return { ...base, newItemId: newId, dryRun: false, needsAllowDataLoss };
     },
-    async getActivity({ boardId, itemId, limit = 30 }) {
+    async getActivity({ boardId, itemId, limit = 30, offset = 0 }) {
       await loadBoard(boardId, 'view');
       if (itemId !== undefined) assertId(itemId, 'itemId');
-      const events = (await client.listAllDocs(`boards/${boardId}/activity`))
+      const all = (await client.listAllDocs(`boards/${boardId}/activity`))
         .filter(
           (e) => itemId === undefined || e.data.itemId === itemId || e.data.parentItemId === itemId,
         )
-        .sort((a, b) => +b.data.createdAt - +a.data.createdAt)
-        .slice(0, limit);
+        .sort((a, b) => +b.data.createdAt - +a.data.createdAt || (a.id < b.id ? -1 : 1));
+      const events = all.slice(offset, offset + limit);
       return {
+        total: all.length,
+        offset,
+        ...(offset + events.length < all.length ? { nextOffset: offset + events.length } : {}),
         events: events.map(({ id, data: e }) => ({
           id,
           at: iso(e.createdAt),
