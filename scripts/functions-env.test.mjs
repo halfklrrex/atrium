@@ -14,6 +14,7 @@ const ALLOWED_KEYS = [
   'MCP_CONNECTOR_ENABLED',
   'API_ENABLED',
   'WEBHOOKS_ENABLED',
+  'ACCOUNT_DELETION_ENABLED',
 ];
 
 const entries = readFileSync(join(repoRoot, ENV_FILE), 'utf8')
@@ -55,6 +56,14 @@ test('API_ENABLED is true or false', () => {
   assert.ok(
     value === 'true' || value === 'false',
     `API_ENABLED must be "true" or "false", got "${value}"`,
+  );
+});
+
+test('ACCOUNT_DELETION_ENABLED is true or false', () => {
+  const value = entries.find(([key]) => key === 'ACCOUNT_DELETION_ENABLED')?.[1];
+  assert.ok(
+    value === 'true' || value === 'false',
+    `ACCOUNT_DELETION_ENABLED must be "true" or "false", got "${value}"`,
   );
 });
 
