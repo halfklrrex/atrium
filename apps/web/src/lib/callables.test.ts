@@ -8,6 +8,7 @@ import {
   callRequestFileUpload,
   callStartTimeTracking,
   callStopTimeTracking,
+  calendarFeedCalls,
   columnActionCalls,
   describeCallableError,
   fileCalls,
@@ -467,5 +468,32 @@ describe('describeCallableError', () => {
     );
     expect(describeCallableError({ code: 'functions/internal' }, 'Fallback')).toBe('Fallback');
     expect(describeCallableError(null, 'Fallback')).toBe('Fallback');
+  });
+});
+
+describe('calendarFeedCalls.manage', () => {
+  const request = { action: 'delete', feedId: 'feed1' } as const;
+
+  it('returns the parsed answer', async () => {
+    const remote = vi.fn().mockResolvedValue({ data: { feedId: 'feed1', deleted: true } });
+    mockHttpsCallable.mockReturnValue(remote as unknown as ReturnType<typeof httpsCallable>);
+    expect(await calendarFeedCalls.manage(request)).toEqual({ feedId: 'feed1', deleted: true });
+    expect(mockHttpsCallable).toHaveBeenCalledWith(functions, 'manageCalendarFeed');
+  });
+
+  it('throws a recognizable error when the call went through but the answer is unreadable', async () => {
+    const remote = vi.fn().mockResolvedValue({ data: { nonsense: true } });
+    mockHttpsCallable.mockReturnValue(remote as unknown as ReturnType<typeof httpsCallable>);
+    await expect(calendarFeedCalls.manage(request)).rejects.toMatchObject({
+      code: 'calendar-feed/response-invalid',
+    });
+    expect(remote).toHaveBeenCalledOnce();
+  });
+
+  it('passes a failed call through untouched', async () => {
+    const failure = Object.assign(new Error('x'), { code: 'functions/not-found' });
+    const remote = vi.fn().mockRejectedValue(failure);
+    mockHttpsCallable.mockReturnValue(remote as unknown as ReturnType<typeof httpsCallable>);
+    await expect(calendarFeedCalls.manage(request)).rejects.toBe(failure);
   });
 });
