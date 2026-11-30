@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { McpUserError } from './errors.mjs';
 import { createFakeClient } from './fake-client.mjs';
 import { createService } from './service.mjs';
-import { memoryIdempotencyStore } from './service/idempotency.mjs';
+import { MAX_STORED_RESULT_BYTES, memoryIdempotencyStore } from './service/idempotency.mjs';
 
 const WS = 'w1';
 const ME = 'user-me';
@@ -126,6 +126,44 @@ test('a user error that may have written keeps the marker and tells the agent to
       /NEW requestId/.test(caught.hint),
   );
   assert.equal([...store.records.values()][0].state, 'pending');
+});
+
+test('a failed store of the result is logged, and the caller still gets the result', async () => {
+  const store = memoryIdempotencyStore();
+  const broken = {
+    ...store,
+    complete: async () => {
+      throw new Error('unavailable');
+    },
+  };
+  const service = bareService(broken);
+  const result = await service.runIdempotent(
+    'atrium_create_board',
+    'req-log-00001',
+    {},
+    async () => ({
+      ok: 1,
+    }),
+  );
+  assert.deepEqual(result, { ok: 1 });
+  assert.equal(store.logs.length, 1);
+  assert.match(store.logs[0].message, /Could not store/);
+});
+
+test('a result over the size limit is not stored and the log says so', async () => {
+  const store = memoryIdempotencyStore();
+  const service = bareService(store);
+  const big = { text: 'x'.repeat(MAX_STORED_RESULT_BYTES + 10) };
+  const result = await service.runIdempotent(
+    'atrium_create_doc',
+    'req-log-00002',
+    {},
+    async () => big,
+  );
+  assert.equal(result, big);
+  assert.equal(store.records.size, 0);
+  assert.match(store.logs[0].message, /too large/);
+  assert.equal(store.logs[0].meta.tool, 'atrium_create_doc');
 });
 
 test('a plain user error that wrote nothing frees the key', async () => {
