@@ -60,6 +60,8 @@ export interface CalendarRouteDeps {
   createService(uid: string): McpService;
   /** Per feed, requests a minute. */
   limiter: MinuteLimiter;
+  /** Per client IP, misses (404s) a minute: an IP over it is not served unknown URLs (no Firestore read). */
+  ipMisses: MinuteLimiter;
   /** Daily counters, key `cal_<feedId>`. */
   usage: UsageStore;
   audit: ApiAuditStore;
@@ -68,6 +70,15 @@ export interface CalendarRouteDeps {
 
 export const newCalendarLimiter = (now: () => number = Date.now): MinuteLimiter =>
   new MinuteLimiter(CALENDAR_FEED_CALLS_PER_MINUTE, now);
+
+/** Misses (every 404) a client IP may cause a minute, per instance, before it is turned away. */
+export const CALENDAR_MISSES_PER_IP_PER_MINUTE = 30;
+export const CALENDAR_IP_LIMIT_MESSAGE = 'Too many failed attempts. Try again later.';
+/** A feed URL that answered well stays "known good" this long on an instance. */
+const KNOWN_GOOD_MS = 60 * 60 * 1000;
+
+export const newCalendarMissLimiter = (now: () => number = Date.now): MinuteLimiter =>
+  new MinuteLimiter(CALENDAR_MISSES_PER_IP_PER_MINUTE, now);
 
 const sameId = (a: string, b: string): boolean => {
   const x = Buffer.from(a);
@@ -114,8 +125,9 @@ export async function renderCalendarFeed(
           : [],
       );
     } catch (error) {
-      // A workspace the person left: an empty calendar, not an error.
-      if (!(error instanceof McpUserError)) throw error;
+      // A workspace the person left: a feed limited to it is gone (404, and no fetch is recorded);
+      // an unrestricted feed just has fewer boards.
+      if (!(error instanceof McpUserError) || feed.workspaceId) throw error;
     }
   }
   const events = buildFeedEvents({
@@ -163,21 +175,32 @@ export function createCalendarRouter(deps: CalendarRouteDeps): Router {
     }
   };
 
+  const knownGood = new Map<string, number>();
   const refusalAuditAt = new Map<string, number>();
   const audit = (entry: Omit<ApiAuditEntry, 'at' | 'expiresAt'>) =>
     writeApiAudit(deps.audit, deps.now(), entry);
 
   router.get('/:file', async (req: Request, res: Response) => {
     const started = deps.now();
+    const ip = req.ip ?? 'unknown';
     let feedId: string | undefined;
     let uid: string | undefined;
     let failure: ApiError | undefined;
     let ics: string | undefined;
     try {
-      // 1. Whose feed? Every way of failing here is the same 404.
+      // 0. An IP that keeps missing is not served URLs this instance has not seen work, so guessing
+      // costs no Firestore read. A feed that answered well in the last hour still works (the brake
+      // never turns a known good URL away), and a refused request is not counted again.
       const match = FILE_PATTERN.exec(String(req.params.file ?? ''));
-      if (!match) throw notFound();
-      const hash = hashCalendarFeedToken(`${match[1]}.${match[2]}`);
+      const hash = match ? hashCalendarFeedToken(`${match[1]}.${match[2]}`) : null;
+      if (deps.ipMisses.over(ip) && !(hash && (knownGood.get(hash) ?? 0) > deps.now())) {
+        throw new ApiError(429, 'rate_limited', CALENDAR_IP_LIMIT_MESSAGE, {
+          'Retry-After': '60',
+        });
+      }
+
+      // 1. Whose feed? Every way of failing here is the same 404.
+      if (!match || !hash) throw notFound();
       const index = await deps.store.getIndex(hash);
       if (!index || !sameId(match[1]!, index.feedId)) throw notFound();
       feedId = index.feedId;
@@ -208,10 +231,13 @@ export function createCalendarRouter(deps: CalendarRouteDeps): Router {
         if (error instanceof McpUserError) throw notFound();
         throw error;
       }
+      knownGood.set(hash, deps.now() + KNOWN_GOOD_MS);
+      if (knownGood.size > 5000) knownGood.delete(knownGood.keys().next().value as string);
       void touchLastFetched(index.uid, index.feedId, feed.lastFetchedAt);
     } catch (error) {
       failure =
         error instanceof ApiError ? error : new ApiError(500, 'internal', 'Unexpected error');
+      if (failure.status === 404) deps.ipMisses.take(ip);
       if (failure.status === 500) {
         logger.error('Calendar feed failed', {
           ...(feedId ? { feedId } : {}),
