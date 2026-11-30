@@ -114,6 +114,7 @@ describe('the deletion engine on the Admin SDK adapter', () => {
       lock: {
         clearClaims: async () => void locked.push('claims'),
         disable: async () => void locked.push('disabled'),
+        markBlocked: async () => void locked.push('status'),
         revokeRefreshTokens: async () => void locked.push('refresh-tokens'),
         revokeApiTokens: async () => void locked.push('api-tokens'),
         revokeMcpGrants: async () => void locked.push('mcp-grants'),
