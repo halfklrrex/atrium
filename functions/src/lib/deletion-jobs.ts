@@ -162,11 +162,12 @@ export interface DeletionStore {
   ): Promise<string[]>;
   /** Board: Storage prefix first, then `recursiveDelete`. Doc: Storage prefix, then `recursiveDelete`. */
   deleteEntity(kind: EntityKind, id: string): Promise<void>;
-  /** Ids of entities whose `accessUids` contain the uid, in one workspace (or any when null). */
+  /** Ids of entities whose `accessUids` contain the uid, in id order after the cursor, in one workspace (or any when null). */
   listAccessEntities(
     kind: EntityKind,
     workspaceId: string | null,
     uid: string,
+    after: string | null,
     limit: number,
   ): Promise<string[]>;
   /** One transaction on the entity: `planAccessCleanup`, then update, or delete (with Storage). */
@@ -430,18 +431,19 @@ async function cleanupAccess(
   uid: string,
 ): Promise<boolean> {
   for (const kind of kinds) {
-    const seen = new Set<string>();
+    // The cursor moves past every entity already handled, so one that stays unchanged (a race, a
+    // plan of `none`) can never hide the ones behind it, and the loop always ends.
+    let cursor: string | null = null;
     for (;;) {
-      const ids = (await ctx.store.listAccessEntities(kind, workspaceId, uid, SMALL_PAGE)).filter(
-        (id) => !seen.has(id),
-      );
+      const ids = await ctx.store.listAccessEntities(kind, workspaceId, uid, cursor, SMALL_PAGE);
       if (ids.length === 0) break;
       for (const id of ids) {
-        seen.add(id);
         const result = await ctx.store.cleanupAccessEntity(kind, id, uid);
         if (result === 'deleted') ctx.count(`${ACCESS_COUNT_KEY[kind]}Deleted`);
         ctx.budget.spend(3);
       }
+      cursor = ids[ids.length - 1] ?? cursor;
+      if (ids.length < SMALL_PAGE) break;
       if (!ctx.budget.more()) return false;
     }
   }
