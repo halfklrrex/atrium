@@ -57,7 +57,8 @@ export const itemTools = (service) => [
       'itemId plus name, group (items only) and/or values, with the same rules (null clears a cell except on a required column; locked, ' +
       'calculated and managed columns are refused). Every item is checked on its own: a refused item reports its exact reason and the ' +
       'others still go through. Returns succeeded, failed and one result per item (index, itemId, ok, updated or error). ' +
-      'dryRun true checks everything and writes nothing. Give each item once.',
+      'dryRun true checks everything and writes nothing. Give each item once.' +
+      UNTRUSTED,
     inputSchema: {
       boardId: id,
       items: z
@@ -81,7 +82,8 @@ export const itemTools = (service) => [
       `Archives, trashes (deleted) or restores (active) up to ${MAX_ITEMS_PER_CALL} items or subitems of one board in one call, like ` +
       'atrium_archive_item, atrium_delete_item and atrium_restore_item (an item takes its subitems along). Never a hard delete. ' +
       'Find archived or trashed ids with atrium_find_items state. Every item is checked on its own: a refused item reports its ' +
-      'reason and the others still go through. Returns succeeded, failed and one result per item. dryRun true writes nothing.',
+      'reason and the others still go through. Returns succeeded, failed and one result per item. dryRun true writes nothing.' +
+      UNTRUSTED,
     inputSchema: {
       boardId: id,
       itemIds: z.array(id).min(1).max(MAX_ITEMS_PER_CALL),
@@ -96,7 +98,8 @@ export const itemTools = (service) => [
       `Moves up to ${MAX_ITEMS_PER_CALL} items of one board to groups and places in one call, in the order given (each move sees the ` +
       'earlier ones). Each entry is what atrium_move_item takes: itemId plus group, and position first or last, or beforeItemId / ' +
       'afterItemId. Subitems follow their parent. Every item is checked on its own: a refused item reports its reason and the others ' +
-      'still go through. Returns succeeded, failed and one result per item. dryRun true writes nothing.',
+      'still go through. Returns succeeded, failed and one result per item. dryRun true writes nothing.' +
+      UNTRUSTED,
     inputSchema: {
       boardId: id,
       moves: z
