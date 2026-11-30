@@ -1,3 +1,4 @@
+import { CALENDAR_FEED_RESPONSE_INVALID } from './calendar-feed-errors';
 import {
   DELETE_ACCOUNT_CALLABLE,
   DELETE_WORKSPACE_CALLABLE,
@@ -686,7 +687,14 @@ export const calendarFeedCalls = {
       functions,
       MANAGE_CALENDAR_FEED_CALLABLE,
     )(manageCalendarFeedRequestSchema.parse(request));
-    return manageCalendarFeedResultSchema.parse(data);
+    const parsed = manageCalendarFeedResultSchema.safeParse(data);
+    if (!parsed.success) {
+      // The call went through; only the answer is unreadable.
+      throw Object.assign(new Error('The server answer could not be read.'), {
+        code: CALENDAR_FEED_RESPONSE_INVALID,
+      });
+    }
+    return parsed.data;
   },
 };
 

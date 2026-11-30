@@ -284,6 +284,11 @@ describe('CalendarFeedsCard create', () => {
       failure('unavailable', 'offline'),
       'You appear to be offline. Try again in a moment.',
     ],
+    [
+      'an answer that could not be read',
+      Object.assign(new Error('x'), { code: 'calendar-feed/response-invalid' }),
+      'Your feed may have been created. Check the list before trying again.',
+    ],
     ['an unknown failure', new Error('boom'), 'Could not create the feed. Try again.'],
   ])('shows %s in the dialog and keeps it open', async (_name, error, text) => {
     const user = userEvent.setup();
