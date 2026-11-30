@@ -38,6 +38,28 @@ describe('classifyFeedError', () => {
     expect(classifyFeedError(err('functions/not-found'), 'delete')).toEqual({ kind: 'feed-gone' });
   });
 
+  it('does not call an unreadable board on an edit a missing feed', () => {
+    const gone = { code: 'functions/not-found', message: 'No such calendar feed.' };
+    const board = { code: 'functions/not-found', message: 'Board not found.' };
+    expect(classifyFeedError(gone, 'update')).toEqual({ kind: 'feed-gone' });
+    expect(classifyFeedError(board, 'update')).toEqual({ kind: 'board-not-readable' });
+    expect(
+      classifyFeedError({ code: 'functions/not-found', message: 'Workspace not found.' }, 'update'),
+    ).toEqual({ kind: 'board-not-readable' });
+    expect(classifyFeedError(gone, 'reset')).toEqual({ kind: 'feed-gone' });
+  });
+
+  it('knows an unreadable answer, so a done change is not reported as failed', () => {
+    const failure = classifyFeedError({ code: 'calendar-feed/response-invalid' }, 'create');
+    expect(failure).toEqual({ kind: 'maybe-done' });
+    expect(describeFeedFailure(failure, 'create')).toBe(
+      'Your feed may have been created. Check the list before trying again.',
+    );
+    expect(describeFeedFailure(failure, 'reset')).toBe(
+      'Your change may have been saved. Check the list before trying again.',
+    );
+  });
+
   it('maps the rest', () => {
     expect(classifyFeedError(err('functions/invalid-argument'), 'create')).toEqual({
       kind: 'invalid-columns',
