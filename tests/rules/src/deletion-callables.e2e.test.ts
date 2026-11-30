@@ -302,6 +302,38 @@ describe('deleteWorkspace on the Admin SDK adapter', () => {
     expect(calls).toEqual([]);
   });
 
+  it('a leftover job that did not seal the workspace is a failed-precondition, not a crash', async () => {
+    const { deps } = setup();
+    await firestore.doc(`deletionJobs/workspace-${fixture.WS_DEL}`).set({ uid: 'someoneElse' });
+    await expect(
+      requests.deleteWorkspace(deps, actor(fixture.A), {
+        workspaceId: fixture.WS_DEL,
+        confirmName: 'Delete me',
+      }),
+    ).rejects.toMatchObject({ code: 'failed-precondition' });
+    const ws = (await firestore.doc(`workspaces/${fixture.WS_DEL}`).get()).data();
+    expect(ws?.memberIds).toHaveLength(2);
+  });
+
+  it('a locked caller (job exists, status blocked) cannot delete a workspace with an old token', async () => {
+    const { deps } = setup();
+    await requests.deleteAccount(deps, actor(fixture.A), {
+      action: 'start',
+      confirm: 'DELETE',
+      decisions: [
+        { workspaceId: fixture.WS_SHARED, action: 'transfer', newOwnerUid: fixture.B },
+        { workspaceId: fixture.WS_DEL, action: 'delete' },
+      ],
+    });
+    clock.now += requests.DELETION_CALL_MIN_INTERVAL_MS;
+    await expect(
+      requests.deleteWorkspace(deps, actor(fixture.A), {
+        workspaceId: fixture.WS_SHARED,
+        confirmName: 'Shared',
+      }),
+    ).rejects.toMatchObject({ details: { reason: 'account-deleting' } });
+  });
+
   it('a non-owner, a wrong name and a missing workspace change nothing', async () => {
     const { deps } = setup();
     await expect(
