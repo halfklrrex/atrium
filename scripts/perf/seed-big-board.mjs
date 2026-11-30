@@ -1,4 +1,4 @@
-// PERF-1: seeds fictional big boards (1,000, 5,000 and 10,000 items) into a LOCAL Firestore
+// PERF-1: seeds fictional big boards (1,000, 5,000, 8,000 and 10,000 items) into a LOCAL Firestore
 // emulator, for the performance harness (`pnpm test:perf`). It never touches production: the guard
 // in emulator-guard.mjs refuses every target that is not a loopback emulator, in dry-run too.
 //

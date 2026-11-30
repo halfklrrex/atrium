@@ -7,11 +7,11 @@ import { REPO_ROOT, WEB_URL } from '../env';
  * PERF-1 harness settings. Everything is read from the environment so one command can aim at a
  * smaller board or the dev server:
  *
- * - `PERF_SIZES`   comma list of board sizes to measure (default `1000,5000,10000`)
+ * - `PERF_SIZES`   comma list of board sizes to measure (default `1000,5000,8000`; 10000 does not load in the emulator)
  * - `PERF_TARGET`  `build` (default: the production bundle through `vite preview`) or `dev` (Vite dev server)
  * - `PERF_RUNS`    cold opens per board (default 3; the median is reported)
  */
-export const PERF_SIZES: number[] = (process.env.PERF_SIZES ?? '1000,5000,10000')
+export const PERF_SIZES: number[] = (process.env.PERF_SIZES ?? '1000,5000,8000')
   .split(',')
   .map((s) => Number(s.trim()))
   .filter((n) => Number.isInteger(n) && n > 0);
