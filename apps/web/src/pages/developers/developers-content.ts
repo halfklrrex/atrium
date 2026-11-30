@@ -1,4 +1,9 @@
 import {
+  CALENDAR_FEED_BASE_URL,
+  CALENDAR_FEED_CALLS_PER_MINUTE,
+  CALENDAR_FEED_DAILY_CALLS,
+  CALENDAR_FEED_MAX_PER_USER,
+  CALENDAR_FEED_PAUSE_AFTER_DAYS,
   INCOMING_HOOK_BASE_URL,
   INCOMING_HOOK_BODY_MAX_BYTES,
   INCOMING_HOOK_CALLS_PER_MINUTE,
@@ -272,4 +277,33 @@ export const INCOMING_HOOK_RESPONSES: { status: string; meaning: string }[] = [
     meaning: 'Over the limit for this hook. Wait for the Retry-After seconds.',
   },
   { status: '503', meaning: 'Incoming webhooks are switched off.' },
+];
+
+/** The calendar feed route (`functions/src/api/calendar.ts`); outside `/api/v1`, so not in API_ROUTES. */
+export const CALENDAR_FEED_PATH = '/api/calendar/{token}.ics';
+
+export const CALENDAR_FEED_FACTS = {
+  baseUrl: CALENDAR_FEED_BASE_URL,
+  maxFeeds: CALENDAR_FEED_MAX_PER_USER,
+  callsPerMinute: CALENDAR_FEED_CALLS_PER_MINUTE,
+  dailyCalls: CALENDAR_FEED_DAILY_CALLS,
+  pauseAfterDays: CALENDAR_FEED_PAUSE_AFTER_DAYS,
+};
+
+export const CALENDAR_FEED_RESPONSES: { status: string; meaning: string }[] = [
+  {
+    status: '200',
+    meaning:
+      'The calendar, as text/calendar (iCalendar). Calendar apps cache it for a few minutes.',
+  },
+  {
+    status: '404',
+    meaning:
+      'Unknown, reset, deleted or paused address, or a board you can no longer open. It is always the same answer, so a guess learns nothing.',
+  },
+  {
+    status: '429',
+    meaning: 'Too many requests. Wait the number of seconds in the Retry-After header.',
+  },
+  { status: '503', meaning: 'Calendar feeds are switched off on this site.' },
 ];
