@@ -3,7 +3,9 @@
 import { generateNKeysBetween } from 'fractional-indexing';
 import { columnRegistry, itemIndexFields } from '@atrium/shared';
 
-export const BOARD_SIZES = [1000, 5000, 10000];
+// 8,000 is the largest board the Firestore emulator can serve: its listen stream aborts above
+// 10,000 queued messages, so a 10,000-item board (12,000 documents with subitems) never loads there.
+export const BOARD_SIZES = [1000, 5000, 8000, 10000];
 export const KANBAN_VIEW_ID = 'perf-kanban';
 export const CALENDAR_VIEW_ID = 'perf-calendar';
 export const GROUP_COUNT = 5;
