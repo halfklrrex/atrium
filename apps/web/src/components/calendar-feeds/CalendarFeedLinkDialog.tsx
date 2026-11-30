@@ -48,6 +48,7 @@ export function CalendarFeedLinkDialog({
       show
       size="medium"
       className={styles.sheet}
+      closeButtonAriaLabel="Close"
       onClose={onClose}
     >
       <ModalBasicLayout>
