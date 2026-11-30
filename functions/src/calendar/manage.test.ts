@@ -8,7 +8,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { describe, expect, it } from 'vitest';
 import type { ApiAuditEntry } from '../api/audit';
 import { fakeCalendarFeedStore } from './fake-store';
-import { hashCalendarFeedToken, manageCalendarFeed } from './manage';
+import { CallGate, hashCalendarFeedToken, manageCalendarFeed } from './manage';
 
 const ME = 'u-me';
 const OTHER = 'u-other';
@@ -314,6 +314,65 @@ describe('manageCalendarFeed: update', () => {
       'not-found',
     );
     expect(store.feeds.get(`${ME}/${made.feedId}`)?.name).toBe('Mine');
+  });
+});
+
+describe('manageCalendarFeed: call limit and audit throttle', () => {
+  it('allows one call every two seconds per person, and counts people separately', async () => {
+    const { deps } = setup();
+    let now = NOW;
+    const gated = { ...deps, now: () => now, callGate: new CallGate(() => now) };
+    const make = (uid = ME) =>
+      manageCalendarFeed(gated, uid, {
+        action: 'create',
+        name: 'x',
+        kind: 'my_work',
+        includeDone: false,
+      });
+    await make();
+    expect(await code(make())).toBe('resource-exhausted');
+    expect(await code(make(OTHER))).toBe('ok');
+    now += 1999;
+    expect(await code(make())).toBe('resource-exhausted');
+    now += 2;
+    expect(await code(make())).toBe('ok');
+  });
+
+  it('refuses by the gate only after the kill switch, and writes nothing when refused', async () => {
+    const { deps, store } = setup();
+    const gate = new CallGate(() => NOW);
+    expect(gate.take(ME)).toBe(true);
+    const gated = { ...deps, callGate: gate };
+    expect(await code(manageCalendarFeed(gated, ME, { action: 'delete', feedId: 'f' }))).toBe(
+      'resource-exhausted',
+    );
+    expect(store.feeds.size).toBe(0);
+    const off = { ...gated, enabled: () => false };
+    expect(await code(manageCalendarFeed(off, ME, { action: 'delete', feedId: 'f' }))).toBe(
+      'failed-precondition',
+    );
+  });
+
+  it('writes one audit row per person, feed and action in ten minutes', async () => {
+    const { deps, audit } = setup();
+    let now = NOW;
+    const throttled = { ...deps, now: () => now, auditedAt: new Map<string, number>() };
+    const made = await manageCalendarFeed(throttled, ME, {
+      action: 'create',
+      name: 'x',
+      kind: 'my_work',
+      includeDone: false,
+    });
+    for (let i = 0; i < 5; i += 1) {
+      await manageCalendarFeed(throttled, ME, { action: 'reset', feedId: made.feedId });
+    }
+    expect(audit.filter((a) => a.route === 'manageCalendarFeed.reset')).toHaveLength(1);
+    expect(audit.filter((a) => a.route === 'manageCalendarFeed.create')).toHaveLength(1);
+    await manageCalendarFeed(throttled, ME, { action: 'update', feedId: made.feedId, name: 'y' });
+    expect(audit.filter((a) => a.route === 'manageCalendarFeed.update')).toHaveLength(1);
+    now += 11 * 60_000;
+    await manageCalendarFeed(throttled, ME, { action: 'reset', feedId: made.feedId });
+    expect(audit.filter((a) => a.route === 'manageCalendarFeed.reset')).toHaveLength(2);
   });
 });
 

@@ -21,12 +21,38 @@ import type { CalendarBoardRecord, CalendarFeedStore } from './store';
  * audited.
  */
 
+/** Calls per person: one every this many milliseconds. */
+export const CALENDAR_CALL_GAP_MS = 2000;
+/** One audit row per person, feed and action in this window. */
+export const CALENDAR_AUDIT_WINDOW_MS = 10 * 60 * 1000;
+
 export interface CalendarManageDeps {
   store: CalendarFeedStore;
   audit: ApiAuditStore;
   now: () => number;
   /** The `CALENDAR_FEEDS_ENABLED` flag. */
   enabled: () => boolean;
+  /** One call every couple of seconds per person (per instance); absent means no limit (tests). */
+  callGate?: CallGate;
+  /** When each (person, feed, action) was last audited, so a loop cannot fill the audit log. */
+  auditedAt?: Map<string, number>;
+}
+
+/** At most one call per `minGapMs` for each person on this instance. */
+export class CallGate {
+  private readonly last = new Map<string, number>();
+  constructor(
+    private readonly now: () => number,
+    private readonly minGapMs = CALENDAR_CALL_GAP_MS,
+  ) {}
+  take(uid: string): boolean {
+    const at = this.now();
+    const previous = this.last.get(uid);
+    if (previous !== undefined && at - previous < this.minGapMs) return false;
+    this.last.set(uid, at);
+    if (this.last.size > 5000) this.last.delete(this.last.keys().next().value as string);
+    return true;
+  }
 }
 
 export const CALENDAR_DISABLED_MESSAGE = 'Calendar feeds are not switched on for this site yet.';
@@ -80,8 +106,17 @@ const audited = (
   feedId: string,
   action: string,
   ok = true,
-): Promise<void> =>
-  writeApiAudit(deps.audit, deps.now(), {
+): Promise<void> => {
+  if (deps.auditedAt) {
+    const key = `${uid}/${feedId}/${action}`;
+    const last = deps.auditedAt.get(key);
+    if (last !== undefined && deps.now() - last < CALENDAR_AUDIT_WINDOW_MS)
+      return Promise.resolve();
+    deps.auditedAt.set(key, deps.now());
+    if (deps.auditedAt.size > 5000)
+      deps.auditedAt.delete(deps.auditedAt.keys().next().value as string);
+  }
+  return writeApiAudit(deps.audit, deps.now(), {
     kind: 'call',
     method: 'CALL',
     route: `manageCalendarFeed.${action}`,
@@ -90,6 +125,7 @@ const audited = (
     ok,
     status: ok ? 200 : 400,
   });
+};
 
 export async function manageCalendarFeed(
   deps: CalendarManageDeps,
@@ -97,6 +133,11 @@ export async function manageCalendarFeed(
   input: ManageCalendarFeedRequest,
 ): Promise<ManageCalendarFeedResult> {
   if (!deps.enabled()) throw new HttpsError('failed-precondition', CALENDAR_DISABLED_MESSAGE);
+  if (deps.callGate && !deps.callGate.take(uid)) {
+    throw new HttpsError('resource-exhausted', 'Too many requests. Wait a moment and try again.', {
+      retryAfter: Math.ceil(CALENDAR_CALL_GAP_MS / 1000),
+    });
+  }
   switch (input.action) {
     case 'create':
       return create(deps, uid, input);
