@@ -46,6 +46,14 @@ export interface AccountLockPorts {
   clearClaims(uid: string): Promise<void>;
   /** `updateUser(uid, { disabled: true })`. */
   disable(uid: string): Promise<void>;
+  /**
+   * Sets `users/{uid}.accountStatus` to `blocked` (a missing document is fine). The API tokens, the
+   * connected apps and the incoming hooks all act only for an `approved` account, so this stops them
+   * at once, even on a warm instance that has not yet seen the revocations. Residual window: the
+   * per-instance status caches of the API and the MCP connector (60 s) can still answer from memory;
+   * the revoked tokens and grants close the same door on their next read.
+   */
+  markBlocked(uid: string): Promise<void>;
   revokeRefreshTokens(uid: string): Promise<void>;
   /** Every personal API token (they stop authenticating at once). */
   revokeApiTokens(uid: string): Promise<unknown>;
@@ -57,6 +65,7 @@ export interface AccountLockPorts {
 export const LOCK_ORDER = [
   'claims',
   'disabled',
+  'status',
   'refresh-tokens',
   'api-tokens',
   'mcp-grants',
@@ -69,6 +78,7 @@ export const LOCK_ORDER = [
 export async function lockAccount(ports: AccountLockPorts, uid: string): Promise<void> {
   await ports.clearClaims(uid);
   await ports.disable(uid);
+  await ports.markBlocked(uid);
   await ports.revokeRefreshTokens(uid);
   await ports.revokeApiTokens(uid);
   await ports.revokeMcpGrants(uid);
