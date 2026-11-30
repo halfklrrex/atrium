@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions } from 'firebase/functions';
 import { connectStorageEmulator, getStorage } from 'firebase/storage';
+import { prefersMemoryCache } from './firestore-cache-pref';
 
 /**
  * Public web config - safe to commit; security comes from Firestore/Storage rules.
@@ -45,7 +46,8 @@ function initFirestore() {
     typeof window !== 'undefined' &&
     Boolean((window as unknown as { __ATRIUM_DETERMINISTIC__?: boolean }).__ATRIUM_DETERMINISTIC__);
 
-  if (!isDeterministic && typeof indexedDB !== 'undefined') {
+  const memoryPreferred = typeof localStorage !== 'undefined' && prefersMemoryCache(localStorage);
+  if (!isDeterministic && !memoryPreferred && typeof indexedDB !== 'undefined') {
     try {
       return initializeFirestore(
         app,

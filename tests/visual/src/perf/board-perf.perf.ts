@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { cpus, platform, release, totalmem } from 'node:os';
 import { FIRESTORE_DATABASE_ID } from '@atrium/shared';
 import { test, type Browser, type BrowserContext, type Page } from '@playwright/test';
@@ -104,6 +105,9 @@ async function newSession(browser: Browser): Promise<Session> {
     timezoneId: 'UTC',
   });
   await installProbeOn(context);
+  if (process.env.PERF_CACHE === 'memory') {
+    await context.addInitScript(() => localStorage.setItem('atrium:firestore-cache', 'memory'));
+  }
   const page = await context.newPage();
   const wire = await FirestoreWire.attach(page);
   const dev = await DevTools.attach(page);
@@ -339,6 +343,12 @@ for (const size of PERF_SIZES) {
       await cell.locator('input').fill('987654');
       const start = await now(page);
       const wallStart = Date.now();
+      const prof = process.env.PERF_PROFILE ? await page.context().newCDPSession(page) : null;
+      if (prof) {
+        await prof.send('Profiler.enable');
+        await prof.send('Profiler.setSamplingInterval', { interval: 200 });
+        await prof.send('Profiler.start');
+      }
       await page.keyboard.press('Enter');
       const shown = await page.waitForFunction(
         (id) => {
@@ -349,6 +359,14 @@ for (const size of PERF_SIZES) {
         { timeout: 30_000, polling: 'raf' },
       );
       const uiMs = Math.round(((await shown.jsonValue()) as number) - start);
+      if (prof) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const { profile } = await prof.send('Profiler.stop');
+        writeFileSync(
+          join(PERF_RESULTS_DIR, `cell-edit-${boardId}.cpuprofile`),
+          JSON.stringify(profile),
+        );
+      }
       let ackMs: number | null = null;
       for (let i = 0; i < 400; i += 1) {
         if ((await serverValue(boardId, itemId, 'budget')) === '987654') {
