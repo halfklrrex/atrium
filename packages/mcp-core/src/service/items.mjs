@@ -276,6 +276,7 @@ export function itemsService(h) {
     const results = new Array(entries.length);
     const toCommit = [];
     const seen = new Set();
+    const failedIds = new Set(); // items with no successful result so far (a later move may be anchored to one)
     for (const [index, entry] of entries.entries()) {
       const itemId = entry.itemId;
       try {
@@ -285,12 +286,13 @@ export function itemsService(h) {
           );
         }
         seen.add(itemId);
-        const { writes, result } = await plan(entry);
+        const { writes, result } = await plan(entry, failedIds);
         results[index] = { index, itemId, ok: true, ...result };
         toCommit.push({ index, writes });
       } catch (error) {
         if (!(error instanceof McpUserError)) throw error;
         results[index] = { index, itemId, ok: false, error: error.message };
+        if (!results.some((r) => r?.itemId === itemId && r.ok)) failedIds.add(itemId);
       }
     }
     if (!dryRun) {
@@ -736,7 +738,13 @@ export function itemsService(h) {
       const loaded = await loadBoard(boardId, 'edit');
       const entries = checkBulk(moves, 'moves');
       const env = snapshotEnv(await itemsOf(boardId));
-      return runBulk(entries, dryRun, async (entry) => {
+      return runBulk(entries, dryRun, async (entry, failedIds) => {
+        const anchor = entry.beforeItemId ?? entry.afterItemId;
+        if (anchor !== undefined && failedIds.has(anchor)) {
+          throw new McpUserError(
+            `This move is anchored to "${anchor}", whose own move failed earlier in this call, so it was not applied.`,
+          );
+        }
         const item = await env.activeItem(entry.itemId);
         const { writes, result } = await planMove(loaded, boardId, entry.itemId, item, entry, env);
         const { id: _id, ...rest } = result;
