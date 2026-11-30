@@ -295,11 +295,25 @@ export function adminDeletionStore(firestore: Firestore): DeletionStore {
     value: string,
     also?: { field: string; equals: string },
   ): Promise<void> => {
-    const snap = await firestore.collection(collection).where(field, '==', value).get();
-    const refs = snap.docs
-      .filter((d) => (also ? d.get(also.field) === also.equals : true))
-      .map((d) => d.ref);
-    await deleteRefs(firestore, refs);
+    // Pages of `BATCH` documents ordered by id, so memory stays low however many rows there are; the
+    // cursor keeps a row that `also` filters out from being read again.
+    let cursor: string | null = null;
+    for (;;) {
+      let query = firestore
+        .collection(collection)
+        .where(field, '==', value)
+        .orderBy(FieldPath.documentId())
+        .limit(BATCH);
+      query = also ? query.select(also.field) : query.select();
+      if (cursor) query = query.startAfter(cursor);
+      const snap = await query.get();
+      const refs = snap.docs
+        .filter((d) => (also ? d.get(also.field) === also.equals : true))
+        .map((d) => d.ref);
+      await deleteRefs(firestore, refs);
+      if (snap.size < BATCH) return;
+      cursor = snap.docs[snap.docs.length - 1]?.id ?? null;
+    }
   };
 
   const deleteIdempotencyRows: DeletionStore['deleteIdempotencyRows'] = async (prefix, limit) => {
