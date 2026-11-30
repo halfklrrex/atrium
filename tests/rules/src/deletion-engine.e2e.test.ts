@@ -225,6 +225,26 @@ describe('the deletion engine on the Admin SDK adapter', () => {
     expect(other?.deletionJobId).toBeUndefined();
   });
 
+  it('reads which members can not inherit: not approved, or deleting their own account', async () => {
+    const fake = fixture.seedWorld(new fakeModule.FakeDeletionStore());
+    fake.db.set(`users/${fixture.B}`, { accountStatus: 'blocked' });
+    fake.db.set(`deletionJobs/account-${fixture.C}`, { status: 'running' });
+    for (const [path, data] of fake.db.docs) await firestore.doc(path).set(data);
+    const store = adminDeletion.adminDeletionStore(firestore);
+    const unavailable = await store.transaction((tx) =>
+      tx.listUnavailableUids([fixture.B, fixture.C, 'uidNoUserDoc']),
+    );
+    expect(Object.fromEntries(unavailable)).toEqual({
+      [fixture.B]: 'unapproved',
+      [fixture.C]: 'leaving',
+    });
+    // The same read through the in-memory store, so the two adapters stay equal.
+    const fromFake = await fake.transaction((tx) =>
+      tx.listUnavailableUids([fixture.B, fixture.C, 'uidNoUserDoc']),
+    );
+    expect(Object.fromEntries(fromFake)).toEqual(Object.fromEntries(unavailable));
+  });
+
   it('pages through collection-group and collection queries with a path cursor', async () => {
     const store = adminDeletion.adminDeletionStore(firestore);
     for (const board of ['b1', 'b2', 'b3']) {

@@ -475,6 +475,7 @@ async function phaseTransfers(ctx: Ctx, job: JobState): Promise<Outcome> {
     );
     ctx.budget.spend(5);
     if (outcome.kind === 'transferred') ctx.count('transferred');
+    if (outcome.kind === 'no-eligible-owner') throw new PhaseError('no-eligible-owner');
     if (outcome.kind === 'delete') {
       deleteWorkspaces = union(deleteWorkspaces, [transfer.workspaceId]);
     }

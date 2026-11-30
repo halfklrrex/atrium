@@ -1,9 +1,11 @@
 import type { WorkspaceRole } from '@atrium/shared';
 import {
+  accountJobId,
   decideSeal,
   planAccessCleanup,
   type DeletionMembershipTx,
   type SealDecision,
+  type Unavailable,
 } from './account-deletion';
 import type {
   AuditEntry,
@@ -336,6 +338,18 @@ export class FakeDeletionStore implements DeletionStore {
             uid: p.split('/')[3] as string,
             joinedAtMs: typeof d.joinedAt === 'number' ? d.joinedAt : 0,
           })),
+      listUnavailableUids: async (uids) => {
+        const unavailable = new Map<string, Unavailable>();
+        for (const uid of uids) {
+          const status = this.db.get(`users/${uid}`)?.accountStatus;
+          if (this.db.get(`deletionJobs/${accountJobId(uid)}`) !== undefined) {
+            unavailable.set(uid, 'leaving');
+          } else if (status !== undefined && status !== 'approved') {
+            unavailable.set(uid, 'unapproved');
+          }
+        }
+        return unavailable;
+      },
       transferOwnership: (id, newOwner, oldOwner) => {
         writes.push(() => {
           const ws = wsDoc(id) as Doc;
