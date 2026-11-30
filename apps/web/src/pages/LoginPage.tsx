@@ -14,6 +14,11 @@ import {
   clearBlockedNotice,
   hasBlockedNotice,
 } from '../auth/blocked-notice';
+import {
+  ACCOUNT_DELETION_NOTICE,
+  clearDeletionNotice,
+  hasDeletionNotice,
+} from '../auth/deletion-notice';
 import { BrandMark } from '../components/BrandMark';
 import { FullPageLoader } from '../components/FullPage';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
@@ -27,8 +32,10 @@ export function LoginPage() {
   const [signInError, setSignInError] = useState<string | null>(null);
   // Set when the app signed a blocked person out; read once, then cleared (also safe in StrictMode).
   const [blockedNotice] = useState(hasBlockedNotice);
+  const [deletionNotice] = useState(hasDeletionNotice);
   useEffect(() => {
     clearBlockedNotice();
+    clearDeletionNotice();
   }, []);
   useEffect(() => {
     if (status === 'ready') clearReturnTo();
@@ -117,6 +124,12 @@ export function LoginPage() {
               {blockedNotice && !errorMessage ? (
                 <p className={styles.error} role="status">
                   {ACCOUNT_BLOCKED_NOTICE}
+                </p>
+              ) : null}
+
+              {deletionNotice && !blockedNotice && !errorMessage ? (
+                <p className={styles.error} role="status">
+                  {ACCOUNT_DELETION_NOTICE}
                 </p>
               ) : null}
 

@@ -4,6 +4,11 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '../auth/auth-context';
 import { ACCOUNT_DISABLED_MESSAGE } from '../auth/auth-errors';
+import {
+  ACCOUNT_DELETION_NOTICE,
+  hasDeletionNotice,
+  setDeletionNotice,
+} from '../auth/deletion-notice';
 import { ACCOUNT_BLOCKED_NOTICE, hasBlockedNotice, setBlockedNotice } from '../auth/blocked-notice';
 import { LoginPage } from './LoginPage';
 
@@ -79,6 +84,19 @@ describe('LoginPage', () => {
     first.unmount();
     renderLogin(authValue());
     expect(screen.queryByText(ACCOUNT_BLOCKED_NOTICE)).not.toBeInTheDocument();
+  });
+
+  it('shows the deletion notice once after the account was signed out for deletion', () => {
+    setDeletionNotice();
+    const first = renderLogin(authValue());
+    expect(screen.getByText(ACCOUNT_DELETION_NOTICE)).toBeInTheDocument();
+    expect(ACCOUNT_DELETION_NOTICE).toBe(
+      'Your account is being deleted. This finishes within a day.',
+    );
+    expect(hasDeletionNotice()).toBe(false);
+    first.unmount();
+    renderLogin(authValue());
+    expect(screen.queryByText(ACCOUNT_DELETION_NOTICE)).not.toBeInTheDocument();
   });
 
   it('shows no blocked notice on a normal visit', () => {
