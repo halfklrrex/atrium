@@ -306,7 +306,8 @@ describe('DeleteAccountDialog error codes', () => {
       plan({ ownedShared: [{ ...FAMILY, otherMembers: [member('u-sam', 'Sam Rivera')] }, CLUB] }),
     );
     await screen.findByText('Step 2 of 3');
-    expect(mocks.plan).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(mocks.plan).toHaveBeenCalledTimes(2));
+    await alertWithText();
     expect(currentAlert()).toHaveTextContent(/Something changed in your workspaces/);
     // Family's transfer went to Kim, who is no longer a member: that choice is asked again. The
     // delete choice for Book club is kept.
@@ -314,7 +315,7 @@ describe('DeleteAccountDialog error codes', () => {
       'aria-pressed',
       'true',
     );
-    expect(isOff(button('Continue'))).toBe(true);
+    await waitFor(() => expect(isOff(button('Continue'))).toBe(true));
   });
 
   it('last-site-admin: reloads the plan and stops at step 1', async () => {
