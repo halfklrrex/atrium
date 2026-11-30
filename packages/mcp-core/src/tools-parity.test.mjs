@@ -66,6 +66,10 @@ const DOMAIN_TOOLS = {
   items: [
     'atrium_create_items',
     'atrium_update_item',
+    'atrium_get_item',
+    'atrium_update_items',
+    'atrium_set_items_state',
+    'atrium_move_items',
     'atrium_get_item_description',
     'atrium_set_item_description',
     'atrium_archive_item',

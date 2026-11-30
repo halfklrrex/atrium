@@ -38,12 +38,19 @@ export const boardTools = (service) => [
     name: 'atrium_get_board',
     description:
       'Read-only. Returns a board: its columns (id, title, type, labels), groups and active items ' +
-      '(id, seq, name, group, values keyed by column title, subitems nested with values keyed by the same column titles).' +
+      '(id, seq, name, group, values keyed by column title, subitems nested with values keyed by the same column titles). ' +
+      'Paged: a truncated answer carries nextOffset, pass it as offset for the next page.' +
       UNTRUSTED,
     inputSchema: {
       boardId: id,
       includeItems: z.boolean().optional().describe('Default true.'),
       limit: z.number().int().min(1).max(1000).optional().describe('Max items, default 200.'),
+      offset: z
+        .number()
+        .int()
+        .min(0)
+        .optional()
+        .describe('Skip this many top-level items; use nextOffset from a truncated answer.'),
     },
     run: (args) => service.getBoard(args),
   }),

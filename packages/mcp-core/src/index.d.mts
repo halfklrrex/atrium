@@ -19,6 +19,17 @@ export declare const MAX_ITEMS_PER_CALL: number;
 export declare const CREATABLE_COLUMN_TYPES: readonly string[];
 
 /** A Firestore document with its id and `updateTime` (an opaque precondition token). */
+/** The answer of a bulk item tool: `results[i]` is `{ index, itemId, ok: true, ... }` or `{ ..., ok: false, error }`. */
+export interface BulkResult {
+  dryRun: boolean;
+  succeeded: number;
+  failed: number;
+  results: ({ index: number; itemId: string; ok: boolean; error?: string } & Record<
+    string,
+    unknown
+  >)[];
+}
+
 export interface DocRow<T = Record<string, unknown>> {
   id: string;
   data: T;
@@ -117,6 +128,7 @@ export interface McpService {
     boardId: string;
     includeItems?: boolean;
     limit?: number;
+    offset?: number;
   }): Promise<Record<string, unknown>>;
   listTemplates(args?: { workspaceId?: string }): Promise<{
     workspaceId: string;
@@ -165,7 +177,12 @@ export interface McpService {
   /** The board an item or subitem lives on; `boardId` is an optional hint. Missing and unreadable are the same error. */
   locateItem(args: { itemId: string; boardId?: string }): Promise<{ boardId: string }>;
   /** One item or subitem with cells keyed by column id (`values`) and title (`valuesByTitle`), subitems nested. */
-  getItem(args: { itemId: string; boardId?: string }): Promise<Record<string, unknown>>;
+  getItem(args: {
+    itemId: string;
+    boardId?: string;
+    /** Values keyed by column title only (the `atrium_get_item` tool), plus `state` and `hasDescription`. */
+    byTitle?: boolean;
+  }): Promise<Record<string, unknown>>;
   findItems(args: {
     boardId: string;
     name?: string;
@@ -175,7 +192,10 @@ export interface McpService {
     offset?: number;
     /** Key each row's values by `Title (columnId)` when two columns share a title (as getBoard does). */
     uniqueTitles?: boolean;
+    /** Default active; archived and deleted list the archive and the trash. */
+    state?: 'active' | 'archived' | 'deleted';
   }): Promise<{
+    state: string;
     total: number;
     offset: number;
     shown: number;
@@ -192,6 +212,29 @@ export interface McpService {
     beforeItemId?: string;
     afterItemId?: string;
   }): Promise<unknown>;
+  /** Per-item outcome of a bulk call: a refused item reports its reason and never stops the others. */
+  updateItems(args: {
+    boardId: string;
+    items: { itemId: string; name?: string; group?: string; values?: Record<string, unknown> }[];
+    dryRun?: boolean;
+  }): Promise<BulkResult>;
+  setItemsState(args: {
+    boardId: string;
+    itemIds: string[];
+    state: 'archived' | 'deleted' | 'active';
+    dryRun?: boolean;
+  }): Promise<BulkResult>;
+  moveItems(args: {
+    boardId: string;
+    moves: {
+      itemId: string;
+      group?: string;
+      position?: 'first' | 'last';
+      beforeItemId?: string;
+      afterItemId?: string;
+    }[];
+    dryRun?: boolean;
+  }): Promise<BulkResult>;
   reorderGroups(args: { boardId: string; groups: string[] }): Promise<unknown>;
   setUpdateLike(args: {
     boardId: string;

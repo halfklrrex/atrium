@@ -105,7 +105,7 @@ export function boardsService(h) {
         })),
       };
     },
-    async getBoard({ boardId, includeItems = true, limit = 200 }) {
+    async getBoard({ boardId, includeItems = true, limit = 200, offset = 0 }) {
       const { board } = await loadBoard(boardId, 'read');
       const columnTitle = new Map();
       const titles = new Set();
@@ -135,7 +135,8 @@ export function boardsService(h) {
       };
       if (!includeItems) return result;
 
-      const docs = (await itemsOf(boardId)).filter((d) => d.data.state === 'active');
+      // Only active rows are read (the trash and the archive can be large).
+      const docs = await client.runQuery(`boards/${boardId}/items`, { state: 'active' });
       const groupTitle = new Map(board.groups.map((g) => [g.id, g.title]));
       const groupOrder = new Map(sortedByPosition(board.groups).map((g, i) => [g.id, i]));
       const context = await readContext(boardId, board.workspaceId, board.columns);
@@ -156,7 +157,7 @@ export function boardsService(h) {
         );
       if (context.notes?.length) result.notes = context.notes;
       result.itemCount = roots.length;
-      result.items = roots.slice(0, limit).map((doc) => {
+      result.items = roots.slice(offset, offset + limit).map((doc) => {
         const children = subitems
           .filter((s) => s.data.parentItemId === doc.id)
           .map((s) => shape(s, subitemColumnsOf(board)));
@@ -166,7 +167,11 @@ export function boardsService(h) {
           ...(children.length > 0 ? { subitems: children } : {}),
         };
       });
-      if (roots.length > limit) result.truncated = true;
+      if (offset + result.items.length < roots.length) {
+        result.truncated = true;
+        result.nextOffset = offset + result.items.length;
+      }
+      if (offset > 0) result.offset = offset;
       return result;
     },
     async listTemplates({ workspaceId } = {}) {
