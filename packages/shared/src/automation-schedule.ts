@@ -81,7 +81,7 @@ export function dateArrivesTargetDate(todayInZone: string, offsetDays: number): 
  * (spring forward) resolves to the first valid instant after the gap; an ambiguous one (fall back)
  * to its first occurrence.
  */
-function wallClockToUtc(date: string, hour: number, minute: number, timezone: string): number {
+export function wallClockToUtc(date: string, hour: number, minute: number, timezone: string): number {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
   const guess = Date.UTC(y, m - 1, d, hour, minute);
   const before = offsetAt(guess - DAY_MS, timezone);
