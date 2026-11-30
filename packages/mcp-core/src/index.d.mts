@@ -429,6 +429,15 @@ export interface McpService {
   verify(): Promise<{ uid: string; workspaces: WorkspaceSummary[] }>;
   /** False when built without `serverOps`: the tools marked `requires: 'server'` are not registered. */
   hasServerOps?: boolean;
+  /** True when built with an `idempotency` store (the create tools' `requestId` replays). */
+  hasIdempotency?: boolean;
+  /** Runs `fn` once per (user, requestId); a repeat returns the first result with `replayed: true`. */
+  runIdempotent?<T>(
+    toolName: string,
+    requestId: string,
+    args: unknown,
+    fn: () => Promise<T>,
+  ): Promise<T>;
   listFiles(args: {
     boardId: string;
     itemId?: string;
@@ -609,12 +618,42 @@ export interface ServerOps {
   }): Promise<{ remaining: number }>;
 }
 
+/** What `createService({ idempotency })` needs: the decisions are the API's (`decideBegin`). */
+export interface IdempotencyStore {
+  begin(
+    id: string,
+    hash: string,
+    now: number,
+  ): Promise<
+    | { kind: 'run' }
+    | { kind: 'replay'; status: number; body: string }
+    | { kind: 'mismatch' }
+    | { kind: 'running' }
+  >;
+  complete(id: string, hash: string, status: number, body: string, now: number): Promise<void>;
+  release(id: string): Promise<void>;
+}
+
+/** An in-memory {@link IdempotencyStore} (tests, or in-process replay protection). */
+export declare function memoryIdempotencyStore(options?: {
+  ttlMs?: number;
+  leaseMs?: number;
+}): IdempotencyStore & { records: Map<string, unknown> };
+
+/** The tools that take the optional `requestId`. */
+export declare const REQUEST_ID_TOOLS: string[];
+
 export declare function createService(options: {
   client: FirestoreClient;
   actor: Actor;
   now?: () => Date;
   /** Provided by the hosted Function only; without it the hosted-only tools are not registered. */
   serverOps?: ServerOps;
+  /**
+   * Replay records for the optional `requestId` of the create tools (same shape as the public API's
+   * `IdempotencyStore`). Without it `requestId` is accepted and ignored (the stdio server).
+   */
+  idempotency?: IdempotencyStore;
   /** The public API sets this: names never fall back to an email address and email fields are omitted. */
   hideEmails?: boolean;
 }): McpService;

@@ -111,7 +111,7 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "description": "Creates a new board at the end of the workspace root, owned by you. Without templateId it has the default Person, Status and Date columns, two groups and no sample items. With templateId (from atrium_list_templates) it gets the template's columns and groups and, unless includeSampleItems is false, its sample items. Needs the member role or higher in the workspace. Additive.",
+    "description": "Creates a new board at the end of the workspace root, owned by you. Without templateId it has the default Person, Status and Date columns, two groups and no sample items. With templateId (from atrium_list_templates) it gets the template's columns and groups and, unless includeSampleItems is false, its sample items. Needs the member role or higher in the workspace. Additive. Optional requestId (8 to 64 characters: letters, digits, \"-\", \"_\"): when a call timed out or you are unsure it went through, repeat it with the same requestId and the same arguments; if the first call worked you get its result back with replayed true and nothing is written twice. Use a new requestId for each new call. It is remembered for 24 hours and works on the hosted connector.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -138,6 +138,11 @@
         "includeSampleItems": {
           "description": "Only with templateId. Default true.",
           "type": "boolean"
+        },
+        "requestId": {
+          "description": "Makes a retry of this call safe: same requestId and arguments returns the first result.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$"
         }
       },
       "required": ["name"]
@@ -152,7 +157,7 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "description": "Adds a group at the end of a board. Needs the board owner role. Additive.",
+    "description": "Adds a group at the end of a board. Needs the board owner role. Additive. Optional requestId (8 to 64 characters: letters, digits, \"-\", \"_\"): when a call timed out or you are unsure it went through, repeat it with the same requestId and the same arguments; if the first call worked you get its result back with replayed true and nothing is written twice. Use a new requestId for each new call. It is remembered for 24 hours and works on the hosted connector.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -169,6 +174,11 @@
         "color": {
           "description": "#RRGGBB or a name such as blue, green, purple.",
           "type": "string"
+        },
+        "requestId": {
+          "description": "Makes a retry of this call safe: same requestId and arguments returns the first result.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$"
         }
       },
       "required": ["boardId", "title"]
@@ -242,7 +252,7 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "description": "Adds a column at the end of a board. Types: text, long_text, numbers, status, dropdown, date, timeline, checkbox, link, people, tags, rating, email, phone, country, location, hour, week, world_clock, color_picker, vote, progress, formula, item_id, auto_number, creation_log, last_updated, board_relation, mirror, dependency, files, time_tracking. For status, dropdown and tags pass the labels as settings.addLabels (status: texts or {label,color}). Other settings are the type's own (e.g. rating: {limit, symbol}). Calculated types (formula: {expression, outputType, decimalPlaces?}, progress: {statusColumns: [status columns]}, item_id, auto_number, creation_log, last_updated, mirror) and managed ones (files, time_tracking) hold no value you can set; vote columns are written with atrium_vote_item (at most 10 per board). board_relation: {boards: [board ids or names you can read], allowMultipleItems?}; mirror: {relationColumn: a board_relation column, targetColumns: {board: column to show}, aggregation?}; dependency: {strict?, timeColumn?}. Needs the board owner role. Additive.",
+    "description": "Adds a column at the end of a board. Types: text, long_text, numbers, status, dropdown, date, timeline, checkbox, link, people, tags, rating, email, phone, country, location, hour, week, world_clock, color_picker, vote, progress, formula, item_id, auto_number, creation_log, last_updated, board_relation, mirror, dependency, files, time_tracking. For status, dropdown and tags pass the labels as settings.addLabels (status: texts or {label,color}). Other settings are the type's own (e.g. rating: {limit, symbol}). Calculated types (formula: {expression, outputType, decimalPlaces?}, progress: {statusColumns: [status columns]}, item_id, auto_number, creation_log, last_updated, mirror) and managed ones (files, time_tracking) hold no value you can set; vote columns are written with atrium_vote_item (at most 10 per board). board_relation: {boards: [board ids or names you can read], allowMultipleItems?}; mirror: {relationColumn: a board_relation column, targetColumns: {board: column to show}, aggregation?}; dependency: {strict?, timeColumn?}. Needs the board owner role. Additive. Optional requestId (8 to 64 characters: letters, digits, \"-\", \"_\"): when a call timed out or you are unsure it went through, repeat it with the same requestId and the same arguments; if the first call worked you get its result back with replayed true and nothing is written twice. Use a new requestId for each new call. It is remembered for 24 hours and works on the hosted connector.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -299,6 +309,11 @@
             "type": "string"
           },
           "additionalProperties": {}
+        },
+        "requestId": {
+          "description": "Makes a retry of this call safe: same requestId and arguments returns the first result.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$"
         }
       },
       "required": ["boardId", "title", "type"]
@@ -517,7 +532,7 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "description": "Creates up to 50 items at the end of their groups. Each item: name, optional group (id or title, default the first group) and optional values. Additive.",
+    "description": "Creates up to 50 items at the end of their groups. Each item: name, optional group (id or title, default the first group) and optional values. Additive. Optional requestId (8 to 64 characters: letters, digits, \"-\", \"_\"): when a call timed out or you are unsure it went through, repeat it with the same requestId and the same arguments; if the first call worked you get its result back with replayed true and nothing is written twice. Use a new requestId for each new call. It is remembered for 24 hours and works on the hosted connector.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -554,6 +569,11 @@
             },
             "required": ["name"]
           }
+        },
+        "requestId": {
+          "description": "Makes a retry of this call safe: same requestId and arguments returns the first result.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$"
         }
       },
       "required": ["boardId", "items"]
@@ -763,7 +783,7 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "description": "Posts an update (comment) in an item's or subitem's feed, as you. The text is markdown (bold, italic, links, lists, quotes, code). Mention a workspace member with @[Name] (display name, email or uid; @[me] for yourself): it becomes an @ chip and notifies them. Additive.",
+    "description": "Posts an update (comment) in an item's or subitem's feed, as you. The text is markdown (bold, italic, links, lists, quotes, code). Mention a workspace member with @[Name] (display name, email or uid; @[me] for yourself): it becomes an @ chip and notifies them. Additive. Optional requestId (8 to 64 characters: letters, digits, \"-\", \"_\"): when a call timed out or you are unsure it went through, repeat it with the same requestId and the same arguments; if the first call worked you get its result back with replayed true and nothing is written twice. Use a new requestId for each new call. It is remembered for 24 hours and works on the hosted connector.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -780,6 +800,11 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 50000
+        },
+        "requestId": {
+          "description": "Makes a retry of this call safe: same requestId and arguments returns the first result.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$"
         }
       },
       "required": ["boardId", "itemId", "text"]
@@ -794,7 +819,7 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "description": "Replies to an update in its thread, as you. Same markdown and @[Name] mentions as atrium_add_update. Additive.",
+    "description": "Replies to an update in its thread, as you. Same markdown and @[Name] mentions as atrium_add_update. Additive. Optional requestId (8 to 64 characters: letters, digits, \"-\", \"_\"): when a call timed out or you are unsure it went through, repeat it with the same requestId and the same arguments; if the first call worked you get its result back with replayed true and nothing is written twice. Use a new requestId for each new call. It is remembered for 24 hours and works on the hosted connector.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -815,6 +840,11 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 50000
+        },
+        "requestId": {
+          "description": "Makes a retry of this call safe: same requestId and arguments returns the first result.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$"
         }
       },
       "required": ["boardId", "itemId", "updateId", "text"]
@@ -928,7 +958,7 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "description": "Creates up to 50 subitems under a top-level item, after its existing subitems, in the parent's group. Values are keyed by board column title or id (subitems share the board columns; see atrium_get_board). Needs the editor role, writes no columns. Additive.",
+    "description": "Creates up to 50 subitems under a top-level item, after its existing subitems, in the parent's group. Values are keyed by board column title or id (subitems share the board columns; see atrium_get_board). Needs the editor role, writes no columns. Additive. Optional requestId (8 to 64 characters: letters, digits, \"-\", \"_\"): when a call timed out or you are unsure it went through, repeat it with the same requestId and the same arguments; if the first call worked you get its result back with replayed true and nothing is written twice. Use a new requestId for each new call. It is remembered for 24 hours and works on the hosted connector.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -965,6 +995,11 @@
             },
             "required": ["name"]
           }
+        },
+        "requestId": {
+          "description": "Makes a retry of this call safe: same requestId and arguments returns the first result.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$"
         }
       },
       "required": ["boardId", "itemId", "subitems"]
@@ -979,7 +1014,7 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "description": "Copies an item (or a subitem) next to the original as \"Name (copy)\", with its cell values and, for an item, its active subitems. Calculated and server-managed cells, descriptions and updates are not copied. Additive.",
+    "description": "Copies an item (or a subitem) next to the original as \"Name (copy)\", with its cell values and, for an item, its active subitems. Calculated and server-managed cells, descriptions and updates are not copied. Additive. Optional requestId (8 to 64 characters: letters, digits, \"-\", \"_\"): when a call timed out or you are unsure it went through, repeat it with the same requestId and the same arguments; if the first call worked you get its result back with replayed true and nothing is written twice. Use a new requestId for each new call. It is remembered for 24 hours and works on the hosted connector.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -991,6 +1026,11 @@
         "itemId": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "requestId": {
+          "description": "Makes a retry of this call safe: same requestId and arguments returns the first result.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$"
         }
       },
       "required": ["boardId", "itemId"]

@@ -22,6 +22,7 @@ import { findColumn } from './refs.mjs';
 import { peopleInputHasEmail, peopleInputHasTeam, readableCell, toValidCell } from './values.mjs';
 import { EDIT_ROLES, MAX_ITEMS_PER_CALL } from './service/constants.mjs';
 import { automationsService } from './service/automations.mjs';
+import { idempotencyService } from './service/idempotency.mjs';
 import { boardsService } from './service/boards.mjs';
 import { columnsService } from './service/columns.mjs';
 import { createLinkResolver } from './service/links.mjs';
@@ -65,6 +66,8 @@ export function createService({
   actor,
   now = () => new Date(),
   serverOps,
+  // Optional `{ begin, complete, release }` store behind the `requestId` of the create tools.
+  idempotency,
   // The public API sets this: names never fall back to an email address and email fields are left out.
   hideEmails = false,
 }) {
@@ -578,6 +581,7 @@ export function createService({
     ...columnsApi,
     ...dashboardsService(helpers),
     ...automationsService(helpers),
+    ...idempotencyService(uid, idempotency, now),
     async verify() {
       const profile = await client.getDoc(`users/${uid}`);
       if (!profile) throw new McpUserError(`User "${uid}" does not exist in Atrium.`);
