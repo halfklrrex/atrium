@@ -9,7 +9,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { logger } from 'firebase-functions/v2';
-import { auditToolCall, type ToolCallErrorCode } from './audit-tools';
+import { auditToolCall, type RefusalAuditLimiter, type ToolCallErrorCode } from './audit-tools';
 import { randomBytes } from 'node:crypto';
 import {
   MCP_CALLS_PER_MINUTE,
@@ -69,6 +69,8 @@ export interface ServerDeps {
   now: () => number;
   /** False while the Firestore flag pauses writes (reads keep working). Missing means never paused. */
   writesEnabled?: () => Promise<boolean>;
+  /** Limits the audit rows of repeated cost-free refusals (read-only, paused). Missing means none. */
+  refusalAudit?: RefusalAuditLimiter;
 }
 
 // C0 control characters except tab and line feed (OPS4 section 5, untrusted content).
@@ -105,6 +107,12 @@ export function buildServerFor(authInfo: AuthInfo, deps: ServerDeps): McpServer 
       result: CallToolResult,
       extra: { error?: ToolCallErrorCode; data?: unknown; errorId?: string } = {},
     ) => {
+      let suppressed = 0;
+      if (deps.refusalAudit && (extra.error === 'read_only' || extra.error === 'writes_paused')) {
+        const verdict = deps.refusalAudit.check(`${uid}|${tool.name}|${extra.error}`, deps.now());
+        if (!verdict.write) return result;
+        suppressed = verdict.suppressed;
+      }
       await auditToolCall(deps.audit, deps.now(), authInfo, {
         tool: tool.name,
         args,
@@ -112,6 +120,7 @@ export function buildServerFor(authInfo: AuthInfo, deps: ServerDeps): McpServer 
         ...(extra.error ? { error: extra.error } : {}),
         ...(extra.data !== undefined ? { result: extra.data } : {}),
         ...(extra.errorId ? { errorId: extra.errorId } : {}),
+        ...(suppressed ? { suppressed } : {}),
       });
       return result;
     };

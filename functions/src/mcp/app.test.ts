@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import type { McpService } from '@atrium/mcp-core';
 import express from 'express';
 import { afterEach, describe, expect, it } from 'vitest';
+import { RefusalAuditLimiter } from './audit-tools';
 import { MCP_RESOURCE_METADATA_URL, createMcpApp } from './app';
 import { MinuteLimiter, usageDay, type UsageVerdict, type WriteBudgetStore } from './limits';
 import { authorizeRequest } from './oauth/consent';
@@ -67,6 +68,7 @@ interface Options {
   preParse?: boolean;
   service?: Partial<McpService>;
   limiterMax?: number;
+  refusalAudit?: RefusalAuditLimiter;
   usage?: WriteBudgetStore;
   writesEnabled?: () => Promise<boolean>;
 }
@@ -89,6 +91,7 @@ async function start(options: Options = {}) {
     limiter: new MinuteLimiter(options.limiterMax ?? 60, () => clock.now),
     audit: store,
     now: () => clock.now,
+    ...(options.refusalAudit ? { refusalAudit: options.refusalAudit } : {}),
     ...(options.writesEnabled ? { writesEnabled: options.writesEnabled } : {}),
   };
   const mcp = createMcpApp({ store, server: serverDeps, isEnabled: async () => state.enabled });
@@ -710,6 +713,32 @@ describe('usage limits', () => {
 });
 
 describe('audit entries', () => {
+  it('writes one row per minute for repeated read-only refusals, and reports what it left out', async () => {
+    const h = await start({ refusalAudit: new RefusalAuditLimiter() });
+    const { body } = await connect(h, ['atrium:read']);
+    const before = h.store.audit.length;
+    for (let i = 0; i < 5; i += 1) {
+      const denied = await callTool(h, body.access_token, 'atrium_create_board', { name: 'A' });
+      expect(denied.content[0]!.text).toBe(READ_ONLY_MESSAGE);
+    }
+    const refusals = () => h.store.audit.slice(before).filter((e) => e.error === 'read_only');
+    expect(refusals()).toHaveLength(1);
+    h.clock.now += 61_000;
+    await callTool(h, body.access_token, 'atrium_create_board', { name: 'A' });
+    expect(refusals()).toHaveLength(2);
+    expect(refusals()[1]).toMatchObject({ suppressed: 4 });
+  });
+
+  it('still audits every other kind of call', async () => {
+    const h = await start({ refusalAudit: new RefusalAuditLimiter() });
+    const { body } = await connect(h);
+    const before = h.store.audit.length;
+    for (let i = 0; i < 3; i += 1) await callTool(h, body.access_token, 'atrium_list_workspaces');
+    expect(
+      h.store.audit.slice(before).filter((e) => e.tool === 'atrium_list_workspaces'),
+    ).toHaveLength(3);
+  });
+
   it('records the board id and the item id of an update, and no text of the person', async () => {
     const h = await start({
       service: { updateItem: async () => ({ id: 'item9', updated: ['name'] }) },
