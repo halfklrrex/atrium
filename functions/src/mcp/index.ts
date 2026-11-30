@@ -1,5 +1,6 @@
 import { onRequest } from 'firebase-functions/v2/https';
 import { db } from '../lib/admin';
+import { adminIdempotencyStore } from '../api/idempotency';
 import { createAdminClient } from './admin-client';
 import { connectorEnabled, createMcpApp } from './app';
 import { RefusalAuditLimiter } from './audit-tools';
@@ -35,6 +36,9 @@ const store = lazy<McpStore>(() => adminMcpStore(db()));
 const usage = lazy(() => adminUsageStore(db()));
 // Cloud Storage work for the hosted-only tools (files); the stdio server has none.
 const serverOps = lazy(() => adminServerOps());
+// Replay records for the `requestId` of the create tools: the public API's `apiIdempotency` store
+// (24-hour TTL, `{uid}_` ids), with `mcp:`-prefixed keys so the two never share a record.
+const idempotency = lazy(() => adminIdempotencyStore(db()));
 
 // The environment switch plus the cached Firestore flag; Firestore is read only while the
 // environment switch is on, and a missing document or a failed read is permissive.
@@ -52,6 +56,7 @@ const app = createMcpApp({
         client: createAdminClient(db()),
         actor: { uid, workspaceFilter: null, source: 'mcp' },
         serverOps,
+        idempotency,
       }),
     usage,
     limiter: new MinuteLimiter(),

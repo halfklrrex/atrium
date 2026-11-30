@@ -156,6 +156,11 @@ export function buildServerFor(authInfo: AuthInfo, deps: ServerDeps): McpServer 
       }
       try {
         const result = await tool.run((args ?? {}) as Record<string, unknown>);
+        // A replay of a create (same `requestId`, same arguments) wrote nothing: it does not spend
+        // the daily write budget.
+        if (write && (result as { replayed?: unknown } | null)?.replayed === true) {
+          await refundWrite();
+        }
         const text = JSON.stringify(stripControlChars(result)) ?? 'null';
         return await finish({ content: [{ type: 'text', text }] }, { data: result });
       } catch (error) {
