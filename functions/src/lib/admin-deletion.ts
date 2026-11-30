@@ -578,6 +578,17 @@ export function adminDeletionStore(firestore: Firestore): DeletionStore {
     lock: {
       clearClaims: (uid) => tolerateMissingUser(() => account.setClaims(uid, {})),
       disable: (uid) => tolerateMissingUser(() => account.setDisabled(uid, true)),
+      markBlocked: async (uid) => {
+        try {
+          await firestore.collection('users').doc(uid).update({
+            accountStatus: 'blocked',
+            statusChangedAt: FieldValue.serverTimestamp(),
+            statusChangedBy: 'system:deletion',
+          });
+        } catch (error) {
+          if (!isCode(error, NOT_FOUND)) throw error;
+        }
+      },
       revokeRefreshTokens: (uid) => tolerateMissingUser(() => account.revokeRefreshTokens(uid)),
       revokeApiTokens: (uid) => revokeAllApiTokens(adminApiTokenStore(firestore), Date.now(), uid),
       revokeMcpGrants: (uid) => revokeAllMcpGrants(adminMcpStore(firestore), Date.now(), uid),
