@@ -192,6 +192,7 @@ describe('lockAccount', () => {
     return {
       clearClaims: step('claims'),
       disable: step('disabled'),
+      markBlocked: step('status'),
       revokeRefreshTokens: step('refresh-tokens'),
       revokeApiTokens: step('api-tokens'),
       revokeMcpGrants: step('mcp-grants'),
@@ -202,13 +203,20 @@ describe('lockAccount', () => {
     const log: string[] = [];
     await lockAccount(ports(log), ME);
     expect(log).toEqual([...LOCK_ORDER]);
-    expect(log).toEqual(['claims', 'disabled', 'refresh-tokens', 'api-tokens', 'mcp-grants']);
+    expect(log).toEqual([
+      'claims',
+      'disabled',
+      'status',
+      'refresh-tokens',
+      'api-tokens',
+      'mcp-grants',
+    ]);
   });
 
   it('stops at the first failure so the caller can repeat the whole lock', async () => {
     const log: string[] = [];
     await expect(lockAccount(ports(log, 'refresh-tokens'), ME)).rejects.toThrow('boom');
-    expect(log).toEqual(['claims', 'disabled']);
+    expect(log).toEqual(['claims', 'disabled', 'status']);
   });
 });
 

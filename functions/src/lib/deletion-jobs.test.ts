@@ -266,6 +266,7 @@ describe('the lock comes first', () => {
     expect(lockOps).toEqual([
       'lock:claims',
       'lock:disabled',
+      'lock:status',
       'lock:refresh-tokens',
       'lock:api-tokens',
       'lock:mcp-grants',
@@ -283,6 +284,13 @@ describe('the lock comes first', () => {
     expect(job.lockedAt).toBe(store.nowMs);
     // It goes back to the phase it was in, now that sign-in is impossible.
     expect(job.phase).toBe('workspaces');
+  });
+
+  it('marks the account blocked in the lock, so the API, MCP and hooks stop acting as the person', async () => {
+    const store = fresh({ phase: 'lock', lockedAt: null });
+    expect(doc(store, `users/${A}`).accountStatus).toBeUndefined();
+    await runDeletionSlice(depsFor(store), ACCOUNT_JOB);
+    expect(doc(store, `users/${A}`).accountStatus).toBe('blocked');
   });
 
   it('revokes API tokens and connected apps in the lock', async () => {

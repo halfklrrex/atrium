@@ -483,6 +483,11 @@ export class FakeDeletionStore implements DeletionStore {
       const user = this.auth.get(uid);
       if (user) user.disabled = true;
     },
+    markBlocked: async (uid: string) => {
+      this.log.push('lock:status');
+      const user = this.db.get(`users/${uid}`);
+      if (user) user.accountStatus = 'blocked';
+    },
     revokeRefreshTokens: async (uid: string) => {
       this.log.push('lock:refresh-tokens');
       const user = this.auth.get(uid);
