@@ -102,6 +102,7 @@ export function itemsService(h) {
     boardMembers,
     roleOn,
     listWorkspaces,
+    withCallCache,
   } = h;
 
   /**
@@ -272,7 +273,9 @@ export function itemsService(h) {
    * Runs `plan(entry)` for each entry, collecting a per-item result: a refused item reports its reason
    * and never stops the others. Without `dryRun` the planned writes are committed at the end.
    */
-  async function runBulk(entries, dryRun, plan) {
+  const runBulk = (entries, dryRun, plan) =>
+    withCallCache(() => runBulkEntries(entries, dryRun, plan));
+  async function runBulkEntries(entries, dryRun, plan) {
     const results = new Array(entries.length);
     const toCommit = [];
     const seen = new Set();
