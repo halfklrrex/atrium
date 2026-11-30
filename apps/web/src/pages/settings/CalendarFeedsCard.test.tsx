@@ -125,6 +125,7 @@ describe('CalendarFeedsCard list', () => {
       screen.getByText('Kitchen renovation · Due date · Last updated by your calendar yesterday'),
     ).toBeInTheDocument();
     expect(screen.getByText('Paused')).toBeInTheDocument();
+    expect(screen.getAllByText('Link key abcdef…')).toHaveLength(4);
     expect(screen.getByText('Garden plan · All dates · Not used for 180 days')).toBeInTheDocument();
     expect(screen.getByText('Everything assigned to you · Not used yet')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Resume Garden' })).toBeInTheDocument();
@@ -140,6 +141,12 @@ describe('CalendarFeedsCard list', () => {
     expect(screen.getByRole('button', { name: 'New feed' })).toHaveAttribute(
       'aria-disabled',
       'true',
+    );
+    // The reason is reachable without a mouse: a focusable group described by it.
+    const group = screen.getByRole('group', { name: 'New feed' });
+    expect(group).toHaveAttribute('tabindex', '0');
+    expect(group).toHaveAccessibleDescription(
+      'You can have up to 10 calendar feeds. Delete one to add another.',
     );
   });
 
@@ -175,6 +182,7 @@ describe('CalendarFeedsCard create', () => {
     await user.click(within(link).getByRole('button', { name: 'Copy' }));
     expect(writeText).toHaveBeenCalledWith(URL_ONE);
     expect(await within(link).findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    expect(within(link).getByRole('status')).toHaveTextContent('Copied');
 
     await user.click(within(link).getByRole('button', { name: 'Subscribe on this device' }));
     expect(mocks.open).toHaveBeenLastCalledWith(WEBCAL_ONE);
