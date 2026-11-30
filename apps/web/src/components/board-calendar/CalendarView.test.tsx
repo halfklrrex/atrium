@@ -49,7 +49,11 @@ vi.mock('../../data', async (importOriginal) => ({
   useWorkspace: () => ({ data: { roles: { u1: mocks.role } }, loading: false, error: null }),
   usePresence: () => ({ viewers: [] }),
   useWorkspaces: () => ({ data: [{ id: 'w1', name: 'Home' }], loading: false, error: null }),
-  useBoards: () => ({ data: [board], loading: false, error: null }),
+  useBoards: () => ({
+    data: [{ ...board, id: 'b0', name: 'Alpha board' }, board],
+    loading: false,
+    error: null,
+  }),
   useBoardsByIds: () => ({ boards: {}, loading: false }),
   updateBoardStructure: vi.fn(),
   itemWrites: {
