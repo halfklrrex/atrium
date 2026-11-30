@@ -1,4 +1,13 @@
 import {
+  DELETE_ACCOUNT_CALLABLE,
+  DELETE_WORKSPACE_CALLABLE,
+  deleteAccountPlanResultSchema,
+  deleteAccountRequestSchema,
+  deleteAccountStartResultSchema,
+  deleteWorkspaceRequestSchema,
+  deleteWorkspaceResultSchema,
+  type DeleteAccountPlanResult,
+  type DeletionDecision,
   EXPORT_MY_DATA_CALLABLE,
   exportMyDataRequestSchema,
   personalDataExportSchema,
@@ -291,6 +300,38 @@ export const privacyCalls = {
       { timeout: 125_000 },
     )(exportMyDataRequestSchema.parse({}));
     return personalDataExportSchema.parse(data);
+  },
+};
+
+/** Account and workspace deletion (GDPR-2 G2). Both answer `unavailable` while the kill switch is off. */
+export const deletionCalls = {
+  plan: async (): Promise<DeleteAccountPlanResult> => {
+    const request = deleteAccountRequestSchema.parse({ action: 'plan' });
+    const { data } = await httpsCallable<unknown, unknown>(
+      functions,
+      DELETE_ACCOUNT_CALLABLE,
+    )(request);
+    return deleteAccountPlanResultSchema.parse(data);
+  },
+  start: async (decisions: DeletionDecision[]): Promise<void> => {
+    const request = deleteAccountRequestSchema.parse({
+      action: 'start',
+      confirm: 'DELETE',
+      decisions,
+    });
+    const { data } = await httpsCallable<unknown, unknown>(
+      functions,
+      DELETE_ACCOUNT_CALLABLE,
+    )(request);
+    deleteAccountStartResultSchema.parse(data);
+  },
+  deleteWorkspace: async (workspaceId: string, confirmName: string): Promise<void> => {
+    const request = deleteWorkspaceRequestSchema.parse({ workspaceId, confirmName });
+    const { data } = await httpsCallable<unknown, unknown>(
+      functions,
+      DELETE_WORKSPACE_CALLABLE,
+    )(request);
+    deleteWorkspaceResultSchema.parse(data);
   },
 };
 

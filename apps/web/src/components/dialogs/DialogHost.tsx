@@ -13,6 +13,8 @@ import { MembersDialog } from '../membership/MembersDialog';
 import { DeleteFolderDialog, FolderDialog } from './FolderDialogs';
 import { SaveAsTemplateDialog } from '../templates/SaveAsTemplateDialog';
 import { SearchDialog } from '../search/SearchDialog';
+import { DeleteAccountDialog } from '../deletion/DeleteAccountDialog';
+import { DeleteWorkspaceDialog } from '../deletion/DeleteWorkspaceDialog';
 import { NewWorkspaceDialog, WorkspaceSettingsDialog } from './WorkspaceDialogs';
 
 /** Renders the single dialog described by the UI store (opened from menus anywhere in the app). */
@@ -26,6 +28,10 @@ export function DialogHost() {
       return <NewWorkspaceDialog onClose={close} />;
     case 'workspaceSettings':
       return <WorkspaceSettingsDialog workspaceId={dialog.workspaceId} onClose={close} />;
+    case 'deleteWorkspace':
+      return <DeleteWorkspaceDialog workspaceId={dialog.workspaceId} onClose={close} />;
+    case 'deleteAccount':
+      return <DeleteAccountDialog onClose={close} />;
     case 'newBoard':
       return (
         <NewBoardDialog

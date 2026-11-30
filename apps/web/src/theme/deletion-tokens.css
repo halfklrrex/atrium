@@ -1,0 +1,5 @@
+/* Sizes of the account and workspace deletion dialogs (components/deletion). */
+:root {
+  --atrium-deletion-dialog-width: 520px;
+  --atrium-deletion-control-height: 44px; /* touch target on phones; also the select height */
+}
