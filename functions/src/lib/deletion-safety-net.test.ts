@@ -31,6 +31,44 @@ const job = (s: FakeDeletionStore, id: string, over: Record<string, unknown>) =>
     ...over,
   });
 
+describe('the daily safety net: a missing index', () => {
+  it('skips the sweeps, still restarts stalled jobs, and does not fail the run', async () => {
+    const s = store();
+    job(s, 'account-due', { status: 'sweep-pending', phase: 'sweep', notBefore: NOW });
+    job(s, 'account-failed', { status: 'failed' });
+    const real = s.safetyNet();
+    const noIndex: SafetyNetStore = {
+      ...real,
+      listSweepsDue: async () => {
+        throw Object.assign(new Error('The query requires an index.'), { code: 9 });
+      },
+    };
+    const lines: string[] = [];
+    const result = await runDeletionSafetyNet(noIndex, NOW, {
+      info() {},
+      error: (message, data) => void lines.push(JSON.stringify([message, data])),
+    });
+    expect(result.sweepsSkipped).toBe(true);
+    expect(result.failed).toBe(false);
+    expect(result.started).toEqual([]);
+    expect(result.nudged).toEqual(['account-failed']);
+    expect(s.db.get('deletionJobs/account-due')).toMatchObject({ status: 'sweep-pending' });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toContain('requires an index');
+  });
+
+  it('still throws any other error from the sweep query', async () => {
+    const s = store();
+    const broken: SafetyNetStore = {
+      ...s.safetyNet(),
+      listSweepsDue: async () => {
+        throw Object.assign(new Error('down'), { code: 14 });
+      },
+    };
+    await expect(runDeletionSafetyNet(broken, NOW, noLog)).rejects.toThrow('down');
+  });
+});
+
 describe('the daily safety net: sweeps', () => {
   it('starts a sweep-pending job only once notBefore has passed', async () => {
     const s = store();
