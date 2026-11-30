@@ -33,18 +33,19 @@ export function adminDeletionRequestStore(firestore: Firestore): DeletionRequest
   const { lock } = adminDeletionStore(firestore);
 
   return {
-    async claimCall(uid, nowMs, minIntervalMs) {
+    async claimCall(uid, nowMs, minIntervalMs, kind) {
+      const field = kind === 'plan' ? 'lastDeletionPlanAt' : 'lastDeletionCallAt';
       const ref = firestore.collection('users').doc(uid);
       return firestore.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         // No user document (a retry after the deletion removed it): nothing to rate limit against.
         if (!snap.exists) return { claimed: true, retryAfterMs: 0 };
-        const last: unknown = snap.get('lastDeletionCallAt');
+        const last: unknown = snap.get(field);
         const lastMs = last instanceof Timestamp ? last.toMillis() : null;
         if (lastMs !== null && nowMs - lastMs < minIntervalMs) {
           return { claimed: false, retryAfterMs: minIntervalMs - (nowMs - lastMs) };
         }
-        tx.update(ref, { lastDeletionCallAt: Timestamp.fromMillis(nowMs) });
+        tx.update(ref, { [field]: Timestamp.fromMillis(nowMs) });
         return { claimed: true, retryAfterMs: 0 };
       });
     },
@@ -60,21 +61,23 @@ export function adminDeletionRequestStore(firestore: Firestore): DeletionRequest
       return { accountOk, jobExists: job.exists };
     },
 
-    async unavailableUids(uids) {
-      const out = new Set<string>();
-      const [users, jobSnaps] = await Promise.all([
-        firestore.getAll(...uids.map((u) => firestore.collection('users').doc(u)), {
-          fieldMask: ['accountStatus'],
-        }),
-        firestore.getAll(...uids.map((u) => jobs.doc(accountJobId(u))), { fieldMask: ['uid'] }),
-      ]);
+    async leavingUids(uids) {
+      const snaps = await firestore.getAll(...uids.map((u) => jobs.doc(accountJobId(u))), {
+        fieldMask: ['uid'],
+      });
+      return new Set(uids.filter((_, i) => snaps[i]?.exists));
+    },
+
+    async ineligibleUids(uids) {
+      const out = await this.leavingUids(uids);
+      const users = await firestore.getAll(
+        ...uids.map((u) => firestore.collection('users').doc(u)),
+        { fieldMask: ['accountStatus'] },
+      );
       users.forEach((snap, i) => {
         const status: unknown = snap.get('accountStatus');
         if (status !== undefined && status !== null && status !== 'approved')
           out.add(uids[i] ?? '');
-      });
-      jobSnaps.forEach((snap, i) => {
-        if (snap.exists) out.add(uids[i] ?? '');
       });
       return out;
     },
@@ -176,7 +179,7 @@ export function adminDeletionRequestStore(firestore: Firestore): DeletionRequest
       });
     },
 
-    async sealWorkspaceJob(workspaceId, uid, decide) {
+    async sealWorkspaceJob(workspaceId, uid, decide, write) {
       const ref = workspaces.doc(workspaceId);
       const jobRef = jobs.doc(workspaceJobId(workspaceId));
       return firestore
@@ -196,7 +199,7 @@ export function adminDeletionRequestStore(firestore: Firestore): DeletionRequest
               : null,
             jobSnap.exists && typeof jobUid === 'string' ? jobUid : null,
           );
-          if (decision !== 'seal') return decision;
+          if (decision !== 'seal' || !write) return decision;
           // Pending invites are revoked in the same transaction, like the worker's seal: an invite
           // that outlived the seal must not bring a member into a workspace being deleted.
           const pending = await tx.get(ref.collection('invites').where('status', '==', 'pending'));

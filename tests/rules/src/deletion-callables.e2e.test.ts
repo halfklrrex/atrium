@@ -73,7 +73,7 @@ const actor = (uid: string, authAgeSeconds = 60): ActorModule.CallerActor => ({
   claims: { acct: 'approved', auth_time: stamp() / 1000 - authAgeSeconds },
 });
 
-function setup() {
+function setup(listAdminUids: () => Promise<string[]> = async () => []) {
   const calls: string[] = [];
   const store = {
     ...requestStoreModule.adminDeletionRequestStore(firestore),
@@ -85,7 +85,7 @@ function setup() {
       revokeApiTokens: async () => void calls.push('api-tokens'),
       revokeMcpGrants: async () => void calls.push('mcp-grants'),
     },
-    listAdminUids: async () => [],
+    listAdminUids,
   };
   const deps: RequestsModule.DeletionRequestDeps = {
     store,
@@ -148,10 +148,10 @@ describe('deleteAccount on the Admin SDK adapter', () => {
     expect(plan.memberOfCount).toBe(1);
     // The plan limit is written on the caller's user document, not anyone else's.
     expect(
-      (await firestore.doc(`users/${fixture.A}`).get()).get('lastDeletionCallAt'),
+      (await firestore.doc(`users/${fixture.A}`).get()).get('lastDeletionPlanAt'),
     ).toBeDefined();
     expect(
-      (await firestore.doc(`users/${fixture.B}`).get()).get('lastDeletionCallAt'),
+      (await firestore.doc(`users/${fixture.B}`).get()).get('lastDeletionPlanAt'),
     ).toBeUndefined();
   });
 
@@ -233,7 +233,7 @@ describe('deleteAccount on the Admin SDK adapter', () => {
     expect(shared?.memberIds).not.toContain(fixture.A);
   });
 
-  it('refusals leave the database untouched', async () => {
+  it('refusals before the write leave the database untouched, even the rate-limit field', async () => {
     const { deps, calls } = setup();
     await expect(
       requests.deleteAccount(deps, actor(fixture.A, 3600), {
@@ -253,6 +253,51 @@ describe('deleteAccount on the Admin SDK adapter', () => {
         ],
       }),
     ).rejects.toMatchObject({ details: { reason: 'plan-changed' } });
+    expect(calls).toEqual([]);
+    expect(await exists(`deletionJobs/${fixture.ACCOUNT_JOB}`)).toBe(false);
+    const user = (await firestore.doc(`users/${fixture.A}`).get()).data();
+    expect(user?.lastDeletionCallAt).toBeUndefined();
+    expect(user?.lastDeletionPlanAt).toBeUndefined();
+  });
+
+  it('a blocked member stays in the shared workspace but is not offered; a member who is deleting drops out', async () => {
+    const { deps } = setup();
+    await firestore.doc(`users/${fixture.B}`).set({ accountStatus: 'blocked' }, { merge: true });
+    await firestore.doc(`deletionJobs/account-${fixture.C}`).set({ uid: fixture.C });
+    const plan = await requests.deleteAccount(deps, actor(fixture.A), { action: 'plan' });
+    if (!('ownedShared' in plan)) throw new Error('expected a plan');
+    // B is blocked: the workspace stays shared, B is not a candidate. C is deleting: not in the plan.
+    const shared = plan.ownedShared.find((w) => w.workspaceId === fixture.WS_SHARED);
+    expect(shared).toBeDefined();
+    expect(shared?.otherMembers).toEqual([]);
+    // Giving it to the blocked member is refused; deleting it is allowed.
+    clock.now += requests.DELETION_CALL_MIN_INTERVAL_MS;
+    await expect(
+      requests.deleteAccount(deps, actor(fixture.A), {
+        action: 'start',
+        confirm: 'DELETE',
+        decisions: [
+          { workspaceId: fixture.WS_SHARED, action: 'transfer', newOwnerUid: fixture.B },
+          { workspaceId: fixture.WS_DEL, action: 'delete' },
+        ],
+      }),
+    ).rejects.toMatchObject({ details: { reason: 'plan-changed' } });
+  });
+
+  it('fails closed when the admin directory cannot be read', async () => {
+    const { deps, calls } = setup(async () => {
+      throw new Error('directory down');
+    });
+    await expect(
+      requests.deleteAccount(deps, actor(fixture.A), {
+        action: 'start',
+        confirm: 'DELETE',
+        decisions: [
+          { workspaceId: fixture.WS_SHARED, action: 'transfer', newOwnerUid: fixture.B },
+          { workspaceId: fixture.WS_DEL, action: 'delete' },
+        ],
+      }),
+    ).rejects.toThrow('directory down');
     expect(calls).toEqual([]);
     expect(await exists(`deletionJobs/${fixture.ACCOUNT_JOB}`)).toBe(false);
   });
