@@ -149,3 +149,24 @@ test('REST client: runQuery on a nested collection sends its parent, array-conta
     /1 to 30/,
   );
 });
+
+test('REST client: listCollectionIds of an empty path asks the database root', async () => {
+  const urls = [];
+  const fetch = async (url) => {
+    urls.push(url);
+    return { ok: true, status: 200, json: async () => ({ collectionIds: ['boards'] }) };
+  };
+  const rest = createFirestoreRest({
+    origin: 'http://x',
+    project: 'p',
+    database: 'd',
+    getToken: () => 't',
+    fetch,
+  });
+  assert.deepEqual(await rest.listCollectionIds(''), ['boards']);
+  await rest.listCollectionIds('boards/b1');
+  assert.deepEqual(urls, [
+    'http://x/v1/projects/p/databases/d/documents:listCollectionIds',
+    'http://x/v1/projects/p/databases/d/documents/boards/b1:listCollectionIds',
+  ]);
+});

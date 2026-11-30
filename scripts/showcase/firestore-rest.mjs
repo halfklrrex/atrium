@@ -280,11 +280,13 @@ export function createFirestoreRest({
         }));
     },
 
+    /** Sub-collection ids of a document; an empty path lists the database's root collections. */
     async listCollectionIds(docPath) {
       const ids = [];
       let pageToken = '';
       do {
-        const page = await request('POST', `${base}/${encodePath(docPath)}:listCollectionIds`, {
+        const parent = docPath ? `${base}/${encodePath(docPath)}` : base;
+        const page = await request('POST', `${parent}:listCollectionIds`, {
           pageSize: 100,
           ...(pageToken ? { pageToken } : {}),
         });
