@@ -1,0 +1,174 @@
+import type { WorkspaceRole } from '@atrium/shared';
+import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
+import { accountJobId, workspaceJobId, type PlanInput } from './account-deletion';
+import { adminAccountAuth } from './admin-account';
+import { adminDeletionStore } from './admin-deletion';
+import type { DeletionRequestStore } from './deletion-requests';
+
+/** The owned workspaces a plan reads at most; a family-scale cap, far above any real account. */
+const PLAN_WORKSPACE_CAP = 500;
+
+const baseJob = (kind: 'account' | 'workspace') => ({
+  kind,
+  status: 'running',
+  sub: {},
+  runs: 0,
+  errors: 0,
+  lastError: null,
+  counts: {},
+  lockedAt: null,
+  notBefore: null,
+  auditId: null,
+});
+
+/** Admin SDK adapter for the `deleteAccount` and `deleteWorkspace` callables. */
+export function adminDeletionRequestStore(firestore: Firestore): DeletionRequestStore {
+  const jobs = firestore.collection('deletionJobs');
+  const workspaces = firestore.collection('workspaces');
+  const account = adminAccountAuth();
+  // The lock ports are the worker's own, so the callable and the worker's `lock` phase cannot differ.
+  const { lock } = adminDeletionStore(firestore);
+
+  return {
+    async claimCall(uid, nowMs, minIntervalMs) {
+      const ref = firestore.collection('users').doc(uid);
+      return firestore.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        // No user document (a retry after the deletion removed it): nothing to rate limit against.
+        if (!snap.exists) return { claimed: true };
+        const last: unknown = snap.get('lastDeletionCallAt');
+        const lastMs = last instanceof Timestamp ? last.toMillis() : null;
+        if (lastMs !== null && nowMs - lastMs < minIntervalMs) return { claimed: false };
+        tx.update(ref, { lastDeletionCallAt: Timestamp.fromMillis(nowMs) });
+        return { claimed: true };
+      });
+    },
+
+    async loadPlanInput(uid, isLastSiteAdmin): Promise<PlanInput> {
+      const snap = await workspaces
+        .where('memberIds', 'array-contains', uid)
+        .limit(PLAN_WORKSPACE_CAP)
+        .get();
+      const planWorkspaces: PlanInput['workspaces'] = snap.docs.map((d) => ({
+        workspaceId: d.id,
+        name: String(d.get('name') ?? ''),
+        icon: d.get('icon'),
+        color: String(d.get('color') ?? ''),
+        ownerId: String(d.get('ownerId') ?? ''),
+        roles: (d.get('roles') as Record<string, WorkspaceRole> | undefined) ?? {},
+      }));
+      const memberDocs: Record<string, PlanInput['memberDocs'][string]> = {};
+      const boardCounts: Record<string, number> = {};
+      for (const ws of planWorkspaces) {
+        const others = Object.keys(ws.roles).filter((u) => u !== uid);
+        if (ws.ownerId !== uid || others.length === 0) continue;
+        const refs = others.map((other) =>
+          workspaces.doc(ws.workspaceId).collection('members').doc(other),
+        );
+        const docs = await firestore.getAll(...refs, { fieldMask: ['displayName', 'email'] });
+        memberDocs[ws.workspaceId] = docs.map((m, i) => ({
+          uid: others[i] ?? m.id,
+          displayName: m.exists ? ((m.get('displayName') as string | undefined) ?? null) : null,
+          email: m.exists ? ((m.get('email') as string | undefined) ?? null) : null,
+        }));
+        const count = await firestore
+          .collection('boards')
+          .where('workspaceId', '==', ws.workspaceId)
+          .count()
+          .get();
+        boardCounts[ws.workspaceId] = count.data().count;
+      }
+      return { uid, workspaces: planWorkspaces, memberDocs, boardCounts, isLastSiteAdmin };
+    },
+
+    listAdminUids: () => account.listAdminUids(),
+
+    async accountJobExists(uid) {
+      return (await jobs.doc(accountJobId(uid)).get()).exists;
+    },
+
+    async createAccountJob({ uid, email, transfers, deleteWorkspaces }) {
+      const ref = jobs.doc(accountJobId(uid));
+      return firestore.runTransaction(async (tx) => {
+        if ((await tx.get(ref)).exists) return 'exists' as const;
+        tx.create(ref, {
+          ...baseJob('account'),
+          uid,
+          email,
+          workspaceId: null,
+          transfers,
+          deleteWorkspaces,
+          phase: 'lock',
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        return 'created' as const;
+      });
+    },
+
+    lock,
+
+    async markLocked(uid, nowMs) {
+      const ref = jobs.doc(accountJobId(uid));
+      await firestore.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists || snap.get('lockedAt') != null) return;
+        const runs: unknown = snap.get('runs');
+        tx.update(ref, {
+          lockedAt: Timestamp.fromMillis(nowMs),
+          // Only forward: a worker slice may already have moved past `lock`.
+          ...(snap.get('phase') === 'lock' ? { phase: 'inbox', sub: {} } : {}),
+          // A slice in flight must not write over this (it compares `runs`).
+          runs: (typeof runs === 'number' ? runs : 0) + 1,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      });
+    },
+
+    async sealWorkspaceJob(workspaceId, uid, decide) {
+      const ref = workspaces.doc(workspaceId);
+      const jobRef = jobs.doc(workspaceJobId(workspaceId));
+      return firestore.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        const jobSnap = await tx.get(jobRef);
+        const jobField: unknown = snap.get('deletionJobId');
+        const jobUid: unknown = jobSnap.get('uid');
+        const decision = decide(
+          snap.exists
+            ? {
+                name: String(snap.get('name') ?? ''),
+                ownerId: String(snap.get('ownerId') ?? ''),
+                roles: (snap.get('roles') as Record<string, WorkspaceRole> | undefined) ?? {},
+                deletionJobId: typeof jobField === 'string' && jobField ? jobField : null,
+              }
+            : null,
+          jobSnap.exists && typeof jobUid === 'string' ? jobUid : null,
+        );
+        if (decision !== 'seal') return decision;
+        // Pending invites are revoked in the same transaction, like the worker's seal: an invite
+        // that outlived the seal must not bring a member into a workspace being deleted.
+        const pending = await tx.get(ref.collection('invites').where('status', '==', 'pending'));
+        for (const invite of pending.docs) tx.update(invite.ref, { status: 'revoked' });
+        // From here no rule grants anything inside the workspace: every one goes through `isWsMember`.
+        tx.update(ref, {
+          memberIds: [],
+          roles: {},
+          deletingAt: FieldValue.serverTimestamp(),
+          deletionJobId: workspaceJobId(workspaceId),
+        });
+        tx.create(jobRef, {
+          ...baseJob('workspace'),
+          uid,
+          email: null,
+          workspaceId,
+          transfers: [],
+          deleteWorkspaces: [],
+          phase: 'boards',
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        return decision;
+      });
+    },
+  };
+}

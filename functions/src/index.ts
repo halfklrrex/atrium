@@ -40,6 +40,8 @@ export { removeMember } from './callable/removeMember';
 export { leaveWorkspace } from './callable/leaveWorkspace';
 export { setMyProfile } from './callable/setMyProfile';
 export { exportMyData } from './callable/exportMyData';
+export { deleteAccount } from './callable/deleteAccount';
+export { deleteWorkspace } from './callable/deleteWorkspace';
 export { setBoardAccess } from './callable/setBoardAccess';
 export { setBoardKind } from './callable/setBoardKind';
 export { setDashboardAccess } from './callable/setDashboardAccess';
