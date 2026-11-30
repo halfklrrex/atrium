@@ -1,6 +1,6 @@
 import { CALENDAR_FEED_MAX_PER_USER, type ManageCalendarFeedRequest } from '@atrium/shared';
 import { Button, Label, Tooltip } from '@vibe/core';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useAuth } from '../../auth/auth-context';
 import { ConfirmDialog } from '../../components/board-table/ConfirmDialog';
 import { CalendarFeedDialog } from '../../components/calendar-feeds/CalendarFeedDialog';
@@ -41,6 +41,8 @@ export function CalendarFeedsCard() {
   const [unavailable, setUnavailable] = useState(false);
 
   const atLimit = feeds.length >= CALENDAR_FEED_MAX_PER_USER;
+  const reason = unavailable ? UNAVAILABLE_TEXT : atLimit ? LIMIT_TEXT : null;
+  const reasonId = useId();
 
   const run = async (action: FeedAction, request: ManageCalendarFeedRequest) => {
     setFailure(null);
@@ -87,9 +89,16 @@ export function CalendarFeedsCard() {
     <SettingsCard
       title="Calendar feeds"
       headerEnd={
-        atLimit ? (
-          <Tooltip content={LIMIT_TEXT}>
-            <span>{newFeed}</span>
+        reason ? (
+          // A disabled button cannot take focus, so a focusable wrapper carries the reason for
+          // keyboard and screen reader users (the tooltip shows it on hover and focus).
+          <Tooltip content={reason}>
+            <span tabIndex={0} role="group" aria-label="New feed" aria-describedby={reasonId}>
+              {newFeed}
+              <span id={reasonId} className={styles.srOnly}>
+                {reason}
+              </span>
+            </span>
           </Tooltip>
         ) : (
           newFeed
@@ -129,6 +138,7 @@ export function CalendarFeedsCard() {
                   <span className={styles.rowValue}>
                     {describeCoverage(feed, board)} · {describeUsage(feed)}
                   </span>
+                  <span className={styles.rowMeta}>Link key {feed.prefix}…</span>
                 </span>
                 <span className={styles.rowActions}>
                   {paused ? (

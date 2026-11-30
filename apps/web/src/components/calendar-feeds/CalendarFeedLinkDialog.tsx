@@ -75,6 +75,9 @@ export function CalendarFeedLinkDialog({
                 {copied ? 'Copied' : 'Copy'}
               </Button>
             </div>
+            <span className={styles.srOnly} role="status" aria-live="polite">
+              {copied ? 'Copied' : ''}
+            </span>
             {error ? (
               <p className={styles.error} role="alert">
                 {error}
