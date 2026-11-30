@@ -1,0 +1,124 @@
+// Optional `requestId` on the create tools: a repeat of the same call returns the first result instead
+// of writing again. The records live in a store the host provides (`createService({ idempotency })`):
+// the hosted connector passes the public API's `apiIdempotency` store, so the same 24-hour TTL, the
+// same pending lease and the same account-deletion sweep (`{uid}_` prefix) apply. Without a store
+// (the local stdio server) `requestId` is accepted and ignored.
+import { createHash } from 'node:crypto';
+import { McpUserError } from '../errors.mjs';
+
+export const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+export const IDEMPOTENCY_MISMATCH_MESSAGE =
+  'This requestId was already used with different arguments. Use a new requestId for a different call.';
+export const IDEMPOTENCY_RUNNING_MESSAGE =
+  'A call with this requestId is still running. Wait a few seconds, then repeat it with the same requestId.';
+/** A stored result bigger than this is not kept (Firestore documents are limited to 1 MiB). */
+export const MAX_STORED_RESULT_BYTES = 800_000;
+
+/** JSON with sorted keys, so the same arguments hash the same whatever their key order. */
+export function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+/**
+ * In-memory store with the same decisions as the Firestore one (`begin` / `complete` / `release`);
+ * one JS thread makes `begin` atomic. For tests and for anyone who wants replay protection in-process.
+ */
+export function memoryIdempotencyStore({ ttlMs = 24 * 60 * 60 * 1000, leaseMs = 60_000 } = {}) {
+  const records = new Map();
+  return {
+    records,
+    async begin(id, hash, now) {
+      const existing = records.get(id);
+      const fresh = { hash, state: 'pending', leaseUntil: now + leaseMs, expiresAt: now + ttlMs };
+      if (!existing || existing.expiresAt <= now) {
+        records.set(id, fresh);
+        return { kind: 'run' };
+      }
+      if (existing.hash !== hash) return { kind: 'mismatch' };
+      if (existing.state === 'done') {
+        return { kind: 'replay', status: existing.status, body: existing.body };
+      }
+      if (existing.leaseUntil <= now) {
+        records.set(id, fresh);
+        return { kind: 'run' };
+      }
+      return { kind: 'running' };
+    },
+    async complete(id, hash, status, body, now) {
+      records.set(id, {
+        hash,
+        state: 'done',
+        leaseUntil: now,
+        status,
+        body,
+        expiresAt: now + ttlMs,
+      });
+    },
+    async release(id) {
+      records.delete(id);
+    },
+  };
+}
+
+/**
+ * @param {string} uid
+ * @param {{ begin: Function, complete: Function, release: Function } | undefined} store
+ * @param {() => Date} now
+ */
+export function idempotencyService(uid, store, now) {
+  return {
+    hasIdempotency: Boolean(store),
+    /**
+     * Runs `fn` once per (user, requestId). A repeat with the same arguments returns the first result
+     * with `replayed: true`; other arguments are refused; a twin still running is turned away.
+     */
+    async runIdempotent(toolName, requestId, args, fn) {
+      if (!store) return fn();
+      if (typeof requestId !== 'string' || !REQUEST_ID_PATTERN.test(requestId)) {
+        throw new McpUserError(
+          'requestId must be 8 to 64 characters: letters, digits, "-" or "_".',
+        );
+      }
+      // The colon cannot appear in the API's Idempotency-Key, so the two never share a record.
+      const id = `${uid}_mcp:${requestId}`;
+      const hash = createHash('sha256')
+        .update(`mcp ${toolName}\n${canonicalJson(args)}`)
+        .digest('hex');
+      const begun = await store.begin(id, hash, now().getTime());
+      if (begun.kind === 'mismatch') {
+        throw new McpUserError(IDEMPOTENCY_MISMATCH_MESSAGE, 'conflict');
+      }
+      if (begun.kind === 'running') {
+        throw new McpUserError(IDEMPOTENCY_RUNNING_MESSAGE, 'conflict');
+      }
+      if (begun.kind === 'replay') {
+        const first = JSON.parse(begun.body);
+        return first !== null && typeof first === 'object' && !Array.isArray(first)
+          ? { ...first, replayed: true }
+          : { result: first, replayed: true };
+      }
+      let result;
+      try {
+        result = await fn();
+      } catch (error) {
+        // Errors are not stored: free the key so the caller may retry.
+        await store.release(id).catch(() => undefined);
+        throw error;
+      }
+      const body = JSON.stringify(result ?? null);
+      if (Buffer.byteLength(body) > MAX_STORED_RESULT_BYTES) {
+        await store.release(id).catch(() => undefined);
+      } else {
+        await store.complete(id, hash, 200, body, now().getTime()).catch(() => undefined);
+      }
+      return result;
+    },
+  };
+}
