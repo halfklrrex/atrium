@@ -350,9 +350,31 @@ describe('workspaces are sealed first and only when the person owns them', () =>
   it('never deletes inside a workspace that another job sealed', async () => {
     const store = fresh();
     doc(store, `workspaces/${WS_DEL}`).deletionJobId = 'workspace-other';
-    await drive(store, ACCOUNT_JOB, depsFor(store));
+    const result = await drive(store, ACCOUNT_JOB, depsFor(store));
     expect(exists(store, `workspaces/${WS_DEL}`)).toBe(true);
     expect(exists(store, 'boards/bDel')).toBe(true);
+    // The person still owns it (they are a member) but it cannot be sealed: an error, never a loop.
+    expect(result.outcome).toBe('failed');
+    expect(doc(store, `deletionJobs/${ACCOUNT_JOB}`).lastError).toBe(
+      'memberships: owned-workspace-unsealable',
+    );
+  });
+
+  it('a workspace whose owner fields disagree ends in an error, not in a loop', async () => {
+    const store = fresh();
+    // `ownerId` says A, `roles` says admin: the memberships step and the seal must agree it is stuck.
+    store.db.set('workspaces/wsBroken', {
+      name: 'Broken',
+      ownerId: A,
+      memberIds: [A, B],
+      roles: { [A]: 'admin', [B]: 'owner' },
+    });
+    const logger = testLogger();
+    const result = await drive(store, ACCOUNT_JOB, depsFor(store, logger));
+    expect(result.outcome).toBe('failed');
+    expect(doc(store, `deletionJobs/${ACCOUNT_JOB}`).lastError).toBe('workspaces: owner-conflict');
+    expect(exists(store, 'workspaces/wsBroken')).toBe(true);
+    expect(doc(store, 'workspaces/wsBroken').deletionJobId).toBeUndefined();
   });
 
   it('deletes a workspace found in memberships that the person owns', async () => {

@@ -347,6 +347,17 @@ describe('leaveInTransaction', () => {
     expect(owner.events.filter((e) => e.startsWith('write:'))).toEqual([]);
     expect(await leaveInTransaction(fakeTx(null).tx, 'ws', ME)).toBe('absent');
   });
+  it('asks the same ownership question as the seal: a damaged owner field is not left either', async () => {
+    for (const ws of [
+      { ownerId: ME, roles: { [ME]: 'admin' as const } },
+      { ownerId: BLAKE, roles: { [BLAKE]: 'owner' as const, [ME]: 'owner' as const } },
+    ]) {
+      const t = fakeTx(ws);
+      expect(await leaveInTransaction(t.tx, 'ws', ME)).toBe('owner');
+      expect(t.events.filter((e) => e.startsWith('write:'))).toEqual([]);
+      expect(decideSeal({ ...ws, deletionJobId: null }, 'job', ME)).toBe('conflict');
+    }
+  });
 });
 
 describe('the seal gate', () => {
@@ -354,8 +365,13 @@ describe('the seal gate', () => {
   it('seals only a workspace the person owns and nobody sealed', () => {
     expect(decideSeal(owned, 'job', ME)).toBe('seal');
     expect(decideSeal(null, 'job', ME)).toBe('missing');
-    expect(decideSeal({ ...owned, ownerId: BLAKE }, 'job', ME)).toBe('not-owner');
-    expect(decideSeal({ ...owned, roles: { [ME]: 'admin' } }, 'job', ME)).toBe('not-owner');
+    expect(decideSeal({ ...owned, ownerId: BLAKE, roles: { [ME]: 'admin' } }, 'job', ME)).toBe(
+      'not-owner',
+    );
+    expect(decideSeal({ ...owned, ownerId: BLAKE, roles: {} }, 'job', ME)).toBe('not-owner');
+    // Only one of the two fields says the person owns it: never sealed, reported instead.
+    expect(decideSeal({ ...owned, ownerId: BLAKE }, 'job', ME)).toBe('conflict');
+    expect(decideSeal({ ...owned, roles: { [ME]: 'admin' } }, 'job', ME)).toBe('conflict');
     expect(decideSeal({ ...owned, deletionJobId: 'job' }, 'job', ME)).toBe('already');
     expect(decideSeal({ ...owned, deletionJobId: 'other' }, 'job', ME)).toBe('foreign');
   });
