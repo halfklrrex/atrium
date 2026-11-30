@@ -415,6 +415,42 @@ describe('the transfer', () => {
     expect(after.memberIds).not.toContain(A);
   });
 
+  it('skips a chosen owner who started their own deletion, and the next member inherits', async () => {
+    const store = fresh();
+    store.db.set(`deletionJobs/account-${B}`, { status: 'running' });
+    await drive(store, ACCOUNT_JOB, depsFor(store));
+    const after = doc(store, `workspaces/${WS_SHARED}`);
+    expect(after.ownerId).toBe(C);
+    expect(after.roles).toEqual({ [B]: 'admin', [C]: 'owner' });
+    expect(after.memberIds).not.toContain(A);
+  });
+
+  it('skips a chosen owner whose account is blocked or pending, but not a missing user document', async () => {
+    for (const status of ['blocked', 'pending']) {
+      const store = fresh();
+      store.db.set(`users/${B}`, { ...doc(store, `users/${B}`), accountStatus: status });
+      await drive(store, ACCOUNT_JOB, depsFor(store));
+      expect(doc(store, `workspaces/${WS_SHARED}`).ownerId).toBe(C);
+    }
+    const store = fresh();
+    store.db.delete(`users/${B}`);
+    await drive(store, ACCOUNT_JOB, depsFor(store));
+    expect(doc(store, `workspaces/${WS_SHARED}`).ownerId).toBe(B);
+  });
+
+  it('deletes the workspace when every other member is leaving, never when one can inherit', async () => {
+    const store = fresh();
+    store.db.set(`deletionJobs/account-${B}`, { status: 'running' });
+    store.db.set(`deletionJobs/account-${C}`, { status: 'running' });
+    const result = await drive(store, ACCOUNT_JOB, depsFor(store));
+    expect(result.outcome).toBe('gone');
+    expect(paths(store, `workspaces/${WS_SHARED}`)).toEqual([]);
+    const other = fresh();
+    other.db.set(`deletionJobs/account-${B}`, { status: 'running' });
+    await drive(other, ACCOUNT_JOB, depsFor(other));
+    expect(exists(other, `workspaces/${WS_SHARED}`)).toBe(true);
+  });
+
   it('deletes the workspace when nobody else is left', async () => {
     const store = fresh();
     const ws = doc(store, `workspaces/${WS_SHARED}`);

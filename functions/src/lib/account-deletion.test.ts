@@ -244,12 +244,19 @@ describe('pickFallbackOwner', () => {
   it('is null when nobody else is left', () => {
     expect(pickFallbackOwner({ [ME]: 'owner' }, joins, ME)).toBeNull();
   });
+  it('skips excluded members and keeps the order for the rest', () => {
+    const roles = { [ME]: 'owner', [CASEY]: 'member', [BLAKE]: 'admin', [DREW]: 'member' } as const;
+    expect(pickFallbackOwner(roles, joins, ME, new Set([BLAKE]))).toBe(DREW);
+    expect(pickFallbackOwner(roles, joins, ME, new Set([BLAKE, DREW]))).toBe(CASEY);
+    expect(pickFallbackOwner(roles, joins, ME, new Set([BLAKE, DREW, CASEY]))).toBeNull();
+  });
 });
 
 /** A transaction that buffers writes and records the order of reads and writes. */
 function fakeTx(
   workspace: { ownerId: string; roles: Record<string, WorkspaceRole> } | null,
   joins: Array<{ uid: string; joinedAtMs: number }> = [],
+  unavailable: string[] = [],
 ) {
   const events: string[] = [];
   const tx: DeletionMembershipTx = {
@@ -267,6 +274,10 @@ function fakeTx(
     async listMemberJoins() {
       events.push('read:joins');
       return joins;
+    },
+    async listUnavailableUids(uids) {
+      events.push('read:unavailable');
+      return new Set(uids.filter((u) => unavailable.includes(u)));
     },
     transferOwnership: (_ws, to, from) => void events.push(`write:transfer:${from}->${to}`),
     removeMember: (_ws, uid) => void events.push(`write:remove:${uid}`),
@@ -291,6 +302,7 @@ describe('transferAndLeaveInTransaction', () => {
     expect(events).toEqual([
       'read:workspace',
       'read:joins',
+      'read:unavailable',
       `write:transfer:${ME}->${CASEY}`,
       `write:remove:${ME}`,
     ]);
@@ -305,6 +317,41 @@ describe('transferAndLeaveInTransaction', () => {
         fallback: true,
       });
     }
+  });
+
+  it('falls back when the chosen member is leaving or not approved', async () => {
+    const { tx, events } = fakeTx({ ownerId: ME, roles }, [], [CASEY]);
+    expect(await transferAndLeaveInTransaction(tx, 'ws', ME, CASEY)).toEqual({
+      kind: 'transferred',
+      newOwnerUid: BLAKE,
+      fallback: true,
+    });
+    expect(events).toContain(`write:transfer:${ME}->${BLAKE}`);
+  });
+
+  it('follows the fallback order past every unavailable member', async () => {
+    const four: Record<string, WorkspaceRole> = {
+      [ME]: 'owner',
+      [BLAKE]: 'admin',
+      [CASEY]: 'member',
+      [DREW]: 'member',
+    };
+    const joins = [
+      { uid: CASEY, joinedAtMs: 20 },
+      { uid: DREW, joinedAtMs: 10 },
+    ];
+    const { tx } = fakeTx({ ownerId: ME, roles: four }, joins, [BLAKE, CASEY]);
+    expect(await transferAndLeaveInTransaction(tx, 'ws', ME, BLAKE)).toEqual({
+      kind: 'transferred',
+      newOwnerUid: DREW,
+      fallback: true,
+    });
+  });
+
+  it('says delete, writing nothing, when every other member is unavailable', async () => {
+    const { tx, events } = fakeTx({ ownerId: ME, roles }, [], [BLAKE, CASEY]);
+    expect(await transferAndLeaveInTransaction(tx, 'ws', ME, CASEY)).toEqual({ kind: 'delete' });
+    expect(events.filter((e) => e.startsWith('write:'))).toEqual([]);
   });
 
   it('says delete when nobody else is left, writing nothing', async () => {
