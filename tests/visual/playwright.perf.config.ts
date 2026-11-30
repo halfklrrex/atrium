@@ -31,7 +31,7 @@ export default defineConfig({
   webServer: [
     {
       command:
-        'pnpm --filter @atrium/functions build && node scripts/emulators.mjs --only auth,firestore,functions',
+        'pnpm --filter @atrium/functions build && node scripts/emulators.mjs --only auth,firestore,functions --import tests/visual/.perf-data',
       cwd: REPO_ROOT,
       env: { ATRIUM_EPHEMERAL_EMULATORS: '1' },
       url: HUB_URL,
