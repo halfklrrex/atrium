@@ -15,7 +15,7 @@
     "build": "pnpm -r build",
     "test": "pnpm -r --if-present test && pnpm test:node",
     "test:rest": "pnpm -r --if-present --filter '!@atrium/web' test && pnpm test:node",
-    "test:node": "node --test \"scripts/*.test.mjs\" && node --import tsx --test \"scripts/showcase/*.test.mjs\" \"scripts/migrations/*.test.mjs\" \"scripts/mcp/*.test.mjs\" \"packages/mcp-core/src/*.test.mjs\"",
+    "test:node": "node --test \"scripts/*.test.mjs\" && node --import tsx --test \"scripts/showcase/*.test.mjs\" \"scripts/migrations/*.test.mjs\" \"scripts/restore/*.test.mjs\" \"scripts/mcp/*.test.mjs\" \"packages/mcp-core/src/*.test.mjs\"",
     "test:rules": "node scripts/test-rules.mjs",
     "test:visual": "pnpm --filter @atrium/visual-tests test:visual",
     "test:visual:update": "pnpm --filter @atrium/visual-tests test:visual:update",
