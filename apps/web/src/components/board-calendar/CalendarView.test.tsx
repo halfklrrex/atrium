@@ -501,7 +501,7 @@ describe('Calendar settings popover', () => {
     expect(currentViewState('b1').calendar?.columnId).toBe('plan');
     expect(isViewDirty(useFilterStore.getState().views[viewKey('b1', 'cv')])).toBe(true);
 
-    const color = panel.getByRole('combobox', { name: 'Colour by' });
+    const color = panel.getByRole('combobox', { name: 'Color by' });
     expect(
       within(color)
         .getAllByRole('option')
@@ -534,6 +534,6 @@ describe('Calendar settings popover', () => {
   it('shows "Group" for a colour column that no longer exists', async () => {
     open({ colorBy: 'gone' });
     await userEvent.click(screen.getByRole('button', { name: 'Calendar settings' }));
-    expect(screen.getByRole('combobox', { name: 'Colour by' })).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'Color by' })).toHaveValue('');
   });
 });
