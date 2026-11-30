@@ -745,6 +745,36 @@ describe('usage limits', () => {
     expect(usage.writes).toBe(1);
   });
 
+  it('tells the agent to check first when a create under a requestId failed unexpectedly', async () => {
+    const usage = new FakeUsage();
+    const h = await start({
+      usage,
+      service: {
+        runIdempotent: async (_tool, _key, _args, fn) => {
+          try {
+            return await fn();
+          } catch (error) {
+            (error as { requestIdHeld?: boolean }).requestIdHeld = true;
+            throw error;
+          }
+        },
+        createBoard: async () => {
+          throw new Error('deadline exceeded');
+        },
+      },
+    });
+    const { body } = await connect(h);
+    const result = await callTool(h, body.access_token, 'atrium_create_board', {
+      name: 'A',
+      requestId: 'retry-key-0002',
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('NEW requestId');
+    expect(result.content[0]!.text).toContain('atrium_get_board');
+    // It may have written, so the reserved write stays.
+    expect(usage.writes).toBe(1);
+  });
+
   it('does not spend anything when the connector pauses writes, and reads still work', async () => {
     const usage = new FakeUsage();
     const h = await start({ usage, writesEnabled: async () => false });

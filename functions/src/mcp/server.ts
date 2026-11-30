@@ -11,6 +11,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { logger } from 'firebase-functions/v2';
 import { auditToolCall, type RefusalAuditLimiter, type ToolCallErrorCode } from './audit-tools';
 import { randomBytes } from 'node:crypto';
+import { KEY_HELD_HINT } from '@atrium/mcp-core';
 import {
   MCP_CALLS_PER_MINUTE,
   MCP_DAILY_CALLS,
@@ -57,8 +58,8 @@ export function dailyLimitMessage(verdict: Exclude<UsageVerdict, 'ok'>, now: num
 }
 
 /** What an agent sees for an unexpected error: what to do next, and a reference for the owner. */
-export const unexpectedMessage = (errorId: string): string =>
-  `${UNEXPECTED_MESSAGE} (error ${errorId}). It is safe to retry a read; for a write, check with atrium_find_items before repeating it. If it keeps happening, tell the Atrium owner the error reference.`;
+export const unexpectedMessage = (errorId: string, keyHeld = false): string =>
+  `${UNEXPECTED_MESSAGE} (error ${errorId}). It is safe to retry a read; for a write, check with atrium_find_items before repeating it. If it keeps happening, tell the Atrium owner the error reference.${keyHeld ? ` ${KEY_HELD_HINT}` : ''}`;
 
 export interface ServerDeps {
   /** The tool logic for one signed-in user, over all their memberships. */
@@ -175,10 +176,18 @@ export function buildServerFor(authInfo: AuthInfo, deps: ServerDeps): McpServer 
       const errorId = randomBytes(4).toString('hex');
       // Log the error object only: no arguments, no headers, no token.
       logger.error('MCP tool failed', { tool: tool.name, errorId, error });
-      return await finish(errorResult(unexpectedMessage(errorId)), {
-        error: 'unexpected',
-        errorId,
-      });
+      return await finish(
+        errorResult(
+          unexpectedMessage(
+            errorId,
+            Boolean((error as { requestIdHeld?: unknown } | null)?.requestIdHeld),
+          ),
+        ),
+        {
+          error: 'unexpected',
+          errorId,
+        },
+      );
     }
   };
 

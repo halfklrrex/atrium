@@ -10,9 +10,22 @@ export const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
 export const IDEMPOTENCY_MISMATCH_MESSAGE =
   'This requestId was already used with different arguments. Use a new requestId for a different call.';
 export const IDEMPOTENCY_RUNNING_MESSAGE =
-  'A call with this requestId is still running. Wait a few seconds, then repeat it with the same requestId.';
+  'A call with this requestId is still running. Wait about a minute, check the result with atrium_find_items or atrium_get_board, then repeat it with the same requestId only if nothing was written.';
 /** A stored result bigger than this is not kept (Firestore documents are limited to 1 MiB). */
 export const MAX_STORED_RESULT_BYTES = 800_000;
+
+/** Said to the agent after a failure that may have written something under a requestId. */
+export const KEY_HELD_HINT =
+  'This call may have partly run. Check with atrium_find_items or atrium_get_board before repeating it, then use a NEW requestId (or wait about a minute and repeat it with the same requestId).';
+
+/** Tags an error so the hosted server can add {@link KEY_HELD_HINT} to what the agent sees. */
+function markKeyHeld(error) {
+  if (error instanceof McpUserError) {
+    error.hint = error.hint ? `${error.hint} ${KEY_HELD_HINT}` : KEY_HELD_HINT;
+  } else if (error !== null && typeof error === 'object') {
+    error.requestIdHeld = true;
+  }
+}
 
 /** JSON with sorted keys, so the same arguments hash the same whatever their key order. */
 export function canonicalJson(value) {
@@ -121,8 +134,14 @@ export function idempotencyService(uid, store, now) {
       try {
         result = await fn();
       } catch (error) {
-        // Errors are not stored: free the key so the caller may retry.
-        await store.release(id, token).catch(() => undefined);
+        if (error instanceof McpUserError && !error.mayHaveWritten) {
+          // A plain refusal that wrote nothing: free the key so the caller may fix it and retry.
+          await store.release(id, token).catch(() => undefined);
+        } else {
+          // Anything else (an unexpected error, a timeout, a callable that failed halfway) may have
+          // written: keep the pending marker until its lease runs out and tell the agent to check.
+          markKeyHeld(error);
+        }
         throw error;
       }
       const body = JSON.stringify(result ?? null);

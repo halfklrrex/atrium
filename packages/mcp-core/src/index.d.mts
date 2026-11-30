@@ -653,6 +653,9 @@ export declare function memoryIdempotencyStore(options?: {
   leaseMs?: number;
 }): IdempotencyStore & { records: Map<string, unknown> };
 
+/** Added to the error of a create that may have written under a requestId (see docs/mcp-connector.md). */
+export declare const KEY_HELD_HINT: string;
+
 /** The tools that take the optional `requestId`. */
 export declare const REQUEST_ID_TOOLS: string[];
 
