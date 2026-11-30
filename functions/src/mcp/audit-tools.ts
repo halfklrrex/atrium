@@ -8,7 +8,7 @@ import type { McpStore } from './oauth/store';
  * person's. `error` is a short code, not a message.
  */
 export type ToolCallErrorCode =
-  'user_error' | 'read_only' | 'rate_limited' | 'daily_limit' | 'unexpected';
+  'user_error' | 'read_only' | 'writes_paused' | 'rate_limited' | 'daily_limit' | 'unexpected';
 
 /** The id fields a tool call may name, in the order the first one found becomes the audit target (a file tool's target is the file; its board is recorded as `boardId`). */
 const TARGET_KEYS = ['fileId', 'boardId', 'docId', 'dashboardId', 'teamId', 'viewId'] as const;
@@ -29,11 +29,43 @@ export function auditTarget(args: unknown): { targetKind: string; targetId: stri
   return undefined;
 }
 
+/** An id the audit may keep (a string cut to 64 characters), or `undefined`. */
+const idOf = (value: unknown): string | undefined =>
+  typeof value === 'string' && value !== '' ? value.slice(0, 64) : undefined;
+
+/**
+ * The item a call acted on, and how many rows it created: `itemId` from the arguments (an update,
+ * a move, a comment), else the first id the result lists under `created` (a create call has no id
+ * until it has run). Only ids and a count; never a name or a value.
+ */
+export function auditItem(args: unknown, result: unknown): { itemId?: string; count?: number } {
+  const fromArgs =
+    args && typeof args === 'object' ? idOf((args as Record<string, unknown>).itemId) : undefined;
+  const created =
+    result && typeof result === 'object' ? (result as { created?: unknown }).created : undefined;
+  const rows = Array.isArray(created) ? created : [];
+  const first = rows[0] as { id?: unknown } | undefined;
+  const itemId = fromArgs ?? idOf(first?.id);
+  return {
+    ...(itemId ? { itemId } : {}),
+    ...(rows.length > 0 ? { count: rows.length } : {}),
+  };
+}
+
 export async function auditToolCall(
   store: Pick<McpStore, 'appendAudit'>,
   now: number,
   auth: AuthInfo,
-  call: { tool: string; args: unknown; ms: number; error?: ToolCallErrorCode },
+  call: {
+    tool: string;
+    args: unknown;
+    ms: number;
+    error?: ToolCallErrorCode;
+    /** What the tool returned; only ids and a count are read from it. */
+    result?: unknown;
+    /** The short reference of an unexpected error, also in the server log. */
+    errorId?: string;
+  },
 ): Promise<void> {
   const target = auditTarget(call.args);
   const boardId =
@@ -49,8 +81,10 @@ export async function auditToolCall(
     tool: call.tool,
     ...(typeof boardId === 'string' ? { boardId: boardId.slice(0, 64) } : {}),
     ...(target ?? {}),
+    ...auditItem(call.args, call.result),
     ok: call.error === undefined,
     ...(call.error ? { error: call.error } : {}),
+    ...(call.errorId ? { errorId: call.errorId } : {}),
     ms: call.ms,
   });
 }

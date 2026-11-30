@@ -81,8 +81,13 @@ export interface McpAuditEntry {
   /** What the tool acted on: `board`, `doc`, `dashboard`, `team` or `view`, with its id (64 characters at most). */
   targetKind?: string;
   targetId?: string;
+  /** The item a tool call acted on (or the first one it created), and how many rows a create made. */
+  itemId?: string;
+  count?: number;
   ok?: boolean;
   error?: string;
+  /** Short reference shown to the agent for an unexpected error; searchable in the function log. */
+  errorId?: string;
   ms?: number;
   expiresAt: number;
 }

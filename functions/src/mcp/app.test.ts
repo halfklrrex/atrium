@@ -5,14 +5,14 @@ import type { McpService } from '@atrium/mcp-core';
 import express from 'express';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MCP_RESOURCE_METADATA_URL, createMcpApp } from './app';
-import { MinuteLimiter, usageDay, type UsageStore, type UsageVerdict } from './limits';
+import { MinuteLimiter, usageDay, type UsageVerdict, type WriteBudgetStore } from './limits';
 import { authorizeRequest } from './oauth/consent';
 import { MCP_RESOURCE_URL } from './oauth/constants';
 import { FakeMcpStore } from './oauth/fake-store';
 import {
-  DAILY_LIMIT_MESSAGE,
   READ_ONLY_MESSAGE,
   UNEXPECTED_MESSAGE,
+  WRITES_PAUSED_MESSAGE,
   buildServerFor,
   stripControlChars,
   type ServerDeps,
@@ -30,7 +30,7 @@ afterEach(async () => {
 });
 
 /** A usage store in memory that applies the same caps as the Firestore one. */
-class FakeUsage implements UsageStore {
+class FakeUsage implements WriteBudgetStore {
   calls = 0;
   writes = 0;
   constructor(
@@ -45,6 +45,18 @@ class FakeUsage implements UsageStore {
     if (write) this.writes += 1;
     return 'ok';
   }
+  async begin(_uid: string, day: string, write: boolean): Promise<UsageVerdict> {
+    this.seen.push({ day, write });
+    if (this.calls >= this.caps.calls) return 'calls';
+    if (write && this.writes >= this.caps.writes) return 'writes';
+    this.calls += 1;
+    return 'ok';
+  }
+  async recordWrite(): Promise<void> {
+    this.writes += 1;
+    this.recorded += 1;
+  }
+  recorded = 0;
 }
 
 interface Options {
@@ -53,7 +65,8 @@ interface Options {
   preParse?: boolean;
   service?: Partial<McpService>;
   limiterMax?: number;
-  usage?: UsageStore;
+  usage?: WriteBudgetStore;
+  writesEnabled?: () => Promise<boolean>;
 }
 
 async function start(options: Options = {}) {
@@ -74,8 +87,9 @@ async function start(options: Options = {}) {
     limiter: new MinuteLimiter(options.limiterMax ?? 60, () => clock.now),
     audit: store,
     now: () => clock.now,
+    ...(options.writesEnabled ? { writesEnabled: options.writesEnabled } : {}),
   };
-  const mcp = createMcpApp({ store, server: serverDeps, isEnabled: () => state.enabled });
+  const mcp = createMcpApp({ store, server: serverDeps, isEnabled: async () => state.enabled });
   const outer = express();
   if (options.preParse) outer.use(express.urlencoded({ extended: false }), express.json());
   outer.use(mcp);
@@ -501,7 +515,13 @@ describe('tools', () => {
     const { body } = await connect(h);
     const result = await callTool(h, body.access_token, 'atrium_get_board', { boardId: 'b1' });
     expect(result.isError).toBe(true);
-    expect(result.content[0]!.text).toBe(UNEXPECTED_MESSAGE);
+    expect(result.content[0]!.text).toMatch(
+      new RegExp(`^${UNEXPECTED_MESSAGE} \\(error [0-9a-f]{8}\\)\\. It is safe to retry a read`),
+    );
+    expect(result.content[0]!.text).toContain('atrium_find_items');
+    expect(result.content[0]!.text).not.toContain('secret internal detail');
+    const errorId = /error ([0-9a-f]{8})/.exec(result.content[0]!.text)![1];
+    expect(h.store.audit.at(-1)).toMatchObject({ errorId });
     expect(h.store.audit.at(-1)).toMatchObject({ ok: false, error: 'unexpected' });
   });
 });
@@ -515,7 +535,9 @@ describe('usage limits', () => {
     }
     const limited = await callTool(h2, t, 'atrium_list_workspaces');
     expect(limited.isError).toBe(true);
-    expect(limited.content[0]!.text).toMatch(/Too many requests/);
+    expect(limited.content[0]!.text).toMatch(
+      /^Too many requests \(60 a minute\)\. Wait about \d+ seconds and try again\.$/,
+    );
     expect(h2.store.audit.at(-1)).toMatchObject({ ok: false, error: 'rate_limited' });
     h2.clock.now += 61 * 1000;
     expect((await callTool(h2, t, 'atrium_list_workspaces')).isError).toBeUndefined();
@@ -529,8 +551,9 @@ describe('usage limits', () => {
     await callTool(h, body.access_token, 'atrium_list_workspaces');
     const limited = await callTool(h, body.access_token, 'atrium_list_workspaces');
     expect(limited.isError).toBe(true);
-    expect(limited.content[0]!.text).toBe(DAILY_LIMIT_MESSAGE);
-    expect(limited.content[0]!.text).toMatch(/^Daily limit reached/);
+    expect(limited.content[0]!.text).toMatch(
+      /^Daily limit reached: 2000 calls a day\. The count starts over at 00:00 UTC, in about /,
+    );
     expect(h.store.audit.at(-1)).toMatchObject({ ok: false, error: 'daily_limit' });
     expect(usage.seen[0]).toEqual({ day: usageDay(h.clock.now), write: false });
   });
@@ -543,11 +566,14 @@ describe('usage limits', () => {
       (await callTool(h, body.access_token, 'atrium_create_board', { name: 'A' })).isError,
     ).toBeUndefined();
     const second = await callTool(h, body.access_token, 'atrium_create_board', { name: 'B' });
-    expect(second.content[0]!.text).toMatch(/^Daily limit reached/);
+    expect(second.content[0]!.text).toMatch(
+      /^Daily limit reached: 500 writes a day\. Reads still work\./,
+    );
     expect(
       (await callTool(h, body.access_token, 'atrium_list_workspaces')).isError,
     ).toBeUndefined();
     expect(usage.seen.filter((entry) => entry.write)).toHaveLength(2);
+    expect(usage.recorded).toBe(1);
   });
 
   it('does not count a call the scope check refused', async () => {
@@ -556,6 +582,95 @@ describe('usage limits', () => {
     const { body } = await connect(h, ['atrium:read']);
     await callTool(h, body.access_token, 'atrium_create_board', { name: 'A' });
     expect(usage.seen).toHaveLength(0);
+  });
+
+  it('does not spend the write budget on a refused write, and spends it on a performed one', async () => {
+    const { McpUserError } = await import('@atrium/mcp-core');
+    let fail = true;
+    const usage = new FakeUsage();
+    const h = await start({
+      usage,
+      service: {
+        createBoard: async () => {
+          if (fail) throw new McpUserError('Bad name.');
+          return { id: 'b-new' };
+        },
+      },
+    });
+    const { body } = await connect(h);
+    await callTool(h, body.access_token, 'atrium_create_board', { name: 'A' });
+    await callTool(h, body.access_token, 'atrium_create_board', { name: 'A' });
+    expect(usage.writes).toBe(0);
+    expect(usage.calls).toBe(2);
+    fail = false;
+    await callTool(h, body.access_token, 'atrium_create_board', { name: 'A' });
+    expect(usage.writes).toBe(1);
+    // A read never spends a write.
+    await callTool(h, body.access_token, 'atrium_list_workspaces');
+    expect(usage.writes).toBe(1);
+  });
+
+  it('counts an unexpected failure of a write, because it may have written', async () => {
+    const usage = new FakeUsage();
+    const h = await start({
+      usage,
+      service: {
+        createBoard: async () => {
+          throw new Error('boom');
+        },
+      },
+    });
+    const { body } = await connect(h);
+    await callTool(h, body.access_token, 'atrium_create_board', { name: 'A' });
+    expect(usage.writes).toBe(1);
+  });
+
+  it('does not spend anything when the connector pauses writes, and reads still work', async () => {
+    const usage = new FakeUsage();
+    const h = await start({ usage, writesEnabled: async () => false });
+    const { body } = await connect(h);
+    const paused = await callTool(h, body.access_token, 'atrium_create_board', { name: 'A' });
+    expect(paused.isError).toBe(true);
+    expect(paused.content[0]!.text).toBe(WRITES_PAUSED_MESSAGE);
+    expect(h.store.audit.at(-1)).toMatchObject({ ok: false, error: 'writes_paused' });
+    expect(usage.seen).toHaveLength(0);
+    expect(
+      (await callTool(h, body.access_token, 'atrium_list_workspaces')).isError,
+    ).toBeUndefined();
+  });
+});
+
+describe('audit entries', () => {
+  it('records the board id and the item id of an update, and no text of the person', async () => {
+    const h = await start({ service: { updateItem: async () => ({ id: 'item9', updated: ['name'] }) } });
+    const { body } = await connect(h);
+    await callTool(h, body.access_token, 'atrium_update_item', {
+      boardId: 'board1',
+      itemId: 'item9',
+      name: 'Secret title',
+    });
+    const entry = h.store.audit.at(-1)!;
+    expect(entry).toMatchObject({ boardId: 'board1', itemId: 'item9', ok: true });
+    expect(JSON.stringify(entry)).not.toContain('Secret title');
+  });
+
+  it('records the first created item id and the row count of a create call', async () => {
+    const h = await start({
+      service: {
+        createItems: async () => ({
+          created: [
+            { id: 'i1', name: 'One', group: 'Todo' },
+            { id: 'i2', name: 'Two', group: 'Todo' },
+          ],
+        }),
+      },
+    });
+    const { body } = await connect(h);
+    await callTool(h, body.access_token, 'atrium_create_items', {
+      boardId: 'board1',
+      items: [{ name: 'One' }, { name: 'Two' }],
+    });
+    expect(h.store.audit.at(-1)).toMatchObject({ boardId: 'board1', itemId: 'i1', count: 2 });
   });
 });
 

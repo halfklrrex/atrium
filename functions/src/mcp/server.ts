@@ -4,7 +4,17 @@ import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { logger } from 'firebase-functions/v2';
 import { auditToolCall, type ToolCallErrorCode } from './audit-tools';
-import { type MinuteLimiter, usageDay, type UsageStore } from './limits';
+import { randomBytes } from 'node:crypto';
+import {
+  MCP_CALLS_PER_MINUTE,
+  MCP_DAILY_CALLS,
+  MCP_DAILY_WRITES,
+  nextUsageReset,
+  type MinuteLimiter,
+  type UsageVerdict,
+  usageDay,
+  type WriteBudgetStore,
+} from './limits';
 import type { McpStore } from './oauth/store';
 
 /**
@@ -17,17 +27,39 @@ import type { McpStore } from './oauth/store';
 export const WRITE_SCOPE = 'atrium:write';
 export const READ_ONLY_MESSAGE =
   'This connection is read-only. Reconnect in Atrium and allow Write.';
-export const RATE_LIMIT_MESSAGE = 'Too many requests. Wait a minute and try again.';
-export const DAILY_LIMIT_MESSAGE = 'Daily limit reached. Try again tomorrow.';
-export const UNEXPECTED_MESSAGE = 'Unexpected error';
+export const WRITES_PAUSED_MESSAGE =
+  'Writes are paused by the Atrium owner. Reads still work; try the write again later.';
+export const UNEXPECTED_MESSAGE = 'Something went wrong on our side';
+
+/** The wait a client is told about, rounded up to whole seconds (at least one). */
+export function rateLimitMessage(retryAfterMs: number): string {
+  const seconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
+  return `Too many requests (${MCP_CALLS_PER_MINUTE} a minute). Wait about ${seconds} seconds and try again.`;
+}
+
+/** Says which daily cap was hit and when the UTC day, and so the count, starts over. */
+export function dailyLimitMessage(verdict: Exclude<UsageVerdict, 'ok'>, now: number): string {
+  const minutes = Math.max(1, Math.ceil((nextUsageReset(now) - now) / 60_000));
+  const wait = minutes >= 120 ? `${Math.ceil(minutes / 60)} hours` : `${minutes} minutes`;
+  const reset = `The count starts over at 00:00 UTC, in about ${wait}.`;
+  return verdict === 'writes'
+    ? `Daily limit reached: ${MCP_DAILY_WRITES} writes a day. Reads still work. ${reset}`
+    : `Daily limit reached: ${MCP_DAILY_CALLS} calls a day. ${reset}`;
+}
+
+/** What an agent sees for an unexpected error: what to do next, and a reference for the owner. */
+export const unexpectedMessage = (errorId: string): string =>
+  `${UNEXPECTED_MESSAGE} (error ${errorId}). It is safe to retry a read; for a write, check with atrium_find_items before repeating it. If it keeps happening, tell the Atrium owner the error reference.`;
 
 export interface ServerDeps {
   /** The tool logic for one signed-in user, over all their memberships. */
   createService(uid: string): McpService;
-  usage: UsageStore;
+  usage: WriteBudgetStore;
   limiter: MinuteLimiter;
   audit: Pick<McpStore, 'appendAudit'>;
   now: () => number;
+  /** False while the Firestore flag pauses writes (reads keep working). Missing means never paused. */
+  writesEnabled?: () => Promise<boolean>;
 }
 
 // C0 control characters except tab and line feed (OPS4 section 5, untrusted content).
@@ -60,39 +92,69 @@ export function buildServerFor(authInfo: AuthInfo, deps: ServerDeps): McpServer 
 
   const runTool = async (tool: ToolDefinition, args: unknown): Promise<CallToolResult> => {
     const started = deps.now();
-    const finish = async (result: CallToolResult, error?: ToolCallErrorCode) => {
+    const finish = async (
+      result: CallToolResult,
+      extra: { error?: ToolCallErrorCode; data?: unknown; errorId?: string } = {},
+    ) => {
       await auditToolCall(deps.audit, deps.now(), authInfo, {
         tool: tool.name,
         args,
         ms: deps.now() - started,
-        ...(error ? { error } : {}),
+        ...(extra.error ? { error: extra.error } : {}),
+        ...(extra.data !== undefined ? { result: extra.data } : {}),
+        ...(extra.errorId ? { errorId: extra.errorId } : {}),
       });
       return result;
     };
+    const write = tool.scope === 'write';
+    // A write counts against the daily budget only once it has been performed: a refused call
+    // (bad value, no permission, paused) leaves the budget alone.
+    const countWrite = async () => {
+      try {
+        await deps.usage.recordWrite(uid, usageDay(deps.now()));
+      } catch (error) {
+        logger.error('Could not record an MCP write', { tool: tool.name, error });
+      }
+    };
     try {
-      const write = tool.scope === 'write';
       if (write && !authInfo.scopes.includes(WRITE_SCOPE)) {
-        return await finish(errorResult(READ_ONLY_MESSAGE), 'read_only');
+        return await finish(errorResult(READ_ONLY_MESSAGE), { error: 'read_only' });
+      }
+      if (write && deps.writesEnabled && !(await deps.writesEnabled())) {
+        return await finish(errorResult(WRITES_PAUSED_MESSAGE), { error: 'writes_paused' });
       }
       if (!deps.limiter.take(uid)) {
-        return await finish(errorResult(RATE_LIMIT_MESSAGE), 'rate_limited');
+        return await finish(errorResult(rateLimitMessage(deps.limiter.retryAfterMs(uid))), {
+          error: 'rate_limited',
+        });
       }
-      const verdict = await deps.usage.consume(uid, usageDay(deps.now()), write);
-      if (verdict !== 'ok') return await finish(errorResult(DAILY_LIMIT_MESSAGE), 'daily_limit');
+      const verdict = await deps.usage.begin(uid, usageDay(deps.now()), write);
+      if (verdict !== 'ok') {
+        return await finish(errorResult(dailyLimitMessage(verdict, deps.now())), {
+          error: 'daily_limit',
+        });
+      }
       try {
         const result = await tool.run((args ?? {}) as Record<string, unknown>);
         const text = JSON.stringify(stripControlChars(result)) ?? 'null';
-        return await finish({ content: [{ type: 'text', text }] });
+        if (write) await countWrite();
+        return await finish({ content: [{ type: 'text', text }] }, { data: result });
       } catch (error) {
         if (error instanceof McpUserError) {
-          return await finish(errorResult(error.message), 'user_error');
+          return await finish(errorResult(error.message), { error: 'user_error' });
         }
+        // An unexpected failure may have written something: it counts.
+        if (write) await countWrite();
         throw error;
       }
     } catch (error) {
+      const errorId = randomBytes(4).toString('hex');
       // Log the error object only: no arguments, no headers, no token.
-      logger.error('MCP tool failed', { tool: tool.name, error });
-      return await finish(errorResult(UNEXPECTED_MESSAGE), 'unexpected');
+      logger.error('MCP tool failed', { tool: tool.name, errorId, error });
+      return await finish(errorResult(unexpectedMessage(errorId)), {
+        error: 'unexpected',
+        errorId,
+      });
     }
   };
 
