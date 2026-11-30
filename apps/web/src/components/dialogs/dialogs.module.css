@@ -147,3 +147,9 @@
   color: var(--secondary-text-color);
   font: var(--font-text3-normal);
 }
+
+.dangerZone {
+  margin-block-start: var(--space-16);
+  padding-block-start: var(--space-16);
+  border-block-start: var(--border-width) var(--border-style) var(--layout-border-color);
+}

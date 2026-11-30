@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useUiStore } from '../AppShell/ui-store';
 import { findWorkspaceIcon } from '../workspace-icons/icons';
 import { NewWorkspaceDialog, WorkspaceSettingsDialog } from './WorkspaceDialogs';
 
@@ -9,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   createWorkspace: vi.fn(),
   updateWorkspace: vi.fn(),
   workspaceIcon: 'H',
+  ownerId: 'someone-else',
+  roles: {} as Record<string, string>,
 }));
 
 vi.mock('../../lib/firebase', () => ({ db: {} }));
@@ -16,7 +19,14 @@ vi.mock('../../auth/auth-context', () => ({ useAuth: () => ({ user: { uid: 'u1' 
 vi.mock('../../data', async (importOriginal) => ({
   ...((await importOriginal()) as Record<string, unknown>),
   useWorkspace: () => ({
-    data: { name: 'Home base', icon: mocks.workspaceIcon, color: '#579bfc', description: '' },
+    data: {
+      name: 'Home base',
+      icon: mocks.workspaceIcon,
+      color: '#579bfc',
+      description: '',
+      ownerId: mocks.ownerId,
+      roles: mocks.roles,
+    },
     loading: false,
     error: null,
   }),
@@ -27,6 +37,9 @@ beforeEach(() => {
   mocks.createWorkspace.mockReset().mockResolvedValue('ws1');
   mocks.updateWorkspace.mockReset().mockResolvedValue(undefined);
   mocks.workspaceIcon = 'H';
+  mocks.ownerId = 'someone-else';
+  mocks.roles = {};
+  useUiStore.setState({ dialog: null });
 });
 
 function renderNew() {
@@ -127,5 +140,22 @@ describe('workspace icon picker in the dialogs', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(mocks.updateWorkspace).toHaveBeenCalled());
     expect(mocks.updateWorkspace.mock.calls[0]![1]).toMatchObject({ icon: 'mi:home' });
+  });
+});
+
+describe('workspace settings: Danger zone', () => {
+  it('shows Delete workspace to the owner and opens the typed-name dialog', async () => {
+    mocks.ownerId = 'u1';
+    mocks.roles = { u1: 'owner' };
+    render(<WorkspaceSettingsDialog workspaceId="w1" onClose={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Delete workspace' }));
+    expect(useUiStore.getState().dialog).toEqual({ type: 'deleteWorkspace', workspaceId: 'w1' });
+  });
+
+  it('hides it from admins and members', () => {
+    mocks.roles = { u1: 'admin' };
+    render(<WorkspaceSettingsDialog workspaceId="w1" onClose={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Delete workspace' })).toBeNull();
+    expect(screen.queryByText('Danger zone')).toBeNull();
   });
 });
