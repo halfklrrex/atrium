@@ -1,5 +1,5 @@
 import type { Firestore } from 'firebase-admin/firestore';
-import { INCOMING_HOOK_DAILY_CALLS } from '@atrium/shared';
+import { CALENDAR_FEED_DAILY_CALLS, INCOMING_HOOK_DAILY_CALLS } from '@atrium/shared';
 import { adminUsageStore, type UsageStore } from '../mcp/limits';
 
 /**
@@ -36,6 +36,17 @@ export const adminHookUsageStore = (firestore: Firestore): UsageStore =>
   adminUsageStore(
     firestore,
     { calls: INCOMING_HOOK_DAILY_CALLS, writes: INCOMING_HOOK_DAILY_CALLS },
+    { collection: API_USAGE, ttlMs: API_USAGE_TTL_MS },
+  );
+
+/**
+ * Calendar feeds (CAL-1): `apiUsage/cal_<feedId>` with 2,000 requests a day and the same TTL, so no
+ * new collection or rule is needed.
+ */
+export const adminCalendarUsageStore = (firestore: Firestore): UsageStore =>
+  adminUsageStore(
+    firestore,
+    { calls: CALENDAR_FEED_DAILY_CALLS, writes: CALENDAR_FEED_DAILY_CALLS },
     { collection: API_USAGE, ttlMs: API_USAGE_TTL_MS },
   );
 

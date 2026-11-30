@@ -21,6 +21,7 @@ import {
   requestHash,
   type IdempotencyStore,
 } from './idempotency';
+import { CALENDAR_BASE_PATH } from './calendar';
 import { HOOKS_BASE_PATH } from './hooks';
 import { accountRoutes } from './routes/account';
 import { boardRoutes } from './routes/boards';
@@ -61,6 +62,8 @@ export interface ApiAppDeps {
   idempotency: IdempotencyStore;
   /** The incoming-webhook router (`createHooksRouter`); absent means `/api/hooks` is a plain 404. */
   hooks?: Router;
+  /** The calendar feed router (`createCalendarRouter`); absent means `/api/calendar` is a plain 404. */
+  calendar?: Router;
   now: () => number;
 }
 
@@ -97,6 +100,8 @@ export function createApiApp(deps: ApiAppDeps): Express {
   // Incoming webhooks (P8 PR 7a): the secret in the path is the credential, so this router sits before
   // the 256 KB body check and the bearer auth below (it has its own 64 KB cap and kill switch).
   if (deps.hooks) app.use(HOOKS_BASE_PATH, deps.hooks);
+  // Calendar feeds (CAL-1): the same idea, a secret in the path; GET only, no body.
+  if (deps.calendar) app.use(CALENDAR_BASE_PATH, deps.calendar);
 
   // The Functions Framework may already have parsed the body (up to 32 MB, kept in `rawBody`), in which
   // case `express.json` never runs its own limit. So check the announced and the buffered size first.

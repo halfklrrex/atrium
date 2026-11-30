@@ -7,10 +7,13 @@ import { adminMcpStore } from '../mcp/oauth/admin-store';
 import { AtriumOAuthProvider } from '../mcp/oauth/provider';
 import { adminApiAuditStore } from './audit';
 import { adminIdempotencyStore } from './idempotency';
+import { adminCalendarFeedStore } from '../calendar/admin-store';
+import { calendarFeedsEnabled } from '../calendar/flag';
 import { adminIncomingHookStore } from '../webhooks/incoming-admin-store';
 import { webhooksEnabled } from '../webhooks/flag';
 import { adminApiTokenStore } from './admin-token-store';
 import { apiEnabled, createApiApp } from './app';
+import { createCalendarRouter, newCalendarLimiter } from './calendar';
 import { createHooksRouter, newHookLimiter } from './hooks';
 import { verifyApiToken, type ApiAuthDeps } from './auth';
 import {
@@ -18,6 +21,7 @@ import {
   API_FAILED_AUTH_PER_HOUR,
   API_FAILED_AUTH_WINDOW_MS,
   adminApiUsageStore,
+  adminCalendarUsageStore,
   adminHookUsageStore,
 } from './limits';
 
@@ -69,6 +73,18 @@ const hooks = createHooksRouter({
   now: Date.now,
 });
 
+const calendar = createCalendarRouter({
+  isEnabled: calendarFeedsEnabled,
+  store: lazy(() => adminCalendarFeedStore(db())),
+  // The feed's owner is the actor, so the service enforces their access on every fetch.
+  createService: (uid) =>
+    createService({ client: createAdminClient(db()), actor: { uid }, hideEmails: true }),
+  limiter: newCalendarLimiter(),
+  usage: lazy(() => adminCalendarUsageStore(db())),
+  audit,
+  now: Date.now,
+});
+
 const app = createApiApp({
   isEnabled: apiEnabled,
   verify: (header) => verifyApiToken(header, authDeps),
@@ -86,6 +102,7 @@ const app = createApiApp({
   audit,
   idempotency,
   hooks,
+  calendar,
   now: Date.now,
 });
 
