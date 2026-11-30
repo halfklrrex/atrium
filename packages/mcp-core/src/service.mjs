@@ -190,28 +190,32 @@ export function createService({
     const meta = await client.getDocMeta(`boards/${boardId}`);
     // Same message for "missing" and "not yours": never reveal boards outside the memberships.
     const notFound = new McpUserError(
-      `Board "${boardId}" was not found in your workspaces. Call atrium_list_boards (give workspaceId) to see the boards you can use.`,
+      `Board "${boardId}" was not found in your workspaces.`,
       'not_found',
+      'Call atrium_list_boards (give workspaceId) to see the boards you can use.',
     );
     if (!meta) throw notFound;
     const role = await roleOn(meta.data);
     if (!role) throw notFound;
     if (!states.includes(meta.data.state)) {
       throw new McpUserError(
-        `Board "${boardId}" is ${meta.data.state}, not active. Use atrium_restore_board to bring it back (needs the board owner role).`,
+        `Board "${boardId}" is ${meta.data.state}, not active.`,
         'not_found',
+        'Use atrium_restore_board to bring it back (needs the board owner role).',
       );
     }
     if (need === 'owner' && role !== 'owner') {
       throw new McpUserError(
-        `${ownerMessage ?? "Changing a board's structure needs the board owner role."} The board owners are listed by atrium_get_board (access); ask one of them.`,
+        ownerMessage ?? "Changing a board's structure needs the board owner role.",
         'forbidden',
+        'The board owners are listed by atrium_get_board (access); ask one of them.',
       );
     }
     if (need === 'edit' && !EDIT_ROLES.includes(role)) {
       throw new McpUserError(
-        'You can only view this board. Ask a board owner (listed by atrium_get_board, access) for edit access.',
+        'You can only view this board.',
         'forbidden',
+        'Ask a board owner (listed by atrium_get_board, access) for edit access.',
       );
     }
     return {
@@ -342,8 +346,9 @@ export function createService({
     if (!item) throw new McpUserError(`Item "${itemId}" was not found on this board.`, 'not_found');
     if (item.state !== 'active') {
       throw new McpUserError(
-        `Item "${itemId}" is ${item.state}. Use atrium_restore_item with this id to bring it back.`,
+        `Item "${itemId}" is ${item.state}.`,
         'not_found',
+        'Use atrium_restore_item with this id to bring it back.',
       );
     }
     return item;

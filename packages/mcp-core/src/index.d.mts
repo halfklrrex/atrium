@@ -8,8 +8,15 @@ export type McpUserErrorCode = 'not_found' | 'forbidden' | 'invalid' | 'conflict
 export declare class McpUserError extends Error {
   /** A machine code the HTTP API maps to a status; absent on sites that have not set one. */
   readonly code?: McpUserErrorCode;
-  constructor(message: string, code?: McpUserErrorCode);
+  /** A next-step hint naming MCP tools; only the MCP layer appends it to the message. */
+  readonly hint?: string;
+  /** Set by the hosted server operations when the failed call may already have written something. */
+  mayHaveWritten?: boolean;
+  constructor(message: string, code?: McpUserErrorCode, hint?: string);
 }
+
+/** What an MCP client is shown for a user error: the message and, when there is one, the hint. */
+export declare function userErrorText(error: McpUserError): string;
 
 /** Ids that tools accept: a plain id, never a path. */
 export declare const ID_PATTERN: RegExp;

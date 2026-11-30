@@ -88,7 +88,11 @@ async function forEntry(index, total, name, run) {
   } catch (error) {
     if (total > 1 && error instanceof McpUserError) {
       const label = typeof name === 'string' && name ? ` ("${name.slice(0, 40)}")` : '';
-      const wrapped = new McpUserError(`Item ${index + 1}${label}: ${error.message}`, error.code);
+      const wrapped = new McpUserError(
+        `Item ${index + 1}${label}: ${error.message}`,
+        error.code,
+        error.hint,
+      );
       wrapped.cause = error;
       throw wrapped;
     }
