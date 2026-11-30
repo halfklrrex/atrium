@@ -114,7 +114,7 @@ describe('PrivacyPage', () => {
     expect(text).not.toMatch(/\b[\w.+-]+\s+at\s+[\w-]+\s+dot\b/i);
     expect(text).not.toMatch(/halfklrrex|gmail|lepetitchat/i);
     expect(text).not.toMatch(/not legal advice/i);
-    expect(text).toContain('download your data or delete your account in Settings');
-    expect(text).not.toContain('is coming');
+    expect(text).toContain('where you can also download your data');
+    expect(text).toContain('Deleting your account in Settings is coming');
   });
 });
