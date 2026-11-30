@@ -1,6 +1,7 @@
 import { CALENDAR_FEED_PAUSE_AFTER_DAYS } from '@atrium/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeCalendarFeedStore } from './fake-store';
+import { manageCalendarFeed } from './manage';
 import { PAUSE_PER_RUN, pauseIdleCalendarFeeds } from './pause';
 import type { CalendarFeedRecord } from './store';
 
@@ -86,5 +87,35 @@ describe('pauseIdleCalendarFeeds', () => {
     expect(log.warn).toHaveBeenCalledOnce();
     store.listError = new Error('boom');
     await expect(pauseIdleCalendarFeeds(store, NOW, log)).rejects.toThrow('boom');
+  });
+
+  describe.each(['resume', 'reset'] as const)('a feed just turned back on by %s', (action) => {
+    it('is not paused again by the next daily run, and is once it idles for 180 days again', async () => {
+      const store = fakeCalendarFeedStore();
+      const old = NOW - 400 * DAY;
+      store.feeds.set('u1/f', feed({ createdAt: old, lastFetchedAt: old, pausedAt: old }));
+      store.feeds.set('u1/n', feed({ createdAt: old, pausedAt: old }));
+      const deps = {
+        store,
+        audit: { append: async () => undefined },
+        now: () => NOW,
+        enabled: () => true,
+      };
+      for (const id of ['f', 'n']) {
+        await manageCalendarFeed(
+          deps,
+          'u1',
+          action === 'resume'
+            ? { action: 'update', feedId: id, resume: true }
+            : { action: 'reset', feedId: id },
+        );
+        expect(store.feeds.get(`u1/${id}`)?.pausedAt).toBeNull();
+      }
+      expect(await pauseIdleCalendarFeeds(store, NOW + DAY, logger())).toBe(0);
+      expect(store.feeds.get('u1/f')?.pausedAt).toBeNull();
+      expect(store.feeds.get('u1/n')?.pausedAt).toBeNull();
+      const later = NOW + (CALENDAR_FEED_PAUSE_AFTER_DAYS + 1) * DAY;
+      expect(await pauseIdleCalendarFeeds(store, later, logger())).toBe(2);
+    });
   });
 });

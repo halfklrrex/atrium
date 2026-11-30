@@ -13,7 +13,7 @@ import type { CalendarFeedRecord, CalendarFeedStore } from './store';
 export const CALENDAR_FEEDS = 'calendarFeeds';
 export const CALENDAR_FEED_INDEX = 'calendarFeedIndex';
 
-const TIME_KEYS = new Set(['createdAt', 'updatedAt', 'lastFetchedAt', 'pausedAt']);
+const TIME_KEYS = new Set(['createdAt', 'updatedAt', 'lastFetchedAt', 'pausedAt', 'resumedAt']);
 
 function toFirestore(doc: object): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -40,6 +40,7 @@ function fromFirestore(snap: DocumentSnapshot): CalendarFeedRecord | null {
     updatedAt: at(data.updatedAt) ?? 0,
     lastFetchedAt: at(data.lastFetchedAt),
     pausedAt: at(data.pausedAt),
+    resumedAt: at(data.resumedAt),
   };
 }
 
@@ -110,6 +111,7 @@ export function adminCalendarFeedStore(firestore: Firestore): CalendarFeedStore 
           prefix,
           updatedAt: Timestamp.fromMillis(now),
           pausedAt: null,
+          resumedAt: Timestamp.fromMillis(now),
         });
       });
     },
@@ -166,7 +168,15 @@ export function adminCalendarFeedStore(firestore: Firestore): CalendarFeedStore 
           const created: unknown = d.get('createdAt');
           const idleByCreation =
             mode === 'fetched' || (created instanceof Timestamp && created.toMillis() < cutoffMs);
-          return [{ uid, feedId: d.id, qualifies: d.get('pausedAt') == null && idleByCreation }];
+          const resumed: unknown = d.get('resumedAt');
+          const notJustResumed = !(resumed instanceof Timestamp) || resumed.toMillis() < cutoffMs;
+          return [
+            {
+              uid,
+              feedId: d.id,
+              qualifies: d.get('pausedAt') == null && idleByCreation && notJustResumed,
+            },
+          ];
         }),
         next: snap.size >= pageSize ? (snap.docs.at(-1)?.ref.path ?? null) : null,
       };

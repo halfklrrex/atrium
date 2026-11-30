@@ -56,6 +56,8 @@ export const calendarFeedSchema = z
     lastFetchedAt: timestampSchema.nullable(),
     /** Set by the daily purge after 180 days without a fetch; cleared by resuming or resetting. */
     pausedAt: timestampSchema.nullable(),
+    /** Set by a reset or a resume so the daily pause does not undo it. Absent on older feeds. */
+    resumedAt: timestampSchema.nullable().optional(),
   })
   .refine((v) => v.kind === 'my_work' || v.boardId !== null, {
     message: 'A board feed needs a board',
