@@ -73,6 +73,9 @@ tests/visual/.auth/
 tests/visual/__screenshots__/*-win32.png
 tests/visual/__screenshots__/*-darwin.png
 tests/visual/.audit/
+# perf harness (PERF-1): raw run output, and the production bundle built for it
+tests/visual/perf-results/
+tests/visual/test-results-perf/
 
 # Private, local-only project ids and notes (never commit)
 .private/
