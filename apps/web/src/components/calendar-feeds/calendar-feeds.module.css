@@ -124,6 +124,8 @@
 
     block-size: 100%;
     border-radius: 0;
+    padding: var(--atrium-safe-top) var(--atrium-safe-right) var(--atrium-safe-bottom)
+      var(--atrium-safe-left);
   }
 
   .sheet button {
