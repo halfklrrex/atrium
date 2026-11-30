@@ -222,6 +222,9 @@ export function seedWorld(store: FakeDeletionStore): FakeDeletionStore {
   // --- the person's own rows
   db.set(`apiTokenIndex/h1`, { uid: A, tokenId: 'tok1' });
   db.set(`apiTokenIndex/h2`, { uid: B, tokenId: 'tokB' });
+  db.set(`calendarFeedIndex/cf1`, { uid: A, feedId: 'feedA' });
+  db.set(`calendarFeedIndex/cf2`, { uid: B, feedId: 'feedB' });
+  db.set(`users/${A}/calendarFeeds/feedA`, { name: 'My work' });
   db.set(`mcpTokens/m1`, { uid: A });
   db.set(`mcpAuthRequests/r1`, { uid: A });
   db.set(`mcpAuthRequests/r2`, { uid: B });

@@ -137,6 +137,8 @@ describe('an account deletion on a full fixture', () => {
     // Personal rows.
     for (const path of [
       'apiTokenIndex/h1',
+      'calendarFeedIndex/cf1',
+      `users/${A}/calendarFeeds/feedA`,
       'mcpTokens/m1',
       'mcpAuthRequests/r1',
       `apiUsage/${A}`,
@@ -157,6 +159,7 @@ describe('an account deletion on a full fixture', () => {
     }
     for (const path of [
       'apiTokenIndex/h2',
+      'calendarFeedIndex/cf2',
       'mcpAuthRequests/r2',
       `apiUsage/${B}`,
       `apiIdempotency/${B}_k1`,
