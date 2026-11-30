@@ -13,7 +13,7 @@ import { adminIncomingHookStore } from '../webhooks/incoming-admin-store';
 import { webhooksEnabled } from '../webhooks/flag';
 import { adminApiTokenStore } from './admin-token-store';
 import { apiEnabled, createApiApp } from './app';
-import { createCalendarRouter, newCalendarLimiter } from './calendar';
+import { createCalendarRouter, newCalendarLimiter, newCalendarMissLimiter } from './calendar';
 import { createHooksRouter, newHookLimiter } from './hooks';
 import { verifyApiToken, type ApiAuthDeps } from './auth';
 import {
@@ -80,6 +80,7 @@ const calendar = createCalendarRouter({
   createService: (uid) =>
     createService({ client: createAdminClient(db()), actor: { uid }, hideEmails: true }),
   limiter: newCalendarLimiter(),
+  ipMisses: newCalendarMissLimiter(),
   usage: lazy(() => adminCalendarUsageStore(db())),
   audit,
   now: Date.now,

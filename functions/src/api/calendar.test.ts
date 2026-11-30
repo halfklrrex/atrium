@@ -120,7 +120,9 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((s) => new Promise((resolve) => s.close(resolve))));
 });
 
-async function start(options: { on?: boolean; perMinute?: number; fail?: boolean } = {}) {
+async function start(
+  options: { on?: boolean; perMinute?: number; fail?: boolean; ipMisses?: number } = {},
+) {
   const clock = { now: T0 };
   const store = fakeCalendarFeedStore();
   store.boards.set('b1', {
@@ -158,6 +160,7 @@ async function start(options: { on?: boolean; perMinute?: number; fail?: boolean
       });
     },
     limiter: new MinuteLimiter(options.perMinute ?? 60, () => clock.now),
+    ipMisses: new MinuteLimiter(options.ipMisses ?? 30, () => clock.now),
     usage,
     audit: { append: async (entry) => void audit.push(entry) },
     now: () => clock.now,
@@ -481,5 +484,92 @@ describe('GET /api/calendar/:file: secrecy', () => {
     await h.get(`${file}x`);
     const secret = file.split('.')[1]!;
     expect(JSON.stringify(spies.map((s) => s.mock.calls))).not.toContain(secret);
+  });
+});
+
+describe('GET /api/calendar/:file: per-IP brake on misses', () => {
+  const miss = (n: number) => `miss${String(n).padStart(6, '0')}.${'x'.repeat(43)}.ics`;
+
+  it('answers the same 404 under the limit, then 429 with no Firestore read, and recovers', async () => {
+    const h = await start({ ipMisses: 5 });
+    const reads = vi.spyOn(h.store, 'getIndex');
+    for (let i = 0; i < 5; i += 1) expect((await h.get(miss(i))).status).toBe(404);
+    expect(reads).toHaveBeenCalledTimes(5);
+    const limited = await h.get(miss(99));
+    expect(limited.status).toBe(429);
+    expect(limited.res.headers.get('retry-after')).toBe('60');
+    expect(limited.res.headers.get('cache-control')).toBe('no-store');
+    expect(JSON.parse(limited.text).error.code).toBe('rate_limited');
+    // A malformed name is limited too, and a refused request is not read or counted again.
+    expect((await h.get('hello')).status).toBe(429);
+    expect(reads).toHaveBeenCalledTimes(5);
+    h.clock.now += 61_000;
+    expect((await h.get(miss(100))).status).toBe(404);
+  });
+
+  it('counts paused feeds as misses, not only unknown ones', async () => {
+    const h = await start({ ipMisses: 2 });
+    const paused = await h.create();
+    await h.store.pauseFeed(ME, paused.feedId, T0);
+    expect((await h.get(paused.file)).status).toBe(404);
+    expect((await h.get(paused.file)).status).toBe(404);
+    expect((await h.get(paused.file)).status).toBe(429);
+  });
+
+  it('still serves a feed that worked before, while the IP is limited only for misses', async () => {
+    const h = await start({ ipMisses: 3 });
+    const { file } = await h.create();
+    expect((await h.get(file)).status).toBe(200);
+    for (let i = 0; i < 3; i += 1) expect((await h.get(miss(i))).status).toBe(404);
+    expect((await h.get(miss(50))).status).toBe(429);
+    const again = await h.get(file);
+    expect(again.status).toBe(200);
+    expect(again.text).toContain('BEGIN:VCALENDAR');
+  });
+
+  it('turns away a valid feed this instance has not served yet, for the rest of the minute', async () => {
+    const h = await start({ ipMisses: 2 });
+    const cold = await h.create({ name: 'Cold' });
+    for (let i = 0; i < 2; i += 1) await h.get(miss(i));
+    const reads = vi.spyOn(h.store, 'getIndex');
+    expect((await h.get(cold.file)).status).toBe(429);
+    expect(reads).not.toHaveBeenCalled();
+    h.clock.now += 61_000;
+    expect((await h.get(cold.file)).status).toBe(200);
+  });
+
+  it('does not count a good fetch, a refusal by the feed limits, or a 503', async () => {
+    const h = await start({ ipMisses: 1, perMinute: 1 });
+    const { file } = await h.create();
+    expect((await h.get(file)).status).toBe(200);
+    expect((await h.get(file)).status).toBe(429); // the feed's own minute limit
+    h.clock.now += 61_000;
+    expect((await h.get(file)).status).toBe(200);
+    h.flags.on = false;
+    expect((await h.get(miss(1))).status).toBe(503);
+    h.flags.on = true;
+    expect((await h.get(miss(2))).status).toBe(404);
+  });
+});
+
+describe('GET /api/calendar/:file: a workspace the owner left', () => {
+  it('answers 404 for a My work feed limited to it, and never records a fetch', async () => {
+    const h = await start();
+    const scoped = await h.create({ workspaceId: 'w1' });
+    expect((await h.get(scoped.file)).status).toBe(200);
+    await vi.waitFor(() =>
+      expect(h.store.feeds.get(`${ME}/${scoped.feedId}`)?.lastFetchedAt).toBe(T0),
+    );
+    h.clock.now = T0 + 2 * 60 * 60_000;
+    h.client.docs.get('workspaces/w1')!.data.roles = { [OTHER]: 'member' };
+    h.client.docs.get('workspaces/w1')!.data.memberIds = [OTHER];
+    const gone = await h.get(scoped.file);
+    expect(gone.status).toBe(404);
+    expect(JSON.parse(gone.text).error.code).toBe('not_found');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.store.feeds.get(`${ME}/${scoped.feedId}`)?.lastFetchedAt).toBe(T0);
+    // An unrestricted feed of the same person still answers (with fewer boards).
+    const open = await h.create({ name: 'All' });
+    expect((await h.get(open.file)).status).toBe(200);
   });
 });
