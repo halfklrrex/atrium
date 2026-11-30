@@ -88,7 +88,7 @@ export function perfStructure() {
     color: ['#579bfc', '#00c875', '#fdab3d', '#9d50dd', '#ff5ac4'][i],
     position: `a${i}`,
   }));
-  return { columns, subitemColumns: [], groups, itemTerminology: 'item' };
+  return { columns, groups, itemTerminology: 'item' };
 }
 
 /** Item names look like real task titles, so name search and token prefixes behave realistically. */
