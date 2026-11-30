@@ -179,6 +179,10 @@
       "excluded": "The connector's own grants; managing them from a tool call would let an agent widen its own access."
     },
     {
+      "names": ["users/calendarFeeds", "calendarFeedIndex"],
+      "excluded": "Calendar feed records and their secret-hash index (CAL-1); standing credentials, excluded like API tokens. The feeds are managed in Settings, not through an agent."
+    },
+    {
       "names": ["users/apiTokens"],
       "excluded": "API token records; standing credentials, excluded with createApiToken (G12 covers a secret-free read)."
     },
