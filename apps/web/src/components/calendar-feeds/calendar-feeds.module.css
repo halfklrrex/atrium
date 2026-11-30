@@ -1,0 +1,132 @@
+/* Calendar feed dialogs (CAL-1). Tokens only; the phone layout is a full-screen sheet. */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding-block: var(--space-8);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.label {
+  padding: 0;
+  color: var(--primary-text-color);
+  font: var(--font-text1-medium);
+}
+
+.choiceRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-16);
+}
+
+.select {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--atrium-settings-nav-item-height);
+  padding: var(--space-8) var(--space-12);
+  border: var(--border-width) var(--border-style) var(--ui-border-color);
+  border-radius: var(--border-radius-small);
+  background: var(--primary-background-color);
+  color: var(--primary-text-color);
+  font: var(--font-text1-normal);
+}
+
+.select:focus-visible {
+  outline: var(--atrium-focus-ring);
+  outline-offset: 0;
+}
+
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.muted {
+  margin: 0;
+  color: var(--secondary-text-color);
+  font: var(--font-text1-normal);
+}
+
+.error {
+  margin: 0;
+  color: var(--negative-color);
+  font: var(--font-text2-normal);
+}
+
+/* The one-line warning in the "link shown once" state: a real message, not helper text. */
+.notice {
+  margin: 0;
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--border-radius-small);
+  background: var(--warning-color-selected);
+  color: var(--primary-text-color);
+  font: var(--font-text1-normal);
+}
+
+.linkRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-8);
+}
+
+.linkField {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.providers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.providers > * {
+  flex: 1 1 0;
+}
+
+.subscribe {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+/* Phones: a full-screen sheet with 44px targets. The doubled class beats the app's phone rule for
+   Vibe's Modal in index.css. Inputs are 16px already (coarse pointers, index.css). */
+@media (width < 768px) {
+  .sheet.sheet {
+    --modal-width: 100%;
+    --modal-max-height: 100%;
+    --modal-inline-padding: var(--space-16);
+
+    block-size: 100%;
+    border-radius: 0;
+  }
+
+  .sheet button {
+    min-block-size: var(--atrium-settings-nav-item-height);
+  }
+
+  .providers {
+    flex-direction: column;
+  }
+
+  .linkRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
