@@ -20,6 +20,7 @@ import {
   isSealedBy,
   leaveInTransaction,
   lockAccount,
+  ownershipOf,
   transferAndLeaveInTransaction,
   type AccountLockPorts,
   type DeletionMembershipTx,
@@ -541,6 +542,9 @@ async function workspaceStep(
     const decision = await store.sealWorkspace(workspaceId, ctx.jobId, job.uid);
     ctx.budget.spend(2);
     if (decision === 'seal' || decision === 'already') return { done: true, after: null };
+    // A workspace whose owner fields disagree is not ours to delete and not safe to skip: an error
+    // is recorded each slice, so the job reaches `failed` and the daily run reports it.
+    if (decision === 'conflict') throw new PhaseError('owner-conflict');
     return { done: true, after: null, skip: true };
   }
   if (!isSealedBy(await store.getWorkspace(workspaceId), ctx.jobId)) {
@@ -622,7 +626,8 @@ async function phaseMemberships(ctx: Ctx, job: JobState): Promise<Outcome> {
     const page = await ctx.store.listMemberships(job.uid, after, SMALL_PAGE);
     if (page.length === 0) break;
     for (const m of page) {
-      if (m.ownerId === job.uid || m.role === 'owner') {
+      const roles = m.role ? { [job.uid]: m.role } : {};
+      if (ownershipOf({ ownerId: m.ownerId, roles }, job.uid) !== 'none') {
         // Not in the plan (created after `start`, inside the token window): it is deleted too.
         owned.push(m.workspaceId);
         continue;
@@ -634,6 +639,8 @@ async function phaseMemberships(ctx: Ctx, job: JobState): Promise<Outcome> {
         leaveInTransaction(tx, m.workspaceId, job.uid),
       );
       if (outcome === 'removed') ctx.count('left');
+      // Became an owner between the listing and the removal: the workspaces phase handles it.
+      if (outcome === 'owner') owned.push(m.workspaceId);
       ctx.budget.spend(5);
     }
     after = page[page.length - 1]?.workspaceId ?? after;
@@ -641,6 +648,11 @@ async function phaseMemberships(ctx: Ctx, job: JobState): Promise<Outcome> {
     if (owned.length === 0 && !ctx.budget.more()) return notDone({ after });
   }
   if (owned.length > 0) {
+    // Every owned workspace is already on the list, yet the person is still a member: the workspaces
+    // phase could not seal it. Going back would loop for ever, so it is an error (`failed` after 20).
+    if (owned.every((id) => job.deleteWorkspaces.includes(id))) {
+      throw new PhaseError('owned-workspace-unsealable');
+    }
     return finished({
       goto: 'workspaces',
       patch: { deleteWorkspaces: union(job.deleteWorkspaces, owned) },

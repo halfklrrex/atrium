@@ -248,6 +248,28 @@ export function validateDecisions(
 }
 
 // ---------------------------------------------------------------------------------------------
+// Ownership: the one predicate
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Whether the person owns a workspace. `owner`: `ownerId` and `roles` agree. `inconsistent`: only one
+ * of the two says so (a damaged document). `none`: neither. The memberships step, `decideSeal` and
+ * `leaveInTransaction` all ask this one function, so they can never disagree about a workspace: an
+ * `inconsistent` one is neither deleted nor left, it is reported as an error for a person to look at.
+ */
+export type Ownership = 'owner' | 'inconsistent' | 'none';
+
+export function ownershipOf(
+  ws: { ownerId: string; roles: Readonly<Record<string, WorkspaceRole>> },
+  uid: string,
+): Ownership {
+  const byId = ws.ownerId === uid;
+  const byRole = ws.roles[uid] === 'owner';
+  if (byId && byRole) return 'owner';
+  return byId || byRole ? 'inconsistent' : 'none';
+}
+
+// ---------------------------------------------------------------------------------------------
 // Transfer or delete (one transaction)
 // ---------------------------------------------------------------------------------------------
 
@@ -296,7 +318,7 @@ export async function transferAndLeaveInTransaction(
   preferred: string,
 ): Promise<TransferOutcome> {
   const ws = await tx.getWorkspace(workspaceId);
-  if (!ws || ws.ownerId !== uid || ws.roles[uid] !== 'owner') return { kind: 'skipped' };
+  if (!ws || ownershipOf(ws, uid) !== 'owner') return { kind: 'skipped' };
   const joins = await tx.listMemberJoins(workspaceId);
   const preferredRole = ws.roles[preferred];
   const valid = preferred !== uid && preferredRole !== undefined && preferredRole !== 'owner';
@@ -320,7 +342,7 @@ export async function leaveInTransaction(
 ): Promise<LeaveOutcome> {
   const ws = await tx.getWorkspace(workspaceId);
   if (!ws) return 'absent';
-  if (ws.ownerId === uid || ws.roles[uid] === 'owner') return 'owner';
+  if (ownershipOf(ws, uid) !== 'none') return 'owner';
   if (ws.roles[uid] === undefined && !ws.memberIds.includes(uid)) return 'absent';
   tx.removeMember(workspaceId, uid);
   return 'removed';
@@ -344,7 +366,9 @@ export type SealDecision =
   /** Sealed by another job: not ours to delete. */
   | 'foreign'
   /** The person does not own it (any more): never deleted. */
-  | 'not-owner';
+  | 'not-owner'
+  /** `ownerId` and `roles` disagree about the owner: never deleted, reported as an error. */
+  | 'conflict';
 
 /**
  * Whether the job may seal (and so delete) a workspace. This is the one gate every workspace deletion
@@ -354,8 +378,9 @@ export function decideSeal(ws: SealState | null, jobId: string, ownerUid: string
   if (!ws) return 'missing';
   if (ws.deletionJobId === jobId) return 'already';
   if (ws.deletionJobId) return 'foreign';
-  if (ws.ownerId !== ownerUid || ws.roles[ownerUid] !== 'owner') return 'not-owner';
-  return 'seal';
+  const owns = ownershipOf(ws, ownerUid);
+  if (owns === 'inconsistent') return 'conflict';
+  return owns === 'owner' ? 'seal' : 'not-owner';
 }
 
 /** Whether a later phase may delete inside the workspace: it exists and this job sealed it. */
