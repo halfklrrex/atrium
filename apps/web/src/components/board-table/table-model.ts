@@ -379,6 +379,84 @@ export function buildGroupModels(input: ModelInput): GroupModel[] {
   return models;
 }
 
+function sameElements<T>(a: readonly T[], b: readonly T[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function sameGroupDef(a: GroupDef, b: GroupDef): boolean {
+  return (
+    a === b ||
+    (a.id === b.id && a.title === b.title && a.color === b.color && a.position === b.position)
+  );
+}
+
+/**
+ * Keeps the object identity of everything that did not change between two builds of the group
+ * models. `buildGroupModels` makes fresh arrays, a fresh map and fresh model objects on every
+ * snapshot, even when one cell of one item changed; with the same identities the memoised group
+ * blocks, header rows and footer summaries of the untouched groups skip rendering (and their
+ * aggregates are not recomputed), and the visible-id store is not rewritten.
+ *
+ * Pure: it returns `next` itself, `prev` itself or a mix, and never mutates either.
+ */
+export function shareModelIdentity(
+  prev: readonly GroupModel[],
+  next: readonly GroupModel[],
+): GroupModel[] {
+  const first = next[0];
+  const prevFirst = prev[0];
+  // The subitem map and the auto-expanded set are shared by every model of one build.
+  let subitemsByParent = first?.subitemsByParent;
+  let autoExpanded = first?.autoExpanded;
+  if (first && prevFirst) {
+    const before = prevFirst.subitemsByParent;
+    const merged = new Map<string, ItemDoc[]>();
+    let mapSame = before.size === first.subitemsByParent.size;
+    for (const [parentId, list] of first.subitemsByParent) {
+      const old = before.get(parentId);
+      const kept = old && sameElements(old, list) ? old : list;
+      if (kept !== old) mapSame = false;
+      merged.set(parentId, kept);
+    }
+    subitemsByParent = mapSame ? before : merged;
+    const sameExpanded =
+      prevFirst.autoExpanded.size === first.autoExpanded.size &&
+      [...first.autoExpanded].every((id) => prevFirst.autoExpanded.has(id));
+    autoExpanded = sameExpanded ? prevFirst.autoExpanded : first.autoExpanded;
+  }
+  const prevById = new Map(prev.map((m) => [m.group.id, m] as const));
+  const out = next.map((model) => {
+    const old = prevById.get(model.group.id);
+    if (!old) return model;
+    const items = sameElements(old.items, model.items) ? old.items : model.items;
+    const all = sameElements(old.all, model.all) ? old.all : model.all;
+    if (
+      sameGroupDef(old.group, model.group) &&
+      items === old.items &&
+      all === old.all &&
+      old.synthetic === model.synthetic &&
+      old.subitemsByParent === subitemsByParent &&
+      old.autoExpanded === autoExpanded
+    ) {
+      return old;
+    }
+    return {
+      ...model,
+      group: sameGroupDef(old.group, model.group) ? old.group : model.group,
+      items,
+      all,
+      subitemsByParent: subitemsByParent ?? model.subitemsByParent,
+      autoExpanded: autoExpanded ?? model.autoExpanded,
+    };
+  });
+  return out.length === prev.length && out.every((m, i) => m === prev[i])
+    ? (prev as GroupModel[])
+    : out;
+}
+
 /**
  * Item ids in on-screen order, for keyboard moves and range selection. With a `parentId` it is that
  * parent's subitems in position order; otherwise the shown rows of every group that is not
