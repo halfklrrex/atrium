@@ -2,6 +2,37 @@
 
 Live checks only the owner can do, collected per feature while agents build ahead (see `2026-10-31-build-ahead-batch.md`). Agents append a section when a feature merges and tick off what they verified themselves. Delete a section once the owner has signed it off on the Roadmap.
 
+## Account and workspace deletion (GDPR-2, built, switched off)
+
+Architecture: `docs/architecture.md` section 8.1. The flag `ACCOUNT_DELETION_ENABLED` is `false`, so none of this can be checked on production until the enable PR. **Before the flip (prerequisites):** the privacy sentence in "Your choices" is in the enable PR (and its test); the visual baselines for the dialogs are generated and their image diffs reviewed (Update visual baselines on the branch); the last ultrareview of the engine is done and its Critical, High and Medium findings are fixed. Then check with a throwaway second Google account (never your own), flag on:
+
+1. **Start:** make a shared workspace owned by the test account with one other member. Settings > Privacy and data > Danger zone > **Delete my account**.
+2. **Choices:** Continue stays disabled until every shared workspace has a choice (transfer or delete); the New owner picker lists admins first; a workspace with no other members is listed as deleted with the account.
+3. **Recent sign-in:** on step 3 wait over 10 minutes, type DELETE, press Delete. Expect the sign-in-again alert and button, and the deletion starting by itself after you sign in.
+4. **Signed out:** the app signs out and the login page shows the notice. Signing in again is refused and no new workspace appears.
+5. **Leftovers:** updates and replies by the account show "Deleted user" for the other member; the transferred workspace belongs to the chosen member; the test account's Inbox threads are gone.
+6. **Leaving owner:** make the chosen new owner start their own deletion first (a third account), then delete the first account: the chosen owner must not inherit; the next eligible member does, or the workspace is deleted.
+7. **Finish:** within a day the job is gone (`deletionJobs` is empty) and the Auth user is deleted (at least 65 minutes after the lock; the daily purge starts the sweep).
+8. **Delete workspace:** Workspace settings > Danger zone > **Delete workspace** as owner, name typed. Other members lose the workspace; admins and members do not see the Danger zone.
+9. **Last site admin:** the only site admin is stopped at step 1 with a message.
+10. **Phone:** repeat step 2 on a phone: full-screen sheet, pinned footer, touch targets.
+11. **Not verified by agents:** the real Google re-sign-in popup, the phone layout, and the flag-on end-to-end run.
+
+## Calendar feeds (CAL-1, built, switched off)
+
+Architecture: `docs/architecture.md` section 8.2; flip steps: `docs/DEPLOY.md`. The flag `CALENDAR_FEEDS_ENABLED` is `false`. **Before the flip:** run the Cloud Logging exclusion for `/api/calendar/` (and `/api/hooks/`) from `docs/DEPLOY.md`, and check the `manageCalendarFeed` invoker. **After the flag flips**, with a scratch board of fictional items:
+
+1. **Create:** Settings > Calendar feeds > create a My work feed. The URL is shown once; Copy works; reopening shows only the name, prefix and last fetch.
+2. **Apple Calendar (iPhone):** open the `webcal://` link or add a subscribed calendar from the URL. An item with a date (all-day), one with a time (30 minutes) and one with a timeline (all-day span) show on the right days and times.
+3. **Google Calendar (web):** Other calendars > From URL, paste the https URL. The same three items show correctly. Google can take 8 to 24 hours to refresh.
+4. **Edit:** change a date in Atrium and see the event move after the calendar's next refresh.
+5. **Done items:** the feed leaves out done items unless the option to include them is on.
+6. **Reset:** reset the feed and confirm the old subscription stops updating (the old URL answers 404) while the new URL works.
+7. **Delete and pause:** delete a feed and confirm it stops; the 180-day pause cannot be tried live.
+8. **Board feed:** create a feed for one board; remove yourself from that board (second account as owner) and confirm the events disappear on the next refresh.
+9. **Look:** the settings card and dialog in light, dark and on the phone.
+10. **Not verified by agents:** the real refresh timing of both apps, the `webcal://` flow on iPhone, and how all-day timelines look in Outlook.
+
 ## Excel workbook redesign (branch `claude/export-workbook`, not merged yet)
 
 Spec: `docs/specs/P6-export-workbook.md`. Export a board from the board menu > Export > Excel (.xlsx), and a few selected rows from the batch bar > Export > Excel. Open each file in **Excel** and in **Numbers**.
