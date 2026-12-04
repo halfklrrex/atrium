@@ -202,3 +202,33 @@ test.describe('dashboard on a phone', () => {
     expect(after.indexOf('by-status')).toBe(before.indexOf('by-status') - 1);
   });
 });
+
+// MOB-2: the phone month shows dots, and tapping a day lists its items under the grid. Geometry
+// and roles only (no screenshot), so it needs no baseline.
+test.describe('calendar month on a phone', () => {
+  const screen = MOBILE_SCREENS.find((s) => s.name === 'calendar');
+  if (!screen) throw new Error('calendar screen is missing');
+  if (screen.seed) test.beforeAll(screen.seed);
+  if (screen.cleanup) test.afterAll(screen.cleanup);
+
+  test('taps a day to list its items, with 44 px day cells', async ({ page }) => {
+    await screen.open(page);
+    await expect(page.locator('[data-item]')).toHaveCount(0);
+    const cells = page.getByRole('gridcell');
+    expect(await cells.count()).toBeGreaterThan(27);
+    for (const box of await cells.evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().height),
+    )) {
+      expect(box).toBeGreaterThanOrEqual(44);
+    }
+    const day = page.locator('[data-day]:has([data-dot])').first();
+    await day.click();
+    await expect(day).toHaveAttribute('aria-selected', 'true');
+    const list = page.getByRole('region', { name: /^Items on / });
+    await expect(list).toBeVisible();
+    await expect(list.getByRole('button').first()).toBeVisible();
+    // Tapping the day again closes the list.
+    await day.click();
+    await expect(list).toHaveCount(0);
+  });
+});

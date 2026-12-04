@@ -18,6 +18,9 @@
   --atrium-calendar-inset: var(--space-4); /* pill inset from the cell edges */
   --atrium-calendar-dot: 10px; /* legend dot */
   --atrium-calendar-divider-height: 20px;
+  --atrium-calendar-phone-cell-height: 48px; /* phone month cell: a 44 px touch target or taller */
+  --atrium-calendar-phone-dot: 8px; /* phone month day dot */
+  --atrium-calendar-phone-row-height: 48px; /* phone day list row */
   --atrium-calendar-popup-width: 240px;
   --atrium-calendar-select-width: 96px;
 
