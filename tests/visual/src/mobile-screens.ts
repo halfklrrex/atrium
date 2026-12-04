@@ -229,8 +229,9 @@ export const MOBILE_SCREENS: MobileScreen[] = [
       await page.goto(`/boards/${IDS.roadmap}/views/${CALENDAR_VIEW}`);
       await appReady(page);
       await expect(page.getByRole('grid', { name: 'October 2026' })).toBeVisible();
-      // A phone month shows dots, not pills (MOB-2).
-      await expect(page.locator('[data-dot]').first()).toBeVisible();
+      // A phone month (under 768 px) shows dots, not pills (MOB-2); a tablet keeps the pills.
+      const phone = (page.viewportSize()?.width ?? 0) < 768;
+      if (phone) await expect(page.locator('[data-dot]').first()).toBeVisible();
     },
   },
   {
@@ -368,6 +369,10 @@ export const MOBILE_SCREENS: MobileScreen[] = [
     open: async (page) => {
       await page.goto(`/boards/${IDS.roadmap}`);
       await boardTableReady(page);
+      // Under 768 px the header actions live in the Board options sheet (MOB-2).
+      if ((page.viewportSize()?.width ?? 0) < 768) {
+        await page.getByRole('button', { name: 'Board options', exact: true }).click();
+      }
       await page.getByRole('button', { name: 'Automate' }).click();
       const dialog = page.getByRole('dialog', { name: /^Automations/ });
       await dialog.getByRole('tab', { name: /^Manage/ }).click();
