@@ -10,6 +10,7 @@
   /* ---- Geometry ---- */
   --atrium-workload-row-height: 44px;
   --atrium-workload-pane-width: var(--atrium-timeline-pane-width);
+  --atrium-workload-person-line-phone: 28px; /* phone: the person's name line above their cells */
   --atrium-workload-popover-width: 320px;
   --atrium-workload-popover-max-height: 320px;
   --atrium-workload-cell-inset: 2px; /* the gap around a tint, so neighbours read as separate cells */

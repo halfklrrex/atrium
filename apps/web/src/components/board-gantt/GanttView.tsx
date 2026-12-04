@@ -1,4 +1,3 @@
-import { Button } from '@vibe/core';
 import { useMemo } from 'react';
 import type { BoardDoc } from '../../data';
 import { useFilterStore, useViewTypeSettings } from '../board-filters';
@@ -31,30 +30,28 @@ export function GanttView({ board }: GanttViewProps) {
     <TimelineView
       board={board}
       kind="gantt"
-      extraControls={
-        <>
-          {baselineColumn ? (
-            <Button
-              kind={settings.showBaseline ? 'primary' : 'secondary'}
-              size="small"
-              aria-pressed={settings.showBaseline}
-              onClick={() => set({ showBaseline: !settings.showBaseline })}
-            >
-              Baseline
-            </Button>
-          ) : null}
-          {dependencyColumn ? (
-            <Button
-              kind={settings.showCriticalPath ? 'primary' : 'secondary'}
-              size="small"
-              aria-pressed={settings.showCriticalPath}
-              onClick={() => set({ showCriticalPath: !settings.showCriticalPath })}
-            >
-              Critical path
-            </Button>
-          ) : null}
-        </>
-      }
+      extraActions={[
+        ...(baselineColumn
+          ? [
+              {
+                id: 'baseline',
+                label: 'Baseline',
+                active: settings.showBaseline,
+                onSelect: () => set({ showBaseline: !settings.showBaseline }),
+              },
+            ]
+          : []),
+        ...(dependencyColumn
+          ? [
+              {
+                id: 'critical-path',
+                label: 'Critical path',
+                active: settings.showCriticalPath,
+                onSelect: () => set({ showCriticalPath: !settings.showCriticalPath }),
+              },
+            ]
+          : []),
+      ]}
       renderOverlay={({ model, windows }) => (
         <>
           {baselineColumn && settings.showBaseline ? (

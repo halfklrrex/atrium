@@ -235,3 +235,47 @@ describe('GanttView', () => {
     });
   });
 });
+
+const phoneQuery = () => {
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: query === '(width < 768px)',
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList,
+  );
+};
+
+describe('GanttView on a phone', () => {
+  beforeEach(phoneQuery);
+
+  it('moves Baseline and Critical path into the "..." menu', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    mocks.items = [
+      makeItem({
+        ...items()[0]!,
+        values: {
+          plan: { from: '2026-10-05', to: '2026-10-12' },
+          base: { from: '2026-10-03', to: '2026-10-09' },
+        },
+      }),
+      items()[1]!,
+    ];
+    open(
+      makeBoard({
+        ...withBaseline,
+        columns: [...withBaseline.columns, column('deps', 'dependency', 'Depends on', 'a3')],
+      }),
+      { baselineColumnId: 'base', showBaseline: true },
+    );
+    expect(screen.queryByRole('button', { name: 'Baseline' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    const baseline = screen.getByRole('menuitemcheckbox', { name: /Baseline/ });
+    expect(baseline).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: /Critical path/ })).toBeInTheDocument();
+    await user.click(baseline);
+    expect(currentViewState('b1').gantt?.showBaseline).toBe(false);
+  });
+});
