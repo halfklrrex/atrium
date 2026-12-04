@@ -36,6 +36,7 @@ import { useAuth } from '../../auth/auth-context';
 import { useItems, useWorkspace, type BoardDoc, type ItemDoc } from '../../data';
 import { usePersonOrTeamName } from '../../data/person-or-team-name';
 import { comparePositions, positionBeforeAll, positionBetween } from '../../lib/positions';
+import { useIsPhone } from '../../lib/use-media-query';
 import { BatchBar } from './BatchBar';
 import { BoardToolbar } from './BoardToolbar';
 import { GroupBlock } from './GroupBlock';
@@ -262,6 +263,7 @@ export function BoardTable({ board, userLookup: userLookupProp }: BoardTableProp
     [boardId, ctx],
   );
 
+  const phone = useIsPhone();
   const env = useMemo<TableEnv>(
     () => ({
       boardId,
@@ -279,6 +281,7 @@ export function BoardTable({ board, userLookup: userLookupProp }: BoardTableProp
       ctx,
       getModels,
       getItems,
+      phone,
       scrollElement,
       onResize,
     }),
@@ -298,6 +301,7 @@ export function BoardTable({ board, userLookup: userLookupProp }: BoardTableProp
       ctx,
       getModels,
       getItems,
+      phone,
       scrollElement,
       onResize,
     ],

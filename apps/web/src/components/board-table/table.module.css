@@ -320,6 +320,11 @@
   min-width: 0;
 }
 
+/* Wraps the name button (and on a phone the meta line). Transparent to layout above 768px. */
+.nameStack {
+  display: contents;
+}
+
 .openButton {
   composes: hit from '../tap-target.module.css';
   display: none;
@@ -1189,6 +1194,85 @@
 
   .content {
     padding-inline: var(--space-16);
+  }
+}
+
+/*
+ * Phone row (MOB-2 chunk 4). Below 768px a row is a checkbox, the item name with one small meta
+ * line (first People, first Date) and the first Status as a pill; the header row, summaries and the
+ * other columns are not drawn (they stay reachable in the item side panel). The group overrides the
+ * shared grid template, so rows, add rows and collapsed rows all use two tracks and fit the screen.
+ */
+@media (max-width: 767px) {
+  .content {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .group {
+    --atrium-table-cols: minmax(0, 1fr) var(--atrium-table-phone-status-width);
+    --atrium-table-width: 100%;
+  }
+
+  .phoneRow {
+    height: auto;
+    min-height: var(--atrium-table-phone-row-height);
+  }
+
+  .phoneRow .checkCell,
+  .phoneRow .nameCell,
+  .phoneRow .cell {
+    border-inline-end: 0;
+  }
+
+  /* Add and collapsed rows have no value cells here: their name area spans the whole row. */
+  .addRow > .sticky,
+  .collapsedRow > .sticky {
+    grid-column: 1 / -1;
+  }
+
+  .addRow .checkCell,
+  .addName,
+  .collapsedName {
+    border-inline-end: 0;
+  }
+
+  .nameStack {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+  }
+
+  .phoneRow .nameText {
+    flex: none;
+    font: var(--atrium-table-phone-name-font);
+  }
+
+  .nameMeta {
+    overflow: hidden;
+    color: var(--secondary-text-color);
+    font: var(--atrium-table-phone-meta-font);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The Status cell: the full-bleed color becomes a rounded pill inside the cell. */
+  .cellPill {
+    display: grid;
+    align-items: center;
+    padding-inline: var(--space-8);
+    border-inline-end: 0;
+  }
+
+  .cellPill > :first-child {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: var(--atrium-table-phone-pill-height);
+    overflow: hidden;
+    border-radius: var(--border-radius-medium);
   }
 }
 

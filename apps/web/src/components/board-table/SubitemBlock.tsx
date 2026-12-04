@@ -12,6 +12,7 @@ import styles from './table.module.css';
 
 const ADD_TRACK = 'var(--atrium-table-add-width)';
 const INDENT = 'var(--atrium-subitem-indent)';
+const PHONE_COLS = 'minmax(0, 1fr) var(--atrium-table-phone-status-width)';
 /** The Item track of the parent table, set live by the table while its width is being dragged. */
 const NAME_TRACK = 'var(--atrium-table-name-live)';
 
@@ -80,10 +81,15 @@ export function SubitemScope({
     [env, columns, ctx, getItems, onResize],
   );
 
+  // A phone shows Item and one Status pill only: two tracks, and the block fills the width.
   const style = {
     '--group-color': groupColor,
-    '--atrium-table-cols': subitemGridTemplate(NAME_TRACK, columns, ADD_TRACK, INDENT),
-    '--atrium-table-width': subitemTableWidth(NAME_TRACK, columns, ADD_TRACK, INDENT),
+    '--atrium-table-cols': env.phone
+      ? PHONE_COLS
+      : subitemGridTemplate(NAME_TRACK, columns, ADD_TRACK, INDENT),
+    '--atrium-table-width': env.phone
+      ? 'auto'
+      : subitemTableWidth(NAME_TRACK, columns, ADD_TRACK, INDENT),
   } as CSSProperties;
 
   return (
@@ -114,6 +120,7 @@ export const SubitemBlock = memo(function SubitemBlock({
   term,
   dragDisabled,
 }: SubitemBlockProps) {
+  const phone = useTableEnv().phone === true;
   const ids = useMemo(() => subitems.map((s) => s.id), [subitems]);
   // The header keeps its own state (rename, settings) apart from the group's header of the same
   // columns: those are keyed by this id.
@@ -125,7 +132,7 @@ export const SubitemBlock = memo(function SubitemBlock({
   return (
     <SubitemScope groupColor={group.color} className={styles.subBlock}>
       <div role="grid" aria-label={`Subitems of ${parent.name}`}>
-        <HeaderRow group={headerGroup} itemIds={ids} />
+        {phone ? null : <HeaderRow group={headerGroup} itemIds={ids} />}
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           {subitems.map((sub) => (
             <SubitemRow

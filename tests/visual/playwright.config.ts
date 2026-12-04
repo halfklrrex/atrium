@@ -53,7 +53,7 @@ export default defineConfig({
     {
       name: 'mobile-webkit',
       use: { ...devices['iPhone 15'] },
-      testMatch: '**/mobile-screens.spec.ts',
+      testMatch: ['**/mobile-screens.spec.ts', '**/mobile-phone-row.spec.ts'],
     },
     {
       name: 'mobile-audit',

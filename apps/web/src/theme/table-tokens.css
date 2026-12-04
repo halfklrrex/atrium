@@ -130,6 +130,14 @@
   --atrium-table-block-radius: var(--border-radius-medium); /* group table block: 8px */
   --atrium-table-bar-radius: 6px; /* the group colour bar's rounded corners */
 
+  /* ---- Phone row (MOB-2): name, one meta line and a Status pill below 768px ---- */
+  --atrium-table-phone-row-height: 56px;
+  --atrium-table-phone-name-font: 500 15px / 20px var(--font-family);
+  --atrium-table-phone-meta-font: 400 12px / 16px var(--font-family);
+  --atrium-table-phone-pill-width: 96px;
+  --atrium-table-phone-pill-height: 32px;
+  --atrium-table-phone-status-width: calc(var(--atrium-table-phone-pill-width) + var(--space-16));
+
   /* ---- Per-board values set inline by the table (declared here so they always resolve) ---- */
   --atrium-table-cols: var(--atrium-table-name-width) var(--atrium-table-add-width);
   --atrium-table-width: calc(var(--atrium-table-name-width) + var(--atrium-table-add-width));
