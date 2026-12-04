@@ -19,6 +19,7 @@ import {
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../../auth/auth-context';
+import { useIsPhone } from '../../lib/use-media-query';
 import { itemWrites, useItems, useWorkspace, type BoardDoc } from '../../data';
 import { countMissingRequired } from '../board-table/required';
 import { tableActions } from '../board-table/table-actions';
@@ -28,6 +29,7 @@ import { InlineEdit } from '../InlineEdit';
 import { FieldsPanel } from './FieldsPanel';
 import { copyItemLink } from './item-link';
 import { ItemSubitems } from './ItemSubitems';
+import { ItemViewPhone } from './ItemViewPhone';
 import type { DescriptionValue } from './description';
 import {
   FROM_BOARD_STATE,
@@ -59,6 +61,7 @@ export function ItemView({ board, itemId }: ItemViewProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const windowRef = useRef<HTMLDivElement>(null);
+  const isPhone = useIsPhone();
   const boardId = board.id;
 
   const { data: workspace } = useWorkspace(board.workspaceId);
@@ -200,6 +203,20 @@ export function ItemView({ board, itemId }: ItemViewProps) {
     [uid, boardId, itemId],
   );
 
+  const parentLink =
+    subitem && item?.parentItemId && parent ? (
+      <Link
+        className={styles.phoneParentLink}
+        to={itemViewPath(board, item.parentItemId)}
+        replace
+        state={{ ...(routeState?.fromBoard ? FROM_BOARD_STATE : {}), toBoard: true }}
+        aria-label={`Back to ${parent.name}`}
+        data-testid="parent-crumb"
+      >
+        {parent.name}
+      </Link>
+    ) : null;
+
   const body = !item ? (
     <div className={styles.center} role={loading ? 'status' : undefined}>
       {loading ? <Loader size="medium" /> : <p>This item no longer exists.</p>}
@@ -269,125 +286,163 @@ export function ItemView({ board, itemId }: ItemViewProps) {
         aria-label={item ? `${subitem ? 'Subitem' : 'Item'} ${item.name}` : 'Item'}
         tabIndex={-1}
       >
-        <header className={styles.header}>
-          <div className={styles.topRow}>
-            <nav className={styles.crumbs} aria-label="Breadcrumb">
-              <span className={styles.crumb}>{workspace?.name ?? ''}</span>
-              <span aria-hidden="true">{'›'}</span>
-              <span className={styles.crumb}>{board.name}</span>
-              {group ? (
-                <>
+        {isPhone && item ? (
+          <ItemViewPhone
+            board={board}
+            item={item}
+            items={items}
+            uid={uid}
+            subitem={subitem}
+            what={what}
+            columns={columns}
+            subColumns={subColumns}
+            ctx={ctx}
+            subCtx={subCtx}
+            canEdit={canEdit}
+            isOwner={boardRole === 'owner'}
+            missingRequired={missingRequired}
+            parentLink={parentLink}
+            focusUpdateId={routeState?.updateId}
+            focusReplyId={routeState?.replyId}
+            openSubitemsSection={wantsSubitems}
+            onBack={close}
+            onOpenSubitem={openSubitem}
+            onSaveDescription={saveDescription}
+            onCopyLink={copyLink}
+            onDuplicate={duplicate}
+            onRetire={(state) => void retire(state)}
+            onRename={(name) => void tableActions.renameItem(ctx, item.id, name)}
+          />
+        ) : (
+          <>
+            <header className={styles.header}>
+              <div className={styles.topRow}>
+                <nav className={styles.crumbs} aria-label="Breadcrumb">
+                  <span className={styles.crumb}>{workspace?.name ?? ''}</span>
                   <span aria-hidden="true">{'›'}</span>
-                  <span className={styles.crumb}>
-                    <span
-                      className={styles.groupDot}
-                      style={{ '--group-color': group.color } as CSSProperties}
-                      aria-hidden="true"
-                    />
-                    {group.title}
-                  </span>
-                </>
-              ) : null}
-              {subitem && item?.parentItemId && parent ? (
-                <>
-                  <span aria-hidden="true">{'›'}</span>
-                  <Link
-                    className={`${styles.crumb} ${styles.crumbLink}`}
-                    to={itemViewPath(board, item.parentItemId)}
-                    replace
-                    state={{ ...(routeState?.fromBoard ? FROM_BOARD_STATE : {}), toBoard: true }}
-                    aria-label={`Back to ${parent.name}`}
-                    data-testid="parent-crumb"
+                  <span className={styles.crumb}>{board.name}</span>
+                  {group ? (
+                    <>
+                      <span aria-hidden="true">{'›'}</span>
+                      <span className={styles.crumb}>
+                        <span
+                          className={styles.groupDot}
+                          style={{ '--group-color': group.color } as CSSProperties}
+                          aria-hidden="true"
+                        />
+                        {group.title}
+                      </span>
+                    </>
+                  ) : null}
+                  {subitem && item?.parentItemId && parent ? (
+                    <>
+                      <span aria-hidden="true">{'›'}</span>
+                      <Link
+                        className={`${styles.crumb} ${styles.crumbLink}`}
+                        to={itemViewPath(board, item.parentItemId)}
+                        replace
+                        state={{
+                          ...(routeState?.fromBoard ? FROM_BOARD_STATE : {}),
+                          toBoard: true,
+                        }}
+                        aria-label={`Back to ${parent.name}`}
+                        data-testid="parent-crumb"
+                      >
+                        {parent.name}
+                      </Link>
+                    </>
+                  ) : null}
+                </nav>
+                <div className={styles.actions} data-print="hide">
+                  {total > 1 ? (
+                    <>
+                      <Tooltip content={`Previous ${what}`}>
+                        <IconButton
+                          icon={NavigationChevronLeft}
+                          size="small"
+                          kind="tertiary"
+                          aria-label={`Previous ${what}`}
+                          disabled={!prev}
+                          onClick={() => goTo(prev)}
+                        />
+                      </Tooltip>
+                      <Tooltip content={`Next ${what}`}>
+                        <IconButton
+                          icon={NavigationChevronRight}
+                          size="small"
+                          kind="tertiary"
+                          aria-label={`Next ${what}`}
+                          disabled={!next}
+                          onClick={() => goTo(next)}
+                        />
+                      </Tooltip>
+                      <span className={styles.position} aria-hidden="true">
+                        {index + 1} / {total}
+                      </span>
+                    </>
+                  ) : null}
+                  <MenuButton
+                    size="small"
+                    aria-label={`${subitem ? 'Subitem' : 'Item'} actions`}
+                    closeMenuOnItemClick
                   >
-                    {parent.name}
-                  </Link>
-                </>
-              ) : null}
-            </nav>
-            <div className={styles.actions} data-print="hide">
-              {total > 1 ? (
-                <>
-                  <Tooltip content={`Previous ${what}`}>
+                    <Menu id="item-view-menu" size="medium">
+                      <MenuItem title="Copy link" icon={LinkIcon} onClick={copyLink} />
+                      {canEdit ? (
+                        <MenuItem
+                          title={`Duplicate ${what}`}
+                          icon={Duplicate}
+                          onClick={duplicate}
+                        />
+                      ) : null}
+                      {canEdit ? (
+                        <MenuItem
+                          title={`Archive ${what}`}
+                          icon={Archive}
+                          onClick={() => void retire('archived')}
+                        />
+                      ) : null}
+                      {canEdit ? (
+                        <MenuItem
+                          title={`Delete ${what}`}
+                          icon={Delete}
+                          onClick={() => void retire('deleted')}
+                        />
+                      ) : null}
+                    </Menu>
+                  </MenuButton>
+                  <Tooltip content="Close">
                     <IconButton
-                      icon={NavigationChevronLeft}
+                      icon={Close}
                       size="small"
                       kind="tertiary"
-                      aria-label={`Previous ${what}`}
-                      disabled={!prev}
-                      onClick={() => goTo(prev)}
+                      aria-label="Close item"
+                      onClick={close}
                     />
                   </Tooltip>
-                  <Tooltip content={`Next ${what}`}>
-                    <IconButton
-                      icon={NavigationChevronRight}
-                      size="small"
-                      kind="tertiary"
-                      aria-label={`Next ${what}`}
-                      disabled={!next}
-                      onClick={() => goTo(next)}
-                    />
-                  </Tooltip>
-                  <span className={styles.position} aria-hidden="true">
-                    {index + 1} / {total}
-                  </span>
-                </>
-              ) : null}
-              <MenuButton
-                size="small"
-                aria-label={`${subitem ? 'Subitem' : 'Item'} actions`}
-                closeMenuOnItemClick
-              >
-                <Menu id="item-view-menu" size="medium">
-                  <MenuItem title="Copy link" icon={LinkIcon} onClick={copyLink} />
-                  {canEdit ? (
-                    <MenuItem title={`Duplicate ${what}`} icon={Duplicate} onClick={duplicate} />
-                  ) : null}
-                  {canEdit ? (
-                    <MenuItem
-                      title={`Archive ${what}`}
-                      icon={Archive}
-                      onClick={() => void retire('archived')}
-                    />
-                  ) : null}
-                  {canEdit ? (
-                    <MenuItem
-                      title={`Delete ${what}`}
-                      icon={Delete}
-                      onClick={() => void retire('deleted')}
-                    />
-                  ) : null}
-                </Menu>
-              </MenuButton>
-              <Tooltip content="Close">
-                <IconButton
-                  icon={Close}
-                  size="small"
-                  kind="tertiary"
-                  aria-label="Close item"
-                  onClick={close}
+                </div>
+              </div>
+              {item ? (
+                <InlineEdit
+                  value={item.name}
+                  readOnly={!canEdit}
+                  ariaLabel={subitem ? 'Subitem name' : 'Item name'}
+                  className={styles.title}
+                  maxLength={500}
+                  onCommit={(name) => void tableActions.renameItem(ctx, item.id, name)}
                 />
-              </Tooltip>
-            </div>
-          </div>
-          {item ? (
-            <InlineEdit
-              value={item.name}
-              readOnly={!canEdit}
-              ariaLabel={subitem ? 'Subitem name' : 'Item name'}
-              className={styles.title}
-              maxLength={500}
-              onCommit={(name) => void tableActions.renameItem(ctx, item.id, name)}
-            />
-          ) : null}
-          {item && missingRequired > 0 ? (
-            <p className={styles.requiredSummary} data-testid="required-summary">
-              {missingRequired === 1
-                ? '1 required field is empty'
-                : `${missingRequired} required fields are empty`}
-            </p>
-          ) : null}
-        </header>
-        {body}
+              ) : null}
+              {item && missingRequired > 0 ? (
+                <p className={styles.requiredSummary} data-testid="required-summary">
+                  {missingRequired === 1
+                    ? '1 required field is empty'
+                    : `${missingRequired} required fields are empty`}
+                </p>
+              ) : null}
+            </header>
+            {body}
+          </>
+        )}
       </div>
     </div>
   );

@@ -3,7 +3,7 @@ import { Comment, Delete, ThumbsUp, Update as UpdateIcon } from '@vibe/icons';
 import classNames from 'classnames';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../auth/auth-context';
-import { createUpdate, deleteUpdate, toggleLikeUpdate, useItemUpdates } from '../../data/updates';
+import { deleteUpdate, toggleLikeUpdate, useItemUpdates } from '../../data/updates';
 import { formatRelativeShort } from '../../lib/format';
 import { authorLabel, isAutomationActor } from '../../lib/automation-actor';
 import { ProfileLink } from '../profile';
@@ -11,10 +11,10 @@ import { UserAvatar } from '../UserAvatar';
 import { MentionedText } from './MentionedText';
 import { LazyUpdateComposer } from './LazyUpdateComposer';
 import { RichText } from './RichText';
-import type { UpdateBody } from './update-doc';
 import { UpdateAttachments } from './UpdateAttachments';
 import { canRemoveAttachment } from './update-attachments';
 import { UpdateReplies } from './UpdateReplies';
+import { usePostUpdate } from './use-post-update';
 import styles from './UpdatesFeed.module.css';
 
 interface UpdatesFeedProps {
@@ -28,6 +28,8 @@ interface UpdatesFeedProps {
   canManage?: boolean;
   /** Put the caret in the composer on mount ("Write an update..." on the Overview tab). */
   autoFocusComposer?: boolean;
+  /** Leave the inline composer out (a phone shows a pinned "Write an update..." bar instead). */
+  hideComposer?: boolean;
 }
 
 export function UpdatesFeed({
@@ -37,6 +39,7 @@ export function UpdatesFeed({
   focusReplyId,
   canManage = false,
   autoFocusComposer = false,
+  hideComposer = false,
 }: UpdatesFeedProps) {
   const { user } = useAuth();
   const uid = user?.uid ?? '';
@@ -62,24 +65,12 @@ export function UpdatesFeed({
     }));
   };
 
-  const handlePostUpdate = async (body: UpdateBody): Promise<string | void> => {
-    if (!uid) return;
-    return createUpdate({
-      boardId,
-      itemId,
-      authorId: uid,
-      authorName: user?.displayName ?? user?.email ?? undefined,
-      authorPhotoUrl: user?.photoURL ?? null,
-      content: body.content,
-      contentDoc: body.contentDoc,
-      mentions: body.mentions,
-    });
-  };
+  const handlePostUpdate = usePostUpdate(boardId, itemId);
 
   return (
     <div className={styles.feedContainer} aria-label="Updates feed">
       {/* Composer */}
-      {uid && (
+      {uid && !hideComposer && (
         <LazyUpdateComposer
           boardId={boardId}
           itemId={itemId}
