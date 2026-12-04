@@ -177,7 +177,7 @@ export const MOBILE_SCREENS: MobileScreen[] = [
     open: async (page) => {
       await page.goto('/');
       await homeReady(page);
-      // From 768 px up the sidebar is always there and the menu button is gone.
+      // From 900 px up the sidebar is always there and the menu button is gone.
       const toggle = page.getByRole('button', { name: 'Open navigation' });
       if (await toggle.isVisible()) await toggle.click();
       const sidebar = page.locator('#app-sidebar');
