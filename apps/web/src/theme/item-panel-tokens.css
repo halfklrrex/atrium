@@ -14,6 +14,7 @@
   --atrium-item-view-phone-header-height: 56px; /* phone item view: Back, title, menu */
   --atrium-item-view-phone-row-height: 52px; /* phone item view: field and subitems rows */
   --atrium-item-view-phone-bar-height: 48px; /* pinned "Write an update..." bar */
+  --keyboard-inset: 0px; /* on-screen keyboard height under the phone update sheet; set from visualViewport */
 }
 
 /* Touch screens and phone widths: no text under 12px (MOB-2). Desktop with a mouse is unchanged. */
