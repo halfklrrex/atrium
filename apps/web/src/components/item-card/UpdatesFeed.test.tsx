@@ -142,7 +142,7 @@ describe('UpdatesFeed', () => {
       'Bulleted list',
       'Numbered list',
       'Checklist',
-      'Text colour and highlight',
+      'Text color and highlight',
     ]) {
       expect(within(toolbar).getByRole('button', { name })).toBeInTheDocument();
     }

@@ -211,7 +211,7 @@ function DashboardView({ dashboard, canEdit }: { dashboard: DashboardDoc; canEdi
         <EmptyState
           size="page"
           title="Add your first widget"
-          body="Charts, tables and numbers summarise your boards at a glance."
+          body="Charts, tables and numbers summarize your boards at a glance."
           primaryAction={
             canEdit ? { label: 'Add widget', onClick: () => setDialog({ mode: 'add' }) } : undefined
           }

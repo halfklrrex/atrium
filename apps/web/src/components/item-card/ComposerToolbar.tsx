@@ -227,7 +227,7 @@ const SIZES = [
 
 const ALIGNS: { key: AlignKey; name: string; Icon: EditorIcon }[] = [
   { key: 'left', name: 'Align left', Icon: AlignLeft },
-  { key: 'center', name: 'Align centre', Icon: AlignCenter },
+  { key: 'center', name: 'Align center', Icon: AlignCenter },
   { key: 'right', name: 'Align right', Icon: AlignRight },
 ];
 
@@ -377,7 +377,7 @@ export function ComposerToolbar({
     {
       id: 'color',
       button: {
-        label: 'Text colour and highlight',
+        label: 'Text color and highlight',
         Icon: TextColorIcon,
         popup: true,
         expanded: popup?.kind === 'color',

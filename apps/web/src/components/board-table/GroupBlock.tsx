@@ -239,8 +239,8 @@ export const GroupBlock = memo(function GroupBlock({ model, term, dragDisabled }
       )}
 
       {paletteOpen ? (
-        <AnchoredPopup anchor={titleEl} onClose={() => setPaletteOpen(false)} label="Group colour">
-          <div className={styles.swatchGrid} role="radiogroup" aria-label="Group colour">
+        <AnchoredPopup anchor={titleEl} onClose={() => setPaletteOpen(false)} label="Group color">
+          <div className={styles.swatchGrid} role="radiogroup" aria-label="Group color">
             {GROUP_COLORS.map((color) => (
               <button
                 key={color.hex}
@@ -426,7 +426,7 @@ function GroupMenu({
         />
         <MenuDivider />
         <MenuItem title="Rename group" icon={Edit} onClick={onRename} />
-        <MenuItem title="Change group colour" icon={NoColor} onClick={onColor} />
+        <MenuItem title="Change group color" icon={NoColor} onClick={onColor} />
         <MenuItem
           title="Duplicate group"
           icon={Duplicate}

@@ -165,7 +165,7 @@ describe('Favorites', () => {
     );
     await user.keyboard('{Escape}');
     await waitFor(() =>
-      expect(document.querySelector('[aria-live]')).toHaveTextContent('Reordering cancelled'),
+      expect(document.querySelector('[aria-live]')).toHaveTextContent('Reordering canceled'),
     );
     expect(boardActions.moveFavorite).not.toHaveBeenCalled();
   });

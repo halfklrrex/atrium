@@ -90,7 +90,7 @@ export function Favorites({ onNavigate }: { onNavigate?: () => void }) {
         ? `Dropped favorite ${nameOf(active.id)} at position ${placeOf(over.id)} of ${visibleIds.length}.`
         : `Dropped favorite ${nameOf(active.id)}.`,
     onDragCancel: ({ active }) =>
-      `Reordering cancelled. Favorite ${nameOf(active.id)} did not move.`,
+      `Reordering canceled. Favorite ${nameOf(active.id)} did not move.`,
   };
 
   /** Move `boardId` to `toIndex` in the visible list: show it now, write once. */

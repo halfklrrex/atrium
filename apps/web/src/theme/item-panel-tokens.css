@@ -12,3 +12,10 @@
   --atrium-item-panel-progress-width: 96px; /* subitems bar */
   --atrium-item-panel-composer-stub-height: 36px; /* "Write an update..." line */
 }
+
+/* Touch screens and phone widths: no text under 12px (MOB-2). Desktop with a mouse is unchanged. */
+@media (pointer: coarse), (max-width: 767px) {
+  :root {
+    --atrium-item-panel-key-label-font: 400 12px / 14px var(--font-family);
+  }
+}

@@ -81,7 +81,7 @@ export function TimelineSettingsPanel({
     { key: 'showGroupSummary', label: 'Show group summary' },
     { key: 'showToday', label: 'Show today indication' },
     { key: 'showWeekends', label: 'Show weekends' },
-    { key: 'showLegend', label: 'Show colour legend' },
+    { key: 'showLegend', label: 'Show color legend' },
   ];
 
   return (
@@ -117,9 +117,9 @@ export function TimelineSettingsPanel({
         </select>
       </Section>
 
-      <Section title="Colour by">
+      <Section title="Color by">
         <label className={styles.settingsLabel} htmlFor={`${kind}-color`}>
-          Colour items by
+          Color items by
         </label>
         <select
           id={`${kind}-color`}
