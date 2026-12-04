@@ -112,10 +112,10 @@ test.describe('tap targets on a phone', () => {
     });
     await row.first().hover();
 
+    // The column header row is not rendered on a phone (MOB-2 chunk 4), so its menu has no target here.
     const visible: Locator[] = [
       page.getByRole('button', { name: /^Options for Firebase project and emulators$/ }).first(),
       page.getByRole('button', { name: /^\+ Add item$/ }).first(),
-      page.locator('[class*="headerMenu"] button').first(),
       page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button').first(),
       page.getByRole('button', { name: 'Notifications' }).first(),
       page.getByRole('button', { name: /^(Open|Close) navigation$/ }),
@@ -131,10 +131,10 @@ test.describe('tap targets on a phone', () => {
     const rowBox = await row.first().boundingBox();
     expect(rowBox?.height ?? 0).toBeGreaterThanOrEqual(44);
 
+    // The hover "Open item" button is not rendered on a phone.
     const hitArea: Locator[] = [
       page.getByRole('checkbox', { name: 'Select Firebase project and emulators', exact: true }),
       page.getByRole('button', { name: /^Collapse group / }).first(),
-      page.getByRole('button', { name: /^Open Firebase project and emulators$/ }).first(),
     ];
     for (const target of hitArea) {
       await expect(target).toBeVisible();
