@@ -116,3 +116,25 @@ describe('BatchBar Export', () => {
     }
   });
 });
+
+describe('BatchBar on a phone', () => {
+  it('renders the pinned-bar pieces: a spacer for the content, a short label and a danger Delete', () => {
+    const { container } = show();
+    // CSS modules are identity-mapped in tests; the phone styles themselves are checked in the
+    // mobile-webkit Playwright case (geometry inside the viewport).
+    expect(container.querySelector('[class*="batchSpacer"]')).not.toBeNull();
+    expect(container.querySelector('[class*="batchLabelShort"]')?.textContent).toBe('selected');
+    expect(screen.getByRole('button', { name: 'Delete' }).className).toContain('batchActionDanger');
+    // The long label stays the accessible name of the count; the short one is hidden from AT.
+    expect(screen.getByText('Items selected')).toBeTruthy();
+    expect(container.querySelector('[class*="batchLabelShort"]')?.getAttribute('aria-hidden')).toBe(
+      'true',
+    );
+  });
+
+  it('keeps a single bar region with Clear selection reachable', () => {
+    show({}, ['a']);
+    expect(screen.getAllByRole('region', { name: 'Selected items' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Clear selection' })).toBeTruthy();
+  });
+});

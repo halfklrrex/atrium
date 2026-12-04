@@ -911,6 +911,84 @@
   outline: var(--atrium-focus-ring);
 }
 
+/* Phone-only pieces: hidden on larger screens, so the floating card there is unchanged. */
+.batchSpacer,
+.batchLabelShort {
+  display: none;
+}
+
+.batchActionDanger {
+  color: var(--primary-text-color);
+}
+
+@media (max-width: 767px) {
+  /*
+   * On a phone the bar is a sheet pinned to the bottom of the screen. The page scrolls inside the
+   * app shell, so the absolute desktop position would land at the end of the content (far below
+   * the fold). The shell's own bottom padding does not apply to fixed boxes, so the card adds the
+   * safe-area inset itself.
+   */
+  .batch {
+    position: fixed;
+    inset-inline: var(--atrium-safe-left) var(--atrium-safe-right);
+    inset-block-end: 0;
+  }
+
+  .batchSpacer {
+    display: block;
+    flex: none;
+    height: calc(var(--atrium-table-batch-target) + var(--atrium-safe-bottom) + var(--space-16));
+  }
+
+  .batchCard {
+    width: 100%;
+    height: auto;
+    min-height: var(--atrium-table-batch-target);
+    padding-block-end: var(--atrium-safe-bottom);
+    padding-inline-end: var(--space-4);
+    gap: var(--space-8);
+    border-start-start-radius: var(--atrium-table-card-radius);
+    border-start-end-radius: var(--atrium-table-card-radius);
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    border-block-start: var(--atrium-table-border);
+  }
+
+  .batchCount {
+    min-width: var(--atrium-table-batch-target);
+    min-height: var(--atrium-table-batch-target);
+  }
+
+  .batchLabel,
+  .batchDots,
+  .batchDivider {
+    display: none;
+  }
+
+  .batchLabelShort {
+    display: inline;
+    flex: none;
+  }
+
+  .batchActions {
+    flex: 1;
+    justify-content: flex-end;
+    min-width: 0;
+    overflow-x: auto;
+  }
+
+  .batchAction {
+    flex: none;
+    justify-content: center;
+    min-width: var(--atrium-table-batch-target);
+    min-height: var(--atrium-table-batch-target);
+  }
+
+  .batchActionDanger {
+    color: var(--negative-color);
+  }
+}
+
 /* ---- Toolbar ---- */
 
 .toolbar {
