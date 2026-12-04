@@ -4,11 +4,13 @@ import classNames from 'classnames';
 import { useState } from 'react';
 import type { BoardDoc } from '../../data';
 import { Popover } from '../Popover';
+import { useOpenOnRequest } from './sheet-request';
 import styles from './board-filters.module.css';
 import { isOrderable, useBoardFilter } from './filter-store';
 
 export function GroupByMenuPopover({ board }: { board?: BoardDoc | null }) {
   const [open, setOpen] = useState(false);
+  useOpenOnRequest('group', () => setOpen(true));
   const { filterState, setGroupBy } = useBoardFilter(board?.id);
   const activeGroupId = filterState.groupByColumnId;
 
@@ -26,6 +28,7 @@ export function GroupByMenuPopover({ board }: { board?: BoardDoc | null }) {
       open={open}
       onClose={() => setOpen(false)}
       label="Group board items"
+      sheetOnPhone
       trigger={
         <Button
           kind="tertiary"

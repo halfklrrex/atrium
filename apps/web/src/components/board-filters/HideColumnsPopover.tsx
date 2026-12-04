@@ -6,6 +6,7 @@ import { getColumnUi } from '../../columns/registry';
 import type { BoardDoc } from '../../data';
 import { comparePositions } from '../../lib/positions';
 import { Popover } from '../Popover';
+import { useOpenOnRequest } from './sheet-request';
 import styles from './board-filters.module.css';
 import { useFilterStore, useHiddenColumnIds } from './filter-store';
 
@@ -16,6 +17,7 @@ import { useFilterStore, useHiddenColumnIds } from './filter-store';
 export function HideColumnsPopover({ board }: { board?: BoardDoc | null }) {
   const boardId = board?.id ?? '';
   const [open, setOpen] = useState(false);
+  useOpenOnRequest('hide', () => setOpen(true));
   const [search, setSearch] = useState('');
   const hiddenIds = useHiddenColumnIds(boardId);
 
@@ -39,6 +41,7 @@ export function HideColumnsPopover({ board }: { board?: BoardDoc | null }) {
       open={open}
       onClose={() => setOpen(false)}
       label="Hide columns"
+      sheetOnPhone
       trigger={
         <Button
           kind="tertiary"

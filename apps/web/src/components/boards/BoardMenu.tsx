@@ -1,10 +1,4 @@
-import {
-  canEditBoard,
-  canManageBoard,
-  columnsForSubitems,
-  resolveBoardRole,
-  type ColumnDef,
-} from '@atrium/shared';
+import { canEditBoard, canManageBoard, resolveBoardRole } from '@atrium/shared';
 import { Menu, MenuButton, MenuDivider, MenuItem, MenuTitle } from '@vibe/core';
 import {
   Archive,
@@ -25,27 +19,12 @@ import {
 } from '@vibe/icons';
 import { useMatch, useNavigate } from 'react-router';
 import { useAuth } from '../../auth/auth-context';
-import {
-  useBoardViews,
-  useBoards,
-  useFavorites,
-  useFolders,
-  useItems,
-  useWorkspace,
-  type BoardDoc,
-} from '../../data';
-import { usePersonOrTeamName } from '../../data/person-or-team-name';
-import { useBoardFilter, useHiddenColumnIds } from '../board-filters';
-import { buildColumnViews, buildGroupModels } from '../board-table/table-model';
-import { useTableStore } from '../board-table/table-store';
+import { useBoards, useFavorites, useFolders, useWorkspace, type BoardDoc } from '../../data';
 import { useUiStore } from '../AppShell/ui-store';
 import { FavoriteFilled } from './FavoriteStar';
 import { boardActions } from './board-actions';
-import { buildBoardCsvRows, type BoardCsvInput } from './board-export';
-import { runExport, type ExportFormat } from './export-run';
-import { buildBoardWorkbookData } from './workbook-data';
-
 import { canLeaveBoard } from './board-sharing';
+import { useBoardExport } from './use-board-export';
 import { folderChoices } from './folder-choices';
 import { idFromSlugParam, workspacePath } from '../../lib/paths';
 
@@ -113,12 +92,6 @@ function BoardMenuContent({
   const { data: boards } = useBoards(board.workspaceId, uid);
   const { data: folders } = useFolders(board.workspaceId);
   const { data: favorites } = useFavorites(uid);
-  const { data: items, loading: itemsLoading } = useItems(board.id);
-  const { data: views } = useBoardViews(board.id, uid);
-  const nameLookup = usePersonOrTeamName(board.workspaceId);
-  const { filterState } = useBoardFilter(board.id);
-  const viewHiddenIds = useHiddenColumnIds(board.id);
-  const search = useTableStore((s) => s.search);
 
   const role = resolveBoardRole(board, uid, workspace?.roles[uid]);
   const canEdit = canEditBoard(role);
@@ -132,45 +105,7 @@ function BoardMenuContent({
     }
   };
 
-  /** The rows and columns to export: the open view's (filters, search, hidden columns) or all. */
-  const exportInput = (): BoardCsvInput => {
-    const allColumns = buildColumnViews(board.columns);
-    const models = buildGroupModels({
-      groups: board.groups,
-      items,
-      columns: allColumns,
-      subColumns: buildColumnViews(columnsForSubitems(board) as ColumnDef[]),
-      search: exportOpenView ? search.trim() : '',
-      filterState: exportOpenView ? filterState : undefined,
-      userLookup: nameLookup,
-    });
-    return {
-      board,
-      items: models.flatMap((m) => m.items),
-      subitems: items.filter((i) => i.parentItemId !== null && i.parentItemId !== undefined),
-      columns: board.columns,
-      subColumns: columnsForSubitems(board),
-      hiddenColumnIds: exportOpenView ? viewHiddenIds : [],
-      groups: board.groups,
-      personNames: nameLookup,
-    };
-  };
-
-  const exportBoard = (format: ExportFormat) =>
-    runExport({
-      format,
-      boardName: board.name,
-      itemCount: items.length,
-      buildRows: () => buildBoardCsvRows(exportInput()),
-      buildWorkbook: () =>
-        buildBoardWorkbookData({
-          ...exportInput(),
-          boardName: board.name,
-          now: new Date(),
-          views,
-          allItems: items,
-        }),
-    });
+  const { exportBoard, itemsLoading } = useBoardExport(board, exportOpenView);
 
   return (
     <Menu id={`board-menu-${board.id}`} size="medium">
