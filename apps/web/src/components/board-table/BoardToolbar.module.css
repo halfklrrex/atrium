@@ -1,0 +1,11 @@
+/* Phone toolbar (below 768 px, the same width as useIsPhone): New item, spacer, then icon tools. */
+@media (width < 768px) {
+  /* The Person, Hide and Group by triggers live in the More sheet; their popovers still open as sheets. */
+  .phoneHidden {
+    display: none;
+  }
+
+  .toolbarSpacer {
+    flex: 1;
+  }
+}

@@ -8,6 +8,8 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useIsPhone } from '../../lib/use-media-query';
+import { BottomSheet } from '../BottomSheet';
 import { usePopupZIndex } from '../PopupLayer';
 import styles from './AnchoredPopup.module.css';
 
@@ -23,6 +25,8 @@ interface AnchoredPopupProps {
   className?: string;
   /** Extra width rule: `min-width` equals the anchor's width. */
   matchAnchorWidth?: boolean;
+  /** Open as a bottom sheet below 768 px instead of hanging from the anchor. */
+  sheetOnPhone?: boolean;
 }
 
 const GAP = 4;
@@ -44,7 +48,10 @@ export function AnchoredPopup({
   center = false,
   className,
   matchAnchorWidth = false,
+  sheetOnPhone = false,
 }: AnchoredPopupProps) {
+  const phone = useIsPhone();
+  const asSheet = sheetOnPhone && phone;
   const panelRef = useRef<HTMLDivElement>(null);
   const layer = usePopupZIndex();
   const [style, setStyle] = useState<CSSProperties>({ visibility: 'hidden' });
@@ -54,7 +61,7 @@ export function AnchoredPopup({
   });
 
   useLayoutEffect(() => {
-    if (!anchor) return;
+    if (!anchor || asSheet) return;
     const place = () => {
       const panel = panelRef.current;
       if (!panel) return;
@@ -86,9 +93,11 @@ export function AnchoredPopup({
       window.removeEventListener('scroll', schedule, true);
       observer.disconnect();
     };
-  }, [anchor, center, matchAnchorWidth]);
+  }, [anchor, center, matchAnchorWidth, asSheet]);
 
   useEffect(() => {
+    // A sheet closes itself (backdrop, Escape).
+    if (asSheet) return;
     const onPointerDown = (event: MouseEvent) => {
       const target = event.target as Node | null;
       if (!target) return;
@@ -108,9 +117,16 @@ export function AnchoredPopup({
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [anchor]);
+  }, [anchor, asSheet]);
 
   if (!anchor) return null;
+  if (asSheet) {
+    return (
+      <BottomSheet label={label ?? 'Options'} onClose={onClose}>
+        {children}
+      </BottomSheet>
+    );
+  }
   return createPortal(
     <div
       ref={panelRef}

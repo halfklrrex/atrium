@@ -9,6 +9,7 @@ import type { BoardDoc } from '../../data/model';
 import { useTeamLookup, useWorkspaceTeams } from '../../data/teams';
 import { Popover } from '../Popover';
 import styles from './board-filters.module.css';
+import { ToolButton } from './ToolButton';
 import { isOrderable, useBoardFilter } from './filter-store';
 
 const EMPTY_COLUMNS: readonly ColumnDef[] = [];
@@ -99,18 +100,16 @@ export function AdvancedFilterPopover({ board, userLookup }: AdvancedFilterPopov
       open={open}
       onClose={() => setOpen(false)}
       label="Filter board items"
+      sheetOnPhone
       trigger={
-        <Button
-          kind="tertiary"
-          size="small"
-          leftIcon={Filter}
-          className={classNames(conditionCount > 0 && styles.activeButton)}
+        <ToolButton
+          icon={Filter}
+          label="Filter"
+          text="Filter"
+          count={conditionCount}
+          active={conditionCount > 0}
           onClick={() => setOpen((v) => !v)}
-          aria-label="Filter"
-        >
-          Filter
-          {conditionCount > 0 ? <span className={styles.badge}>{conditionCount}</span> : null}
-        </Button>
+        />
       }
     >
       <div className={classNames(styles.popoverPanel, styles.filterPanel)}>

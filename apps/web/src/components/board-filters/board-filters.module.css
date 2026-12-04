@@ -252,3 +252,27 @@
   gap: var(--space-8);
   color: var(--primary-text-color);
 }
+
+.iconTool {
+  position: relative;
+  display: inline-flex;
+}
+
+.iconBadge {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  pointer-events: none;
+}
+
+/* A phone shows the popovers as bottom sheets: fill the sheet instead of the desktop widths. */
+@media (width < 768px) {
+  .filterPanel,
+  .sortPanel,
+  .personPanel,
+  .groupByPanel,
+  .hidePanel {
+    width: auto;
+    max-width: none;
+  }
+}
