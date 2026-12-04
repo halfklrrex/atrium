@@ -40,6 +40,8 @@ interface TableCellProps {
   active: boolean;
   /** This cell's editor is open. */
   editing: boolean;
+  /** Phone row: the cell is drawn as a rounded pill (Status), not full-bleed. */
+  pill?: boolean;
 }
 
 /** One value cell: the type's display, plus its editor while it is being edited. */
@@ -50,6 +52,7 @@ export const TableCell = memo(function TableCell({
   highlight,
   active,
   editing,
+  pill = false,
 }: TableCellProps) {
   const env = useTableEnv();
   const ref = useRef<HTMLDivElement>(null);
@@ -202,6 +205,7 @@ export const TableCell = memo(function TableCell({
         styles.cell,
         (active || editing) && styles.cellActive,
         bulkOutlined && styles.cellBulk,
+        pill && styles.cellPill,
       )}
       data-cell={`${itemId}:${columnId}`}
       aria-selected={active || editing}

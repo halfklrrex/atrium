@@ -26,10 +26,13 @@ import {
   type Ref,
 } from 'react';
 import type { ItemDoc } from '../../data';
+import { UNKNOWN_PERSON_NAME, useUserLookup } from '../../data/members-store';
+import { DELETED_TEAM_NAME, useTeamLookup } from '../../data/teams';
 import { positionAfterAll } from '../../lib/positions';
 import { dragProps } from './drag-props';
 import { Highlight } from './Highlight';
 import { openItem, openItemFull } from './open-item';
+import { firstColumnOfType, phoneMetaLine } from './phone-meta';
 import { tableActions } from './table-actions';
 import { isRowDone, useTableEnv } from './table-env';
 import { NAME_COLUMN, visibleRowIds } from './table-model';
@@ -244,6 +247,9 @@ export function ItemRowBody({
   const [menuReady, setMenuReady] = useState(false);
   const done = isRowDone(item, env.columns);
   const { className: extraClass, ...restProps } = rowProps ?? {};
+  // Phone: Item, a meta line and the first Status column only; the rest lives in the side panel.
+  const phone = env.phone === true;
+  const phoneStatus = phone ? firstColumnOfType(env.columns, 'status') : undefined;
 
   return (
     <div
@@ -258,6 +264,7 @@ export function ItemRowBody({
         styles.row,
         styles.tinted,
         subitem && styles.subitemRow,
+        phone && styles.phoneRow,
         selected && styles.rowSelected,
         overlay && styles.rowLifted,
         extraClass,
@@ -307,7 +314,7 @@ export function ItemRowBody({
           onToggleExpand={onToggleExpand}
         />
       </div>
-      {env.columns.map((column) => (
+      {(phone ? (phoneStatus ? [phoneStatus] : []) : env.columns).map((column) => (
         <TableCell
           key={column.def.id}
           item={item}
@@ -316,9 +323,10 @@ export function ItemRowBody({
           highlight={term}
           active={activeColumn === column.def.id}
           editing={editingColumn === column.def.id}
+          pill={phone}
         />
       ))}
-      <div className={styles.filler} role="gridcell" />
+      {phone ? null : <div className={styles.filler} role="gridcell" />}
     </div>
   );
 }
@@ -380,20 +388,23 @@ function NameCell({
         {renaming && env.canEdit ? (
           <NameEditor item={item} />
         ) : (
-          <button
-            type="button"
-            className={styles.nameText}
-            onClick={() => {
-              useTableStore.getState().setActive({ itemId: item.id, columnId: NAME_COLUMN });
-              if (!overlay) openItem(env.boardId, item.id);
-            }}
-            onDoubleClick={() => {
-              if (!env.canEdit || overlay) return;
-              useTableStore.getState().setRenamingItem(item.id);
-            }}
-          >
-            <Highlight text={item.name} term={term} />
-          </button>
+          <div className={styles.nameStack}>
+            <button
+              type="button"
+              className={styles.nameText}
+              onClick={() => {
+                useTableStore.getState().setActive({ itemId: item.id, columnId: NAME_COLUMN });
+                if (!overlay) openItem(env.boardId, item.id);
+              }}
+              onDoubleClick={() => {
+                if (!env.canEdit || overlay) return;
+                useTableStore.getState().setRenamingItem(item.id);
+              }}
+            >
+              <Highlight text={item.name} term={term} />
+            </button>
+            {env.phone ? <PhoneMeta item={item} /> : null}
+          </div>
         )}
         {!subitem && subitemCount > 0 && !renaming ? (
           <button
@@ -406,7 +417,7 @@ function NameCell({
             {subitemCount}
           </button>
         ) : null}
-        {renaming ? null : (
+        {renaming || env.phone ? null : (
           <Tooltip content="Open item" position="top">
             <button
               type="button"
@@ -419,31 +430,45 @@ function NameCell({
           </Tooltip>
         )}
       </div>
-      <div className={styles.bubble} role="gridcell">
-        <button
-          type="button"
-          className={styles.bubbleButton}
-          aria-label={
-            updatesCount > 0
-              ? `Updates for ${item.name} (${updatesCount})`
-              : `Updates for ${item.name}`
-          }
-          onClick={() => openItem(env.boardId, item.id, { tab: 'updates' })}
-        >
-          {updatesCount > 0 ? (
-            <span className={styles.bubbleWithCount}>
-              <Update aria-hidden="true" />
-              <span className={styles.bubbleBadge} aria-hidden="true">
-                {updatesCount > 9 ? '9+' : updatesCount}
+      {env.phone ? null : (
+        <div className={styles.bubble} role="gridcell">
+          <button
+            type="button"
+            className={styles.bubbleButton}
+            aria-label={
+              updatesCount > 0
+                ? `Updates for ${item.name} (${updatesCount})`
+                : `Updates for ${item.name}`
+            }
+            onClick={() => openItem(env.boardId, item.id, { tab: 'updates' })}
+          >
+            {updatesCount > 0 ? (
+              <span className={styles.bubbleWithCount}>
+                <Update aria-hidden="true" />
+                <span className={styles.bubbleBadge} aria-hidden="true">
+                  {updatesCount > 9 ? '9+' : updatesCount}
+                </span>
               </span>
-            </span>
-          ) : (
-            <AddUpdate aria-hidden="true" />
-          )}
-        </button>
-      </div>
+            ) : (
+              <AddUpdate aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      )}
     </>
   );
+}
+
+/** The second line of a phone row: first People value, then first Date value (omitting empties). */
+function PhoneMeta({ item }: { item: ItemDoc }) {
+  const env = useTableEnv();
+  const userLookup = useUserLookup();
+  const teamLookup = useTeamLookup();
+  const line = phoneMetaLine(item, env.columns, {
+    person: (uid) => userLookup(uid)?.name ?? UNKNOWN_PERSON_NAME,
+    team: (id) => teamLookup(id)?.name ?? DELETED_TEAM_NAME,
+  });
+  return line ? <span className={styles.nameMeta}>{line}</span> : null;
 }
 
 /** Inline rename of an item: Enter or blur saves, Escape cancels. */

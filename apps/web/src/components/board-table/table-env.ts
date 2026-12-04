@@ -34,6 +34,8 @@ export interface TableEnv {
   /** Live reads for actions that need current data without making rows re-render. */
   getModels: () => GroupModel[];
   getItems: () => ItemDoc[];
+  /** Phone width (below 768 px): rows are Item, one meta line and a Status pill (MOB-2). */
+  phone?: boolean;
   /** The scrolling element (virtualisation and keyboard scrolling). */
   scrollElement: HTMLElement | null;
   /**

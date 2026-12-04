@@ -167,10 +167,12 @@ export const GroupBlock = memo(function GroupBlock({ model, term, dragDisabled }
                   </span>
                 </div>
               </div>
-              {env.columns.map((column) => (
-                <SummaryCell key={column.def.id} column={column} items={items} />
-              ))}
-              <div />
+              {env.phone
+                ? null
+                : env.columns.map((column) => (
+                    <SummaryCell key={column.def.id} column={column} items={items} />
+                  ))}
+              {env.phone ? null : <div />}
             </div>
           </div>
         </div>
@@ -207,7 +209,7 @@ export const GroupBlock = memo(function GroupBlock({ model, term, dragDisabled }
           </div>
 
           <div ref={setBodyRef} role="grid" aria-label={`${group.title} items`}>
-            <HeaderRow group={group} itemIds={items.map((i) => i.id)} />
+            {env.phone ? null : <HeaderRow group={group} itemIds={items.map((i) => i.id)} />}
             <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
               {items.length > VIRTUALIZE_AFTER && !printing ? (
                 <VirtualRows
@@ -233,7 +235,7 @@ export const GroupBlock = memo(function GroupBlock({ model, term, dragDisabled }
               )}
             </SortableContext>
             {!model.synthetic ? <AddItemRow group={group} items={all} /> : null}
-            <SummaryRow group={group} items={items} />
+            {env.phone ? null : <SummaryRow group={group} items={items} />}
           </div>
         </>
       )}
@@ -324,7 +326,7 @@ function VirtualRows({
     estimateSize: (index) => {
       const item = items[index]!;
       const open = autoExpanded.has(item.id) || expanded.has(item.id);
-      return estimateEntryHeight(open, subitemsByParent.get(item.id)?.length ?? 0);
+      return estimateEntryHeight(open, subitemsByParent.get(item.id)?.length ?? 0, env.phone);
     },
     overscan: OVERSCAN,
     scrollMargin: margin,
@@ -336,7 +338,7 @@ function VirtualRows({
   // below are pushed down at once instead of waiting for each row's own resize callback.
   useLayoutEffect(() => {
     virtualizer.measure();
-  }, [virtualizer, expanded, autoExpanded, subitemsByParent]);
+  }, [virtualizer, expanded, autoExpanded, subitemsByParent, env.phone]);
 
   return (
     <div

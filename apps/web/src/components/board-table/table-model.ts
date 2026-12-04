@@ -41,13 +41,22 @@ export const VIRTUALIZE_AFTER = 50;
 /** Estimated heights (px) of virtualised rows, used until a mounted row is measured. */
 export const ITEM_ROW_ESTIMATE = 36;
 export const SUBITEM_ROW_ESTIMATE = 32;
+/** Phone widths: the row is two lines (--atrium-table-phone-row-height) and the add row a tap target. */
+export const PHONE_ROW_ESTIMATE = 56;
+export const PHONE_ADD_ROW_ESTIMATE = 44;
 
 /**
  * Estimated height of an item's entry in a virtualised group: the row, and when its subitem block
  * is open also the block's header, one row per subitem and "+ Add subitem". A row's real height
  * is measured once mounted; a good estimate keeps the rows below it from jumping.
  */
-export function estimateEntryHeight(open: boolean, subitemCount: number): number {
+export function estimateEntryHeight(open: boolean, subitemCount: number, phone = false): number {
+  if (phone) {
+    // Phone rows are two lines (no header in the block): rows plus the "+ Add subitem" row.
+    return (
+      PHONE_ROW_ESTIMATE + (open ? PHONE_ROW_ESTIMATE * subitemCount + PHONE_ADD_ROW_ESTIMATE : 0)
+    );
+  }
   return ITEM_ROW_ESTIMATE + (open ? SUBITEM_ROW_ESTIMATE * (2 + subitemCount) : 0);
 }
 
