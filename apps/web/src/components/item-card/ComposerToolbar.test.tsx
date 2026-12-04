@@ -54,7 +54,7 @@ describe('ComposerToolbar', () => {
       'Italic',
       'Underline',
       'Strikethrough',
-      'Text colour and highlight',
+      'Text color and highlight',
       'Font size',
       'Numbered list',
       'Bulleted list',
@@ -122,8 +122,8 @@ describe('ComposerToolbar', () => {
 
   it('opens the text colour popup', async () => {
     render(<Harness />);
-    await userEvent.click(tool('Text colour and highlight'));
-    expect(tool('Text colour and highlight')).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(tool('Text color and highlight'));
+    expect(tool('Text color and highlight')).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('flips the text direction', async () => {
@@ -180,11 +180,11 @@ describe('ComposerToolbar', () => {
     await userEvent.click(tool('Alignment'));
     const menu = await screen.findByRole('menu', { name: 'Alignment' });
     expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(3);
-    await userEvent.click(within(menu).getByRole('menuitemradio', { name: 'Align centre' }));
+    await userEvent.click(within(menu).getByRole('menuitemradio', { name: 'Align center' }));
     expect(firstBlock().attrs).toMatchObject({ align: 'center' });
 
     await userEvent.click(tool('Alignment'));
-    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Align centre' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Align center' }));
     expect(firstBlock().attrs).toMatchObject({ align: null });
   });
 

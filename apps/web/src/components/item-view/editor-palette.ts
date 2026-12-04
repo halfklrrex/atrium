@@ -19,7 +19,7 @@ export const COLOR_KEYS = [
 export type ColorKey = (typeof COLOR_KEYS)[number];
 
 export const COLOR_LABELS: Record<ColorKey, string> = {
-  grey: 'Grey',
+  grey: 'Gray',
   red: 'Red',
   orange: 'Orange',
   yellow: 'Yellow',

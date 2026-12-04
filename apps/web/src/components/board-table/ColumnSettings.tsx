@@ -383,8 +383,8 @@ function ButtonSettingsEditor({
         />
       </label>
       <div className={popups.field}>
-        <span className={popups.fieldLabel}>Button colour</span>
-        <div className={popups.palette} role="radiogroup" aria-label="Button colour">
+        <span className={popups.fieldLabel}>Button color</span>
+        <div className={popups.palette} role="radiogroup" aria-label="Button color">
           {GROUP_COLORS.map((swatch) => {
             const selected = swatch.hex.toLowerCase() === color.toLowerCase();
             return (

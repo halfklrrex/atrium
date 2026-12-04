@@ -573,7 +573,7 @@ describe('Timeline settings panel', () => {
     expect(currentViewState('b1').timeline?.columnId).toBe('due');
     expect(isViewDirty(useFilterStore.getState().views[viewKey('b1', 'tv')])).toBe(true);
 
-    const color = panel.getByRole('combobox', { name: 'Colour items by' });
+    const color = panel.getByRole('combobox', { name: 'Color items by' });
     expect(
       within(color)
         .getAllByRole('option')
@@ -590,7 +590,7 @@ describe('Timeline settings panel', () => {
       ['Show group summary', 'showGroupSummary'],
       ['Show today indication', 'showToday'],
       ['Show weekends', 'showWeekends'],
-      ['Show colour legend', 'showLegend'],
+      ['Show color legend', 'showLegend'],
     ] as const) {
       await userEvent.click(panel.getByRole('checkbox', { name: label }));
       expect(currentViewState('b1').timeline?.[key]).toBe(false);
@@ -613,7 +613,7 @@ describe('Timeline settings panel', () => {
   it('shows "Group" for a colour column that no longer exists', async () => {
     open({ colorBy: 'gone' });
     const panel = await openPanel();
-    expect(panel.getByRole('combobox', { name: 'Colour items by' })).toHaveValue('');
+    expect(panel.getByRole('combobox', { name: 'Color items by' })).toHaveValue('');
   });
 });
 

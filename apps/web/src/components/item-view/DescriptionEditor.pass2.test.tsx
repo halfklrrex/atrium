@@ -90,10 +90,10 @@ describe('text colour and highlight', () => {
     act(() => {
       editorOf().commands.selectAll();
     });
-    await user.click(screen.getByRole('button', { name: 'Text colour and highlight' }));
-    const popup = await screen.findByRole('dialog', { name: 'Colours' });
+    await user.click(screen.getByRole('button', { name: 'Text color and highlight' }));
+    const popup = await screen.findByRole('dialog', { name: 'Colors' });
     await user.click(
-      within(within(popup).getByRole('group', { name: 'Text colour' })).getByRole('button', {
+      within(within(popup).getByRole('group', { name: 'Text color' })).getByRole('button', {
         name: 'Red',
       }),
     );
@@ -105,11 +105,11 @@ describe('text colour and highlight', () => {
     act(() => {
       editorOf().commands.selectAll();
     });
-    await user.click(screen.getByRole('button', { name: 'Text colour and highlight' }));
-    const second = await screen.findByRole('dialog', { name: 'Colours' });
+    await user.click(screen.getByRole('button', { name: 'Text color and highlight' }));
+    const second = await screen.findByRole('dialog', { name: 'Colors' });
     // The current text colour is marked.
     expect(
-      within(within(second).getByRole('group', { name: 'Text colour' })).getByRole('button', {
+      within(within(second).getByRole('group', { name: 'Text color' })).getByRole('button', {
         name: 'Red',
       }),
     ).toHaveAttribute('aria-pressed', 'true');
@@ -131,10 +131,10 @@ describe('text colour and highlight', () => {
     act(() => {
       editorOf().commands.selectAll();
     });
-    await user.click(screen.getByRole('button', { name: 'Text colour and highlight' }));
-    const popup = await screen.findByRole('dialog', { name: 'Colours' });
+    await user.click(screen.getByRole('button', { name: 'Text color and highlight' }));
+    const popup = await screen.findByRole('dialog', { name: 'Colors' });
     await user.click(
-      within(within(popup).getByRole('group', { name: 'Text colour' })).getByRole('button', {
+      within(within(popup).getByRole('group', { name: 'Text color' })).getByRole('button', {
         name: 'Default',
       }),
     );
@@ -504,8 +504,8 @@ describe('description images', () => {
     expect(at('Image')).toBeLessThan(at('Emoji'));
     expect(at('Emoji')).toBeLessThan(at('More'));
     expect(at('Text style: Normal text')).toBeLessThan(at('Font: Default'));
-    expect(at('Strikethrough')).toBeLessThan(at('Text colour and highlight'));
-    expect(at('Text colour and highlight')).toBeLessThan(at('Bulleted list'));
+    expect(at('Strikethrough')).toBeLessThan(at('Text color and highlight'));
+    expect(at('Text color and highlight')).toBeLessThan(at('Bulleted list'));
   });
 });
 

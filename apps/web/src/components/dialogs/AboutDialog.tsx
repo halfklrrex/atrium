@@ -33,7 +33,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
               >
                 CC-BY 4.0
               </a>
-              . Converted to a colour font for Atrium.
+              . Converted to a color font for Atrium.
             </p>
             <ul className={styles.aboutLinks}>
               <li>

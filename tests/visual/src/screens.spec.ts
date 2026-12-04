@@ -548,8 +548,8 @@ for (const theme of ['light', 'dark'] as const) {
     test('board: description colour popover open', async ({ page }) => {
       await fullViewReady(page);
       await descriptionEditor(page).getByText('blocked').dblclick();
-      await page.getByRole('button', { name: 'Text colour and highlight' }).click();
-      await expect(page.getByRole('dialog', { name: 'Colours' })).toBeVisible();
+      await page.getByRole('button', { name: 'Text color and highlight' }).click();
+      await expect(page.getByRole('dialog', { name: 'Colors' })).toBeVisible();
       await shoot(page, `item-colour-popover-${theme}`);
     });
 

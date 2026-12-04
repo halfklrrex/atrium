@@ -32,7 +32,7 @@ function Swatch({ label, pressed, className, onPick, children }: SwatchProps) {
 }
 
 /**
- * Two rows of swatches, "Text colour" and "Highlight", each with a "Default" / "None" swatch.
+ * Two rows of swatches, "Text color" and "Highlight", each with a "Default" / "None" swatch.
  * Names are tooltips and aria-labels, and the current colour is marked.
  */
 export function ColorPopup({
@@ -53,10 +53,10 @@ export function ColorPopup({
     onClose();
   };
   return (
-    <AnchoredPopup anchor={anchor} onClose={onClose} label="Colours">
+    <AnchoredPopup anchor={anchor} onClose={onClose} label="Colors">
       <div className={styles.swatchPopup}>
-        <div className={styles.swatchSection} role="group" aria-label="Text colour">
-          <span className={styles.swatchTitle}>Text colour</span>
+        <div className={styles.swatchSection} role="group" aria-label="Text color">
+          <span className={styles.swatchTitle}>Text color</span>
           <div className={styles.swatchRow}>
             <Swatch
               label="Default"

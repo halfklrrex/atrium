@@ -86,7 +86,7 @@ export function putWithProgress(
         ? resolve()
         : reject(new Error(`Upload failed (${xhr.status})`));
     xhr.onerror = () => reject(new Error('Upload failed'));
-    xhr.onabort = () => reject(new Error('Upload cancelled'));
+    xhr.onabort = () => reject(new Error('Upload canceled'));
     xhr.send(file);
   });
 }

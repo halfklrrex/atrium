@@ -54,3 +54,10 @@
   --atrium-automation-soon-bg: var(--allgrey-background-color);
   --atrium-automation-card-icon-fg: var(--primary-text-color);
 }
+
+/* Touch screens and phone widths: no text under 12px (MOB-2). Desktop with a mouse is unchanged. */
+@media (pointer: coarse), (max-width: 767px) {
+  :root {
+    --atrium-automation-badge-font: 600 12px/18px var(--font-family);
+  }
+}

@@ -400,7 +400,7 @@ export function DescriptionToolbar({
       id: 'color',
       group: 2,
       button: {
-        label: 'Text colour and highlight',
+        label: 'Text color and highlight',
         Icon: TextColorIcon,
         active: Boolean(state.textColor),
         popup: true,

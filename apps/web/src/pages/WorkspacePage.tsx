@@ -229,7 +229,7 @@ export function WorkspacePage() {
               className={styles.empty}
               illustration={<EmptyWorkspace />}
               title="This workspace is empty"
-              body="Create a board to start planning, or add a folder to organise them."
+              body="Create a board to start planning, or add a folder to organize them."
               primaryAction={{
                 label: 'Create board',
                 disabled: !canCreateBoards,

@@ -102,7 +102,7 @@ export function PrivacyTab() {
             </a>
           </li>
           <li className={styles.row}>
-            <span className={styles.rowTitle}>Version, licence and notices</span>
+            <span className={styles.rowTitle}>Version, license and notices</span>
             <Button kind="tertiary" onClick={() => openDialog({ type: 'about' })}>
               About Atrium
             </Button>
