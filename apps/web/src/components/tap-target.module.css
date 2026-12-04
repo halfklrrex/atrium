@@ -1,0 +1,17 @@
+/*
+ * Shared touch hit area (MOB-2). `composes: hit from '../tap-target.module.css'` on a control gives
+ * it an invisible ::after box of at least var(--atrium-tap-target), centered on the control.
+ * Only on coarse pointers and phone widths, so a mouse on a desktop sees no change at all.
+ * `:where()` keeps the specificity at zero, so a host that is already absolute or sticky keeps it.
+ */
+@media (pointer: coarse), (max-width: 767px) {
+  :where(.hit) {
+    position: relative;
+  }
+
+  .hit::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, calc((100% - var(--atrium-tap-target)) / 2));
+  }
+}

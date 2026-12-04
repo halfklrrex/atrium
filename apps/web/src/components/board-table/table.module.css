@@ -58,6 +58,7 @@
 }
 
 .chevron {
+  composes: hit from '../tap-target.module.css';
   display: inline-grid;
   flex: none;
   place-items: center;
@@ -320,6 +321,7 @@
 }
 
 .openButton {
+  composes: hit from '../tap-target.module.css';
   display: none;
   flex: none;
   align-items: center;
@@ -587,6 +589,7 @@
 }
 
 .resize {
+  composes: hit from '../tap-target.module.css';
   position: absolute;
   inset-block: 0;
   inset-inline-end: calc(var(--atrium-table-resize-handle) / -2);
@@ -646,6 +649,7 @@
 /* ---- Checkbox ---- */
 
 .checkbox {
+  composes: hit from '../tap-target.module.css';
   display: inline-grid;
   place-items: center;
   width: var(--atrium-table-checkbox);
@@ -1315,4 +1319,34 @@
   composes: atrium-scroll from global;
   max-height: calc(100dvh - var(--space-64));
   overflow-y: auto;
+}
+
+/* Touch targets (MOB-2): controls whose visible box stays small get the shared hit area above; the
+ * menu buttons grow to the tap target. Rows, header, check and add columns grow through the
+ * variables in table-tokens.css. Mouse pointers on desktop never match. */
+@media (pointer: coarse), (max-width: 767px) {
+  .subBlock {
+    --atrium-table-row-height: var(--atrium-tap-target);
+    --atrium-table-header-height: var(--atrium-tap-target);
+  }
+
+  /* The add button sits above the cell's bottom border, so the row is one border taller. */
+  .addRow {
+    height: calc(var(--atrium-table-row-height) + var(--border-width));
+  }
+
+  .headerMenu {
+    inset-inline-end: calc(var(--atrium-table-resize-handle) / 2 + var(--space-2));
+  }
+
+  .toolbar button,
+  .headerMenu > button,
+  .rowMenu > button {
+    min-width: var(--atrium-tap-target);
+    min-height: var(--atrium-tap-target);
+  }
+
+  .searchBox {
+    height: var(--atrium-tap-target);
+  }
 }
