@@ -30,6 +30,7 @@ import {
 import { useAuth } from '../../auth/auth-context';
 import { useItems, useUserLookup, useWorkspace, type BoardDoc, type ItemDoc } from '../../data';
 import { isWeekend, todayIso, weekdayOf } from '../../lib/date-grid';
+import { useIsPhone } from '../../lib/use-media-query';
 import {
   useActiveViewId,
   useBoardFilter,
@@ -38,7 +39,15 @@ import {
   viewKey,
 } from '../board-filters';
 import { addItemOnDay } from '../board-date-views/add-item-on-day';
-import { ColorLegend, DateViewEmpty } from '../board-date-views/DateViewParts';
+import { statusColumns } from '../board-date-views/date-view-model';
+import {
+  ColorLegend,
+  DateViewEmpty,
+  PhoneDateControls,
+  PhoneItemCard,
+  type DateViewAction,
+} from '../board-date-views/DateViewParts';
+import { cardLabel } from '../board-kanban/kanban-model';
 import { BoardToolbar } from '../board-table/BoardToolbar';
 import { isColumnReadOnlyForUser } from '../board-table/derived';
 import { openItemFull } from '../board-table/open-item';
@@ -114,8 +123,11 @@ export interface TimelineViewProps {
   renderOverlay?: (args: TimelineOverlayArgs) => ReactNode;
   /** A replacement for the Timeline settings panel (the Gantt adds its own options). */
   renderSettings?: (args: TimelinePanelArgs) => ReactNode;
-  /** Extra toolbar controls after the zoom (the Gantt's baseline and critical-path toggles). */
-  extraControls?: ReactNode;
+  /**
+   * Extra toolbar toggles after the zoom (the Gantt's baseline and critical-path). Buttons in the
+   * toolbar, and entries of the "..." menu on a phone.
+   */
+  extraActions?: readonly DateViewAction[];
 }
 
 /** The Timeline view: toolbar with the zoom, a lane per group on a day axis, and the settings panel. */
@@ -124,7 +136,7 @@ export function TimelineView({
   kind = 'timeline',
   renderOverlay,
   renderSettings,
-  extraControls,
+  extraActions,
 }: TimelineViewProps) {
   const title = kind === 'gantt' ? 'Gantt' : 'Timeline';
   const { user } = useAuth();
@@ -168,6 +180,8 @@ export function TimelineView({
   const search = useDeferredValue(useTableStore((s) => s.search)).trim();
   const [patches, setPatches] = useState<Readonly<Record<string, unknown>>>({});
   const today = useMemo(() => todayIso(), []);
+  const phone = useIsPhone();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const settingsOpen = useTimelineUi((s) => s.settingsOpen[uiKey] ?? false);
   const paneHidden = useTimelineUi((s) => s.paneHidden[uiKey] ?? false);
@@ -319,7 +333,7 @@ export function TimelineView({
   }, []);
   useLayoutEffect(() => {
     if (windowed) measureWindow();
-  }, [windowed, measureWindow]);
+  }, [windowed, measureWindow, phone]);
 
   const onScroll = () => {
     const element = scrollRef.current;
@@ -335,7 +349,34 @@ export function TimelineView({
 
   // ---- Toolbar
   const zoom = settings.zoom;
-  const controls = ready ? (
+  const setZoom = (value: string) =>
+    useFilterStore.getState().setTypeSettings(boardId, kind, {
+      zoom: value === 'days' || value === 'months' ? value : 'weeks',
+    });
+  const toggleSettings = () => useTimelineUi.getState().setSettingsOpen(uiKey, !settingsOpen);
+  const phoneActions: DateViewAction[] = [
+    ...(extraActions ?? []),
+    {
+      id: 'collapse',
+      label: allCollapsed ? 'Expand all groups' : 'Collapse all groups',
+      disabled: !model || model.lanes.length === 0,
+      onSelect: toggleAll,
+    },
+    { id: 'settings', label: `${title} settings`, onSelect: toggleSettings },
+  ];
+  const controls = !ready ? null : phone ? (
+    <PhoneDateControls
+      zoomLabel={`${title} zoom`}
+      zoom={zoom}
+      zoomOptions={(Object.keys(ZOOM_LABELS) as TimelineZoom[]).map((z) => ({
+        value: z,
+        label: ZOOM_LABELS[z],
+      }))}
+      onZoom={setZoom}
+      onToday={() => centreOnToday(true)}
+      actions={phoneActions}
+    />
+  ) : (
     <>
       <span className={styles.divider} role="separator" aria-orientation="vertical" />
       <Button kind="secondary" size="small" onClick={() => centreOnToday(true)}>
@@ -345,14 +386,7 @@ export function TimelineView({
         className={styles.zoomSelect}
         aria-label={`${title} zoom`}
         value={zoom}
-        onChange={(event) =>
-          useFilterStore.getState().setTypeSettings(boardId, kind, {
-            zoom:
-              event.target.value === 'days' || event.target.value === 'months'
-                ? event.target.value
-                : 'weeks',
-          })
-        }
+        onChange={(event) => setZoom(event.target.value)}
       >
         {(Object.keys(ZOOM_LABELS) as TimelineZoom[]).map((z) => (
           <option key={z} value={z}>
@@ -360,21 +394,43 @@ export function TimelineView({
           </option>
         ))}
       </select>
-      {extraControls}
+      {extraActions?.map((action) => (
+        <Button
+          key={action.id}
+          kind={action.active ? 'primary' : 'secondary'}
+          size="small"
+          aria-pressed={action.active}
+          onClick={action.onSelect}
+        >
+          {action.label}
+        </Button>
+      ))}
     </>
-  ) : null;
+  );
 
-  const trailing = (
+  // On a phone the settings gear is an entry of the "..." menu.
+  const trailing = phone ? null : (
     <Button
       kind="tertiary"
       size="small"
       aria-label={`${title} settings`}
       aria-expanded={settingsOpen}
-      onClick={() => useTimelineUi.getState().setSettingsOpen(uiKey, !settingsOpen)}
+      onClick={toggleSettings}
     >
       <Settings aria-hidden="true" />
     </Button>
   );
+
+  // ---- Phone: tapping a bar shows its card (no drag on a phone); Open goes to the item.
+  const statusColumn = useMemo(() => statusColumns(columns)[0] ?? null, [columns]);
+  const selectedBar = useMemo(() => {
+    if (!phone || !selectedId || !model) return null;
+    for (const lane of model.lanes) {
+      const bar = lane.bars.find((b) => b.item.id === selectedId);
+      if (bar) return bar;
+    }
+    return null;
+  }, [phone, selectedId, model]);
 
   return (
     <div className={styles.root}>
@@ -389,7 +445,7 @@ export function TimelineView({
         trailing={trailing}
       />
       <div className={styles.main}>
-        <div className={styles.column}>
+        <div className={classNames(styles.column, selectedBar && styles.columnCard)}>
           <div className={styles.scroll} ref={scrollRef} onScroll={onScroll}>
             {loading ? (
               <div className={styles.empty} role="status">
@@ -411,6 +467,8 @@ export function TimelineView({
                 settings={settings}
                 paneHidden={paneHidden}
                 allCollapsed={allCollapsed}
+                phone={phone}
+                selectedId={selectedBar ? selectedId : null}
                 canWrite={canWrite}
                 isDateColumn={column.def.type !== 'timeline'}
                 title={title}
@@ -423,7 +481,7 @@ export function TimelineView({
                 onToggleAll={toggleAll}
                 onToggleLane={toggleLane}
                 onTogglePane={() => useTimelineUi.getState().setPaneHidden(uiKey, !paneHidden)}
-                onOpen={(id) => openItemFull(boardId, id)}
+                onOpen={(id) => (phone ? setSelectedId(id) : openItemFull(boardId, id))}
                 onCommit={commit}
               />
             )}
@@ -435,6 +493,15 @@ export function TimelineView({
           ) : null}
           {ready && settings.showLegend ? <ColorLegend entries={model.legend} /> : null}
         </div>
+        {selectedBar ? (
+          <PhoneItemCard
+            name={selectedBar.name}
+            dates={dragRangeText(selectedBar.from, selectedBar.to)}
+            status={statusColumn ? cardLabel(selectedBar.item, statusColumn) : null}
+            onOpen={() => openItemFull(boardId, selectedBar.item.id)}
+            onClose={() => setSelectedId(null)}
+          />
+        ) : null}
         {settingsOpen
           ? (() => {
               const panel: TimelinePanelArgs = {
@@ -459,6 +526,8 @@ interface TimelineGridProps {
   settings: TimelineViewSettings;
   paneHidden: boolean;
   allCollapsed: boolean;
+  phone: boolean;
+  selectedId: string | null;
   canWrite: boolean;
   isDateColumn: boolean;
   title: string;
@@ -478,6 +547,8 @@ function TimelineGrid({
   settings,
   paneHidden,
   allCollapsed,
+  phone,
+  selectedId,
   canWrite,
   isDateColumn,
   title,
@@ -511,7 +582,7 @@ function TimelineGrid({
     >
       <div className={styles.headerRow}>
         <div className={styles.corner}>
-          {paneHidden ? null : (
+          {paneHidden || phone ? null : (
             <Button
               kind="tertiary"
               size="small"
@@ -522,19 +593,21 @@ function TimelineGrid({
               {allCollapsed ? 'Expand all' : 'Collapse all'}
             </Button>
           )}
-          <Button
-            kind="tertiary"
-            size="small"
-            aria-label={paneHidden ? 'Show group names' : 'Hide group names'}
-            aria-pressed={paneHidden}
-            onClick={onTogglePane}
-          >
-            {paneHidden ? (
-              <NavigationChevronRight aria-hidden="true" />
-            ) : (
-              <NavigationChevronLeft aria-hidden="true" />
-            )}
-          </Button>
+          {phone ? null : (
+            <Button
+              kind="tertiary"
+              size="small"
+              aria-label={paneHidden ? 'Show group names' : 'Hide group names'}
+              aria-pressed={paneHidden}
+              onClick={onTogglePane}
+            >
+              {paneHidden ? (
+                <NavigationChevronRight aria-hidden="true" />
+              ) : (
+                <NavigationChevronLeft aria-hidden="true" />
+              )}
+            </Button>
+          )}
         </div>
         <div className={styles.axisHeader}>
           <div className={styles.axisRow}>
@@ -592,6 +665,8 @@ function TimelineGrid({
             win={win}
             model={model}
             paneHidden={paneHidden}
+            phone={phone}
+            selectedId={selectedId}
             canWrite={canWrite}
             isDateColumn={isDateColumn}
             preview={preview}
@@ -610,6 +685,8 @@ interface LaneProps {
   win: ReturnType<typeof windowLanes>[number];
   model: TimelineModel;
   paneHidden: boolean;
+  phone: boolean;
+  selectedId: string | null;
   canWrite: boolean;
   isDateColumn: boolean;
   preview: TimelineGridProps['preview'];
@@ -622,6 +699,8 @@ function Lane({
   win,
   model,
   paneHidden,
+  phone,
+  selectedId,
   canWrite,
   isDateColumn,
   preview,
@@ -690,8 +769,10 @@ function Lane({
                       bar={bar}
                       topRow={lane.summaryRows + bar.row}
                       dayWidth={model.dayWidth}
-                      canWrite={canWrite}
-                      resizable={canWrite && !isDateColumn}
+                      phone={phone}
+                      selected={selectedId === bar.item.id}
+                      canWrite={canWrite && !phone}
+                      resizable={canWrite && !phone && !isDateColumn}
                       preview={preview}
                       onOpen={onOpen}
                       onCommit={onCommit}
@@ -708,6 +789,9 @@ interface BarProps {
   bar: TimelineBar;
   topRow: number;
   dayWidth: number;
+  /** Below 768 px: the name sits above the bar, a tap selects it and nothing drags. */
+  phone: boolean;
+  selected: boolean;
   canWrite: boolean;
   resizable: boolean;
   preview: TimelineGridProps['preview'];
@@ -715,7 +799,18 @@ interface BarProps {
   onCommit: TimelineGridProps['onCommit'];
 }
 
-function Bar({ bar, topRow, dayWidth, canWrite, resizable, preview, onOpen, onCommit }: BarProps) {
+function Bar({
+  bar,
+  topRow,
+  dayWidth,
+  phone,
+  selected,
+  canWrite,
+  resizable,
+  preview,
+  onOpen,
+  onCommit,
+}: BarProps) {
   const [drag, setDrag] = useState<{ kind: DragKind; k: number } | null>(null);
   const press = useRef<{
     kind: DragKind;
@@ -805,7 +900,8 @@ function Bar({ bar, topRow, dayWidth, canWrite, resizable, preview, onOpen, onCo
       className={classNames(
         styles.bar,
         bar.tone === 'light' ? styles.barLight : styles.barDark,
-        bar.labelOutside && styles.barOutside,
+        bar.labelOutside && !phone && styles.barOutside,
+        selected && styles.barSelected,
         bar.continuesBefore && styles.barContinuesBefore,
         bar.continuesAfter && styles.barContinuesAfter,
         drag && styles.barDragging,
@@ -834,9 +930,15 @@ function Bar({ bar, topRow, dayWidth, canWrite, resizable, preview, onOpen, onCo
       onPointerCancel={() => finish(true)}
     >
       <span className={styles.barFill}>
-        {bar.labelOutside ? null : <span className={styles.barText}>{bar.name}</span>}
+        {bar.labelOutside || phone ? null : <span className={styles.barText}>{bar.name}</span>}
       </span>
-      {bar.labelOutside ? <span className={styles.barLabel}>{bar.name}</span> : null}
+      {phone ? (
+        <span className={styles.barName} aria-hidden="true">
+          {bar.name}
+        </span>
+      ) : bar.labelOutside ? (
+        <span className={styles.barLabel}>{bar.name}</span>
+      ) : null}
       {resizable && !bar.continuesBefore ? (
         <span
           className={classNames(styles.handle, styles.handleStart)}

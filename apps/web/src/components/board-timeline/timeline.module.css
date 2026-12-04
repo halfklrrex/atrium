@@ -418,6 +418,25 @@
   text-overflow: ellipsis;
 }
 
+/* Phone: the name sits on its own line above the bar, never inside it. */
+.barName {
+  position: absolute;
+  bottom: 100%;
+  inset-inline-start: 0;
+  max-width: var(--atrium-timeline-name-max-phone);
+  overflow: hidden;
+  color: var(--primary-text-color);
+  font: var(--atrium-timeline-name-font-phone);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.barSelected {
+  outline: var(--atrium-focus-ring);
+  outline-offset: var(--border-width);
+}
+
 /* A bar narrower than its name is a small square, with the name after it. */
 .barLabel {
   position: absolute;
@@ -566,6 +585,47 @@
     z-index: var(--atrium-z-chrome);
     inset-block: 0;
     inset-inline-end: 0;
+  }
+}
+
+/*
+ * Phone (below 768 px): the lane-name pane is gone so the chart takes the whole width, each row is
+ * tall enough for the bar's name above it, and bars neither drag nor resize (a tap selects).
+ */
+@media (width < 768px) {
+  .scroll {
+    --atrium-timeline-row-height: var(--atrium-timeline-row-height-phone);
+  }
+
+  .content,
+  .contentPaneHidden {
+    --tl-pane-width: var(--atrium-timeline-pane-phone);
+  }
+
+  .corner,
+  .laneName {
+    display: none;
+  }
+
+  .columnCard {
+    padding-block-end: var(--atrium-timeline-card-clearance);
+  }
+
+  /* Let a swipe over a bar scroll the chart. */
+  .bar {
+    touch-action: pan-x pan-y;
+    cursor: pointer;
+  }
+
+  /* An invisible 44 px hit area around the 24 px bar and its name line. */
+  .bar::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, calc((100% - var(--atrium-tap-target)) / 2));
+  }
+
+  .handle {
+    display: none;
   }
 }
 

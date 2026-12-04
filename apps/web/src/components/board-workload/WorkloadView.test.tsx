@@ -153,3 +153,32 @@ describe('WorkloadView', () => {
     expect(screen.getByText(/Add a People column/)).toBeInTheDocument();
   });
 });
+
+const phoneQuery = () => {
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: query === '(width < 768px)',
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList,
+  );
+};
+
+describe('WorkloadView on a phone', () => {
+  beforeEach(phoneQuery);
+
+  it('keeps the person names, collapses the toolbar and moves the settings into the menu', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    // A hidden names pane on a larger screen must not hide the names here.
+    useTimelineUi.setState({ paneHidden: { 'b1:': true } });
+    open();
+    expect(screen.getByRole('rowheader', { name: /Avery Quinn/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Workload settings' })).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Workload zoom' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Workload settings' }));
+    expect(screen.getByRole('complementary', { name: 'Workload settings' })).toBeInTheDocument();
+  });
+});

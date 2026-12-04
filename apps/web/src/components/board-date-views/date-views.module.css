@@ -71,3 +71,117 @@
   border-radius: var(--border-radius-big);
   background: var(--atrium-calendar-pill-default);
 }
+
+/* ---- Phone toolbar and the bottom card (below 768 px; the components render only there) ---- */
+
+.phoneSelect {
+  box-sizing: border-box;
+  min-width: var(--atrium-calendar-select-width);
+  height: var(--atrium-tap-target);
+  padding: 0 var(--space-8);
+  border: var(--border-width) var(--border-style) var(--ui-border-color);
+  border-radius: var(--border-radius-small);
+  background: var(--primary-background-color);
+  color: var(--primary-text-color);
+  font: var(--atrium-calendar-day-font);
+}
+
+.phoneSelect:focus-visible {
+  border-color: var(--primary-color);
+  outline: 0;
+}
+
+.phoneMenu {
+  display: flex;
+  flex-direction: column;
+  min-width: var(--atrium-calendar-select-width);
+  padding: var(--space-4);
+}
+
+.phoneMenuItem {
+  display: flex;
+  gap: var(--space-16);
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--atrium-tap-target);
+  padding: var(--space-4) var(--space-12);
+  border: 0;
+  border-radius: var(--border-radius-small);
+  background: transparent;
+  color: var(--primary-text-color);
+  font: var(--atrium-calendar-day-font);
+  text-align: start;
+  cursor: pointer;
+}
+
+.phoneMenuItem:hover,
+.phoneMenuItem:focus-visible {
+  background: var(--primary-background-hover-color);
+  outline: 0;
+}
+
+.phoneMenuItem:disabled {
+  color: var(--disabled-text-color);
+  cursor: default;
+}
+
+.phoneMenuOn {
+  color: var(--primary-color);
+  font-weight: var(--font-weight-bold);
+}
+
+.phoneCard {
+  position: fixed;
+  z-index: var(--atrium-z-batch);
+  inset-block-end: 0;
+  inset-inline: var(--atrium-safe-left) var(--atrium-safe-right);
+  display: flex;
+  gap: var(--space-8);
+  align-items: center;
+  box-sizing: border-box;
+  padding: var(--space-12) var(--space-12) calc(var(--space-12) + var(--atrium-safe-bottom));
+  border-start-start-radius: var(--border-radius-big);
+  border-start-end-radius: var(--border-radius-big);
+  background: var(--primary-background-color);
+  box-shadow: var(--box-shadow-medium);
+}
+
+.phoneCard button {
+  min-width: var(--atrium-tap-target);
+  min-height: var(--atrium-tap-target);
+}
+
+.phoneCardText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.phoneCardName {
+  overflow: hidden;
+  color: var(--primary-text-color);
+  font: var(--atrium-timeline-lane-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.phoneCardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+  color: var(--secondary-text-color);
+  font: var(--atrium-timeline-header-font);
+}
+
+.phoneChip {
+  padding: 0 var(--space-8);
+  border-radius: var(--border-radius-small);
+  color: var(--atrium-timeline-bar-text-dark);
+}
+
+.phoneChip[data-tone='light'] {
+  color: var(--atrium-timeline-bar-text-light);
+}
