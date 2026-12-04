@@ -1,0 +1,100 @@
+name: Backup check
+
+# OPS5 PR 4. Read-only weekly check of the backup setup of the Firestore database atrium-1 and the
+# Storage bucket. It changes nothing in Google Cloud. A red run emails the repository owner through
+# GitHub's normal notifications. See docs/runbooks/backup-and-restore.md, section "The backup check".
+# It signs in exactly like deploy.yml (Workload Identity Federation, repo variables, no secrets).
+on:
+  schedule:
+    - cron: '0 5 * * 1' # Mondays 05:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # lets the job request an OIDC token for Workload Identity Federation
+
+jobs:
+  backup-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PROJECT: atrium-board
+      DATABASE: atrium-1
+      LOCATION: eur3
+      BUCKET: atrium-board.firebasestorage.app
+      MAX_BACKUP_AGE_HOURS: '30'
+      MIN_SOFT_DELETE_SECONDS: '2592000' # 30 days (owner step O4)
+      GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+      GCP_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+    steps:
+      - name: Check configuration
+        run: |
+          if [ -z "$GCP_WIF_PROVIDER" ] || [ -z "$GCP_DEPLOY_SERVICE_ACCOUNT" ]; then
+            echo "::error title=Backup check cannot run::Repo variables GCP_WIF_PROVIDER and GCP_DEPLOY_SERVICE_ACCOUNT must both be set (docs/DEPLOY.md)."
+            exit 1
+          fi
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Daily backup schedule exists
+        run: |
+          set -euo pipefail
+          out=$(gcloud firestore backups schedules list --database="$DATABASE" --project="$PROJECT" --format=json)
+          echo "$out" | jq -r '.[] | "schedule: \(.name) retention=\(.retention) \(if .dailyRecurrence then "daily" else "weekly" end)"'
+          n=$(echo "$out" | jq 'length')
+          if [ "$n" -lt 1 ]; then
+            echo "::error title=No backup schedule::$DATABASE has no scheduled backups."
+            exit 1
+          fi
+
+      - name: Newest backup is READY and recent
+        run: |
+          set -euo pipefail
+          out=$(gcloud firestore backups list --location="$LOCATION" --project="$PROJECT" --format=json)
+          newest=$(echo "$out" | jq -r --arg db "projects/$PROJECT/databases/$DATABASE" \
+            '[.[] | select(.database == $db and .state == "READY")] | sort_by(.snapshotTime) | last | .snapshotTime // empty')
+          if [ -z "$newest" ]; then
+            echo "::error title=No READY backup::No READY backup of $DATABASE in $LOCATION."
+            exit 1
+          fi
+          age_hours=$(( ( $(date -u +%s) - $(date -u -d "$newest" +%s) ) / 3600 ))
+          echo "newest READY backup: $newest (${age_hours}h old, limit ${MAX_BACKUP_AGE_HOURS}h)"
+          if [ "$age_hours" -gt "$MAX_BACKUP_AGE_HOURS" ]; then
+            echo "::error title=Backup too old::Newest backup of $DATABASE is ${age_hours}h old (limit ${MAX_BACKUP_AGE_HOURS}h)."
+            exit 1
+          fi
+
+      - name: PITR and delete protection are on
+        run: |
+          set -euo pipefail
+          out=$(gcloud firestore databases describe --database="$DATABASE" --project="$PROJECT" --format=json)
+          pitr=$(echo "$out" | jq -r '.pointInTimeRecoveryEnablement')
+          dp=$(echo "$out" | jq -r '.deleteProtectionState')
+          echo "pointInTimeRecoveryEnablement=$pitr deleteProtectionState=$dp"
+          status=0
+          if [ "$pitr" != "POINT_IN_TIME_RECOVERY_ENABLED" ]; then
+            echo "::error title=PITR is off::$DATABASE has $pitr (owner step O2)."
+            status=1
+          fi
+          if [ "$dp" != "DELETE_PROTECTION_ENABLED" ]; then
+            echo "::error title=Delete protection is off::$DATABASE has $dp (owner step O1)."
+            status=1
+          fi
+          exit $status
+
+      - name: Storage soft delete is at least 30 days
+        run: |
+          set -euo pipefail
+          out=$(gcloud storage buckets describe "gs://$BUCKET" --format=json)
+          secs=$(echo "$out" | jq -r '.soft_delete_policy.retentionDurationSeconds // .softDeletePolicy.retentionDurationSeconds // "0"')
+          echo "soft delete retention: ${secs}s (minimum ${MIN_SOFT_DELETE_SECONDS}s)"
+          if [ "$secs" -lt "$MIN_SOFT_DELETE_SECONDS" ]; then
+            echo "::error title=Soft delete too short::gs://$BUCKET keeps deleted files ${secs}s (owner step O4)."
+            exit 1
+          fi
