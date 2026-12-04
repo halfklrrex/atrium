@@ -25,6 +25,7 @@ import { useAuth } from '../../auth/auth-context';
 import { useItemActivity, type ActivityState } from '../../data/activity';
 import type { BoardDoc, ItemDoc, ItemUpdateDoc } from '../../data';
 import { useBoard, useItems, useWorkspace } from '../../data/hooks';
+import { useIsPhone } from '../../lib/use-media-query';
 import { updateItemName, useItem, useItemUpdates } from '../../data/updates';
 import { ActivityFeed } from '../activity/ActivityFeed';
 import { openItemFull } from '../board-table/open-item';
@@ -40,6 +41,7 @@ import { ItemFilesTab } from './ItemFilesTab';
 import { ItemKeyBar } from './ItemKeyBar';
 import { ItemOverview } from './ItemOverview';
 import { selectKeyBarColumns } from './item-panel-layout';
+import { PinnedUpdateBar } from './PinnedUpdateBar';
 import { UpdatesFeed } from './UpdatesFeed';
 
 /** The tabs in order. */
@@ -258,6 +260,7 @@ function PanelBody({
   activity,
   activityColumns,
 }: PanelBodyProps) {
+  const isPhone = useIsPhone();
   const storeSetTab = useItemCardStore((s) => s.setTab);
   // One-shot hand-offs into Updates ("Write an update..." and the teaser): they last until the
   // next tab change, so coming back to Updates later doesn't steal focus or scroll.
@@ -382,6 +385,7 @@ function PanelBody({
             canManage={boardRole === 'owner'}
             focusUpdateId={oneShot?.focusUpdateId}
             autoFocusComposer={oneShot?.composer === true}
+            hideComposer={isPhone}
           />
         )}
 
@@ -408,6 +412,15 @@ function PanelBody({
           />
         )}
       </div>
+
+      {isPhone && activeTab === 'updates' ? (
+        <PinnedUpdateBar
+          key={item.id}
+          boardId={board.id}
+          itemId={item.id}
+          defaultOpen={oneShot?.composer === true}
+        />
+      ) : null}
 
       {activeTab === 'overview' ? (
         <footer className={styles.footer}>

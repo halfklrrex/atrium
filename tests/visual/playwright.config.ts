@@ -57,6 +57,7 @@ export default defineConfig({
         '**/mobile-screens.spec.ts',
         '**/mobile-phone-row.spec.ts',
         '**/mobile-date-views.spec.ts',
+        '**/mobile-item-view.spec.ts',
       ],
     },
     {

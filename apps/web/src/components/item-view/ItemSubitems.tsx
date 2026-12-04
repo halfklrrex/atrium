@@ -1,12 +1,15 @@
-import { Add, Open } from '@vibe/icons';
+import { Add, NavigationChevronDown, NavigationChevronRight, Open } from '@vibe/icons';
 import { Tooltip } from '@vibe/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ItemDoc } from '../../data';
 import { comparePositions, positionAfterAll } from '../../lib/positions';
+import { useIsPhone } from '../../lib/use-media-query';
 import { tableActions, type TableCtx } from '../board-table/table-actions';
 import type { ColumnView } from '../board-table/table-model';
 import { InlineEdit } from '../InlineEdit';
+import { subitemSummary } from '../item-card/item-panel-layout';
 import { ItemCell } from './ItemCell';
+import { subitemsDoneLabel, subitemsRowLabel } from './phone-item';
 import styles from './ItemView.module.css';
 
 const DOUBLE_CLICK_MS = 250;
@@ -24,6 +27,8 @@ interface ItemSubitemsProps {
   canEdit: boolean;
   /** Open a subitem's own full page. */
   onOpen: (subitemId: string) => void;
+  /** Phone only: start with the list open (deep link to the Subitems section). */
+  defaultExpanded?: boolean;
 }
 
 /** A compact list of the item's subitems: name plus the subitem columns, and "+ Add subitem". */
@@ -35,7 +40,12 @@ export function ItemSubitems({
   ctx,
   canEdit,
   onOpen,
+  defaultExpanded = false,
 }: ItemSubitemsProps) {
+  // On a phone the list is one collapsed row ("3 subitems", chevron) until tapped.
+  const phone = useIsPhone();
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const showBody = !phone || expanded;
   const [renamingId, setRenamingId] = useState<string | null>(null);
   // A double click renames; the single click that starts it must not open the page first.
   const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -53,6 +63,15 @@ export function ItemSubitems({
     () => items.filter((i) => i.parentItemId === parent.id).sort(comparePositions),
     [items, parent.id],
   );
+  const summary = useMemo(
+    () => subitemSummary(items, parent.id, subColumns),
+    [items, parent.id, subColumns],
+  );
+  // A phone row keeps the name and the status; the other columns live on the subitem's own page.
+  const cellColumns = useMemo(
+    () => (phone ? subColumns.filter((c) => c.def.type === 'status').slice(0, 1) : subColumns),
+    [phone, subColumns],
+  );
   const [draft, setDraft] = useState('');
   const [adding, setAdding] = useState(false);
 
@@ -65,10 +84,29 @@ export function ItemSubitems({
 
   return (
     <section id="item-view-subitems" className={styles.section} aria-label="Subitems">
-      <h3 className={styles.sectionTitle}>
-        Subitems{subitems.length > 0 ? ` (${subitems.length})` : ''}
-      </h3>
-      {subitems.length > 0 ? (
+      {phone ? (
+        <button
+          type="button"
+          className={styles.phoneRow}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded ? (
+            <NavigationChevronDown aria-hidden="true" className={styles.phoneRowChevron} />
+          ) : (
+            <NavigationChevronRight aria-hidden="true" className={styles.phoneRowChevron} />
+          )}
+          <span className={styles.phoneRowLabel}>{subitemsRowLabel(subitems.length)}</span>
+          <span className={styles.phoneRowMeta}>
+            {subitemsDoneLabel(summary.total, summary.done)}
+          </span>
+        </button>
+      ) : (
+        <h3 className={styles.sectionTitle}>
+          Subitems{subitems.length > 0 ? ` (${subitems.length})` : ''}
+        </h3>
+      )}
+      {!showBody ? null : subitems.length > 0 ? (
         <ul className={styles.subitems}>
           {subitems.map((sub) => (
             <li key={sub.id} className={styles.subitem}>
@@ -123,7 +161,7 @@ export function ItemSubitems({
                 </Tooltip>
               </div>
               <div className={styles.subitemCells}>
-                {subColumns.map((column) => (
+                {cellColumns.map((column) => (
                   <div key={column.def.id} className={styles.subitemCellWrap}>
                     <span className={styles.subitemCellLabel}>{column.def.title}</span>
                     <ItemCell item={sub} column={column} ctx={subCtx} canEdit={canEdit} />
@@ -136,7 +174,7 @@ export function ItemSubitems({
       ) : (
         <p className={styles.muted}>No subitems yet.</p>
       )}
-      {canEdit ? (
+      {showBody && canEdit ? (
         adding ? (
           <input
             className={styles.addInput}

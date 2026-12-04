@@ -11,6 +11,9 @@
   --atrium-item-panel-progress-height: 6px; /* subitems bar */
   --atrium-item-panel-progress-width: 96px; /* subitems bar */
   --atrium-item-panel-composer-stub-height: 36px; /* "Write an update..." line */
+  --atrium-item-view-phone-header-height: 56px; /* phone item view: Back, title, menu */
+  --atrium-item-view-phone-row-height: 52px; /* phone item view: field and subitems rows */
+  --atrium-item-view-phone-bar-height: 48px; /* pinned "Write an update..." bar */
 }
 
 /* Touch screens and phone widths: no text under 12px (MOB-2). Desktop with a mouse is unchanged. */

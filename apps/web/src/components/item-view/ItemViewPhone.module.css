@@ -1,0 +1,122 @@
+/* The full item view below 768 px (MOB-2 chunk 7). Desktop and tablet use ItemView.module.css only. */
+.header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-block-size: var(--atrium-item-view-phone-header-height);
+  padding-inline: var(--space-4) var(--space-4);
+  padding-block-start: var(--atrium-safe-top);
+  border-block-end: var(--border-width) solid var(--layout-border-color);
+}
+
+.tapButton {
+  flex: none;
+  min-inline-size: var(--atrium-tap-target);
+  min-block-size: var(--atrium-tap-target);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: var(--atrium-item-panel-title-font-narrow);
+  color: var(--primary-text-color);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tabs {
+  flex: none;
+  padding-inline: var(--space-8);
+  border-block-end: var(--border-width) solid var(--layout-border-color);
+}
+
+.tabs [role='tab'] {
+  min-block-size: var(--atrium-tap-target);
+}
+
+.scroll {
+  composes: atrium-scroll atrium-scroll-inset from global;
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding: var(--space-8) var(--space-16) var(--space-16);
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Field rows: label left, value right, at least 52 px high. */
+.fields :global(dl) {
+  gap: 0;
+}
+
+.fields :global(dl) > div {
+  min-block-size: var(--atrium-item-view-phone-row-height);
+  border-block-end: var(--border-width) solid var(--layout-border-color);
+}
+
+.moreRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-block-size: var(--atrium-item-view-phone-row-height);
+  padding: 0;
+  border: 0;
+  border-block-end: var(--border-width) solid var(--layout-border-color);
+  background: transparent;
+  color: var(--primary-color);
+  font: var(--font-text2-normal);
+  text-align: start;
+  cursor: pointer;
+}
+
+.moreChevron {
+  flex: none;
+  width: var(--space-16);
+  height: var(--space-16);
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+/* A long description scrolls in a short box so the updates feed stays near the top. */
+.description {
+  --atrium-item-panel-desc-max-lines: 4;
+}
+
+.blockTitle {
+  margin: 0;
+  font: var(--atrium-item-card-tab-font);
+  font-weight: var(--font-weight-bold);
+  color: var(--primary-text-color);
+}
+
+.editorFallback {
+  min-height: var(--atrium-doc-editor-min-height);
+  border: var(--border-width) solid var(--layout-border-color);
+  border-radius: var(--border-radius-8);
+}
+
+.updates {
+  margin-inline: calc(var(--space-16) * -1);
+}
+
+.requiredSummary {
+  margin: 0;
+  font: var(--atrium-meta-font);
+  color: var(--secondary-text-color);
+}
