@@ -1,6 +1,7 @@
 import { Dialog, DialogContentContainer, Icon, IconButton, Menu, MenuItem } from '@vibe/core';
 import { Archive, Close, Delete, Download, Duplicate, MoveArrowRight } from '@vibe/icons';
 import { forwardRef, type ComponentPropsWithoutRef, useMemo } from 'react';
+import { useIsPhone } from '../../lib/use-media-query';
 import { buildBoardCsvRows, type BoardCsvInput } from '../boards/board-export';
 import { runExport, type ExportFormat } from '../boards/export-run';
 import { buildBoardWorkbookData } from '../boards/workbook-data';
@@ -30,6 +31,7 @@ const BatchAction = forwardRef<HTMLButtonElement, BatchActionProps>(function Bat
 /** monday's floating bar for the selected items: count, group dots and the batch actions. */
 export function BatchBar() {
   const env = useTableEnv();
+  const phone = useIsPhone();
   const selected = useTableStore((s) => s.selected);
   const clear = useTableStore((s) => s.clearSelection);
 
@@ -102,89 +104,101 @@ export function BatchBar() {
   };
 
   return (
-    <div className={styles.batch} data-print="hide">
-      <div className={styles.batchCard} role="region" aria-label="Selected items">
-        <span className={styles.batchCount} aria-hidden="true">
-          {items.length}
-        </span>
-        <span>{items.length === 1 ? 'Item selected' : 'Items selected'}</span>
-        <span className={styles.batchDots} aria-hidden="true">
-          {groupColors.map((g) => (
-            <span key={g.id} className={styles.batchDot} style={{ backgroundColor: g.color }} />
-          ))}
-        </span>
-        <span className={styles.batchDivider} />
-        <span className={styles.batchActions}>
-          {env.canEdit ? (
-            <>
-              <BatchAction
-                icon={Duplicate}
-                label="Duplicate"
-                onClick={() =>
-                  void tableActions
-                    .duplicateItems(
-                      ctx,
-                      items,
-                      (g) => env.getModels().find((m) => m.group.id === g)?.all ?? [],
-                    )
-                    .then(clear)
-                }
-              />
-            </>
-          ) : null}
-          {exportButton}
-          {env.canEdit ? (
-            <>
-              <BatchAction
-                icon={Archive}
-                label="Archive"
-                onClick={() =>
-                  void tableActions.retireItems(ctx, ids, 'archived').then(afterAction)
-                }
-              />
-              <BatchAction
-                icon={Delete}
-                label="Delete"
-                onClick={() => void tableActions.retireItems(ctx, ids, 'deleted').then(afterAction)}
-              />
-              <Dialog
-                showTrigger={['click']}
-                hideTrigger={['clickoutside', 'esckey', 'onContentClick']}
-                position="top-start"
-                moveBy={{ main: 0, secondary: 0 }}
-                content={
-                  <DialogContentContainer>
-                    <Menu id="batch-move-menu" size="medium">
-                      {env.groups.map((group) => (
-                        <MenuItem
-                          key={group.id}
-                          title={group.title}
-                          onClick={() => {
-                            const target =
-                              env.getModels().find((m) => m.group.id === group.id)?.all ?? [];
-                            void tableActions
-                              .moveItemsToGroup(ctx, items, group.id, target)
-                              .then(clear);
-                          }}
-                        />
-                      ))}
-                    </Menu>
-                  </DialogContentContainer>
-                }
-              >
-                <BatchAction icon={MoveArrowRight} label="Move to" aria-haspopup="menu" />
-              </Dialog>
-            </>
-          ) : null}
-          <IconButton
-            icon={Close}
-            size="small"
-            kind="tertiary"
-            aria-label="Clear selection"
-            onClick={clear}
-          />
-        </span>
+    <>
+      {/* Phones pin the bar to the bottom of the screen (fixed); this keeps the last rows clear of it. */}
+      <div className={styles.batchSpacer} data-print="hide" aria-hidden="true" />
+      <div className={styles.batch} data-print="hide">
+        <div className={styles.batchCard} role="region" aria-label="Selected items">
+          <span className={styles.batchCount} aria-hidden="true">
+            {items.length}
+          </span>
+          <span className={styles.batchLabel}>
+            {items.length === 1 ? 'Item selected' : 'Items selected'}
+          </span>
+          <span className={styles.batchLabelShort} aria-hidden="true">
+            selected
+          </span>
+          <span className={styles.batchDots} aria-hidden="true">
+            {groupColors.map((g) => (
+              <span key={g.id} className={styles.batchDot} style={{ backgroundColor: g.color }} />
+            ))}
+          </span>
+          <span className={styles.batchDivider} />
+          <span className={styles.batchActions}>
+            {env.canEdit ? (
+              <>
+                <BatchAction
+                  icon={Duplicate}
+                  label="Duplicate"
+                  onClick={() =>
+                    void tableActions
+                      .duplicateItems(
+                        ctx,
+                        items,
+                        (g) => env.getModels().find((m) => m.group.id === g)?.all ?? [],
+                      )
+                      .then(clear)
+                  }
+                />
+              </>
+            ) : null}
+            {exportButton}
+            {env.canEdit ? (
+              <>
+                <BatchAction
+                  icon={Archive}
+                  label="Archive"
+                  onClick={() =>
+                    void tableActions.retireItems(ctx, ids, 'archived').then(afterAction)
+                  }
+                />
+                <BatchAction
+                  icon={Delete}
+                  label="Delete"
+                  className={`${styles.batchAction} ${styles.batchActionDanger}`}
+                  onClick={() =>
+                    void tableActions.retireItems(ctx, ids, 'deleted').then(afterAction)
+                  }
+                />
+                <Dialog
+                  showTrigger={['click']}
+                  hideTrigger={['clickoutside', 'esckey', 'onContentClick']}
+                  position="top-start"
+                  moveBy={{ main: 0, secondary: 0 }}
+                  content={
+                    <DialogContentContainer>
+                      <Menu id="batch-move-menu" size="medium">
+                        {env.groups.map((group) => (
+                          <MenuItem
+                            key={group.id}
+                            title={group.title}
+                            onClick={() => {
+                              const target =
+                                env.getModels().find((m) => m.group.id === group.id)?.all ?? [];
+                              void tableActions
+                                .moveItemsToGroup(ctx, items, group.id, target)
+                                .then(clear);
+                            }}
+                          />
+                        ))}
+                      </Menu>
+                    </DialogContentContainer>
+                  }
+                >
+                  <BatchAction icon={MoveArrowRight} label="Move to" aria-haspopup="menu" />
+                </Dialog>
+              </>
+            ) : null}
+            <IconButton
+              icon={Close}
+              size={phone ? 'large' : 'small'}
+              kind="tertiary"
+              aria-label="Clear selection"
+              onClick={clear}
+            />
+          </span>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

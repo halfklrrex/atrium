@@ -68,6 +68,7 @@
   --atrium-table-batch-bottom: var(--space-24);
   --atrium-table-batch-height: 48px;
   --atrium-table-batch-dot: 10px;
+  --atrium-table-batch-target: 44px; /* phone bar: minimum touch target */
   --atrium-table-focus-outline: 1px solid var(--primary-color);
 
   /* Bulk-edit column highlight ring: matches the active cell outline (1px), owner decision 2026-11-07. */
