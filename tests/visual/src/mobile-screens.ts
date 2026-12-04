@@ -229,7 +229,8 @@ export const MOBILE_SCREENS: MobileScreen[] = [
       await page.goto(`/boards/${IDS.roadmap}/views/${CALENDAR_VIEW}`);
       await appReady(page);
       await expect(page.getByRole('grid', { name: 'October 2026' })).toBeVisible();
-      await expect(page.locator('[data-item]').first()).toBeVisible();
+      // A phone month shows dots, not pills (MOB-2).
+      await expect(page.locator('[data-dot]').first()).toBeVisible();
     },
   },
   {

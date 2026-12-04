@@ -31,6 +31,7 @@ import {
 import { useAuth } from '../../auth/auth-context';
 import { useItems, useUserLookup, useWorkspace, type BoardDoc, type ItemDoc } from '../../data';
 import { WEEKDAY_NAMES, fullDateLabel, parseIsoDay, todayIso } from '../../lib/date-grid';
+import { useIsPhone } from '../../lib/use-media-query';
 import {
   useActiveViewId,
   useBoardFilter,
@@ -46,6 +47,7 @@ import { tableActions, type TableCtx } from '../board-table/table-actions';
 import { buildColumnViews } from '../board-table/table-model';
 import { useTableStore } from '../board-table/table-store';
 import { useDeepStable } from '../board-table/useDeepStable';
+import { cardLabel } from '../board-kanban/kanban-model';
 import { useItemViewStore } from '../item-view/item-view-store';
 import { addItemOnDay } from '../board-date-views/add-item-on-day';
 import { ColorLegend, DateViewEmpty } from '../board-date-views/DateViewParts';
@@ -57,6 +59,7 @@ import {
   laneCapacity,
   planMove,
   resolveCalendarColumn,
+  resolveColorColumn,
   shiftAnchor,
   type CalendarPatches,
   type CalendarSegment,
@@ -64,6 +67,7 @@ import {
 } from './calendar-model';
 import { useCalendarUi } from './calendar-store';
 import { CalendarSettingsPopover } from './CalendarSettingsPopover';
+import { dayDots, dayListEntries, nextSelection, visibleSelection } from './day-list';
 import styles from './calendar.module.css';
 
 /** Bars per cell until the real cell height is known (jsdom, first paint). */
@@ -312,6 +316,26 @@ export function CalendarView({ board }: CalendarViewProps) {
   };
 
   const mode = settings.mode;
+
+  // ---- Phone month: dots in the cells, the tapped day's items in a list under the grid.
+  const phoneMonth = useIsPhone() && mode === 'month';
+  const [pickedDay, setPickedDay] = useState<string | null>(null);
+  const selectedDay = phoneMonth ? visibleSelection(pickedDay, days) : null;
+  const colorColumn = useMemo(
+    () => resolveColorColumn(columns, settings.colorBy),
+    [columns, settings.colorBy],
+  );
+  const chipFor = useCallback(
+    (segment: CalendarSegment): string | null =>
+      colorColumn
+        ? (cardLabel(segment.item, colorColumn)?.label ?? null)
+        : (groupDefs.find((g) => g.id === segment.item.groupId)?.title ?? null),
+    [colorColumn, groupDefs],
+  );
+  const selectedSegments = selectedDay
+    ? (model?.weeks.find((w) => w.days.includes(selectedDay))?.perDay[selectedDay] ?? [])
+    : [];
+
   const periodControls = model ? (
     <>
       <span className={styles.divider} role="separator" aria-orientation="vertical" />
@@ -415,21 +439,43 @@ export function CalendarView({ board }: CalendarViewProps) {
                   </div>
                 ))}
               </div>
-              {model.weeks.map((week) => (
-                <WeekRow
-                  key={week.days[0]}
-                  week={week}
-                  today={todayIso()}
-                  dragOff={!canWrite}
-                  canAdd={canWrite}
-                  tabDay={tabDay}
-                  onFocusDay={setFocusDay}
-                  onKeyDown={onGridKeyDown}
-                  onAdd={(day) => void addOnDay(day)}
-                  onOpen={(id) => openItemFull(boardId, id)}
-                />
-              ))}
+              {model.weeks.map((week) =>
+                phoneMonth ? (
+                  <PhoneWeekRow
+                    key={week.days[0]}
+                    week={week}
+                    today={todayIso()}
+                    selectedDay={selectedDay}
+                    tabDay={tabDay}
+                    onFocusDay={setFocusDay}
+                    onKeyDown={onGridKeyDown}
+                    onSelect={(day) => setPickedDay((current) => nextSelection(current, day))}
+                  />
+                ) : (
+                  <WeekRow
+                    key={week.days[0]}
+                    week={week}
+                    today={todayIso()}
+                    dragOff={!canWrite}
+                    canAdd={canWrite}
+                    tabDay={tabDay}
+                    onFocusDay={setFocusDay}
+                    onKeyDown={onGridKeyDown}
+                    onAdd={(day) => void addOnDay(day)}
+                    onOpen={(id) => openItemFull(boardId, id)}
+                  />
+                ),
+              )}
             </div>
+            {selectedDay ? (
+              <PhoneDayList
+                day={selectedDay}
+                entries={dayListEntries(selectedSegments, chipFor)}
+                canAdd={canWrite}
+                onAdd={() => void addOnDay(selectedDay)}
+                onOpen={(id) => openItemFull(boardId, id)}
+              />
+            ) : null}
           </DndContext>
         )}
         {model ? <ColorLegend entries={model.legend} /> : null}
@@ -693,5 +739,137 @@ function Pill({
     >
       <span className={styles.pillText}>{segment.text}</span>
     </div>
+  );
+}
+
+interface PhoneWeekRowProps {
+  week: CalendarWeek;
+  today: string;
+  selectedDay: string | null;
+  tabDay: string | undefined;
+  onFocusDay: (day: string) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLElement>, day: string) => void;
+  onSelect: (day: string) => void;
+}
+
+/** A phone month row: every day is one tap target with up to three dots and a "+N" count. */
+function PhoneWeekRow({
+  week,
+  today,
+  selectedDay,
+  tabDay,
+  onFocusDay,
+  onKeyDown,
+  onSelect,
+}: PhoneWeekRowProps) {
+  return (
+    <div
+      className={classNames(styles.week, styles.weekPhone)}
+      role="row"
+      style={{ '--calendar-columns': week.days.length } as CSSProperties}
+    >
+      {week.days.map((day) => {
+        const { dots, more } = dayDots(week.perDay[day] ?? []);
+        const count = week.perDay[day]?.length ?? 0;
+        const label = fullDateLabel(day);
+        return (
+          <div
+            key={day}
+            className={classNames(
+              styles.cell,
+              styles.cellPhone,
+              selectedDay === day && styles.cellSelected,
+            )}
+            role="gridcell"
+            aria-label={count > 0 ? `${label}, ${count} ${count === 1 ? 'item' : 'items'}` : label}
+            aria-current={day === today ? 'date' : undefined}
+            aria-selected={selectedDay === day}
+            tabIndex={day === tabDay ? 0 : -1}
+            data-day={day}
+            onClick={() => onSelect(day)}
+            onFocus={(event) => event.target === event.currentTarget && onFocusDay(day)}
+            onKeyDown={(event) => {
+              onKeyDown(event, day);
+              if (
+                event.target === event.currentTarget &&
+                (event.key === 'Enter' || event.key === ' ')
+              ) {
+                event.preventDefault();
+                onSelect(day);
+              }
+            }}
+          >
+            <span className={classNames(styles.dayNumber, day === today && styles.dayTodayPhone)}>
+              {parseIsoDay(day).getUTCDate()}
+            </span>
+            {count > 0 ? (
+              <span className={styles.dots} aria-hidden="true">
+                {dots.map((dot) => (
+                  <span
+                    key={dot.key}
+                    className={styles.phoneDot}
+                    data-dot
+                    style={dot.color ? { background: dot.color } : undefined}
+                  />
+                ))}
+                {more > 0 ? <span className={styles.dotsMore}>+{more}</span> : null}
+              </span>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+interface PhoneDayListProps {
+  day: string;
+  entries: ReturnType<typeof dayListEntries>;
+  canAdd: boolean;
+  onAdd: () => void;
+  onOpen: (itemId: string) => void;
+}
+
+/** The tapped day's items under the phone grid: name and status chip, a tap opens the item. */
+function PhoneDayList({ day, entries, canAdd, onAdd, onOpen }: PhoneDayListProps) {
+  return (
+    <section className={styles.dayList} aria-label={`Items on ${fullDateLabel(day)}`}>
+      <div className={styles.dayListHead}>
+        <h3 className={styles.dayListTitle}>{fullDateLabel(day)}</h3>
+        {canAdd ? (
+          <Button kind="tertiary" size="small" onClick={onAdd}>
+            Add item
+          </Button>
+        ) : null}
+      </div>
+      {entries.length === 0 ? (
+        <p className={styles.dayListEmpty}>No items</p>
+      ) : (
+        <ul className={styles.dayListItems}>
+          {entries.map((entry) => (
+            <li key={entry.key}>
+              <button
+                type="button"
+                className={styles.dayListRow}
+                onClick={() => onOpen(entry.itemId)}
+              >
+                <span className={styles.dayListName}>{entry.name}</span>
+                {entry.chip ? (
+                  <span
+                    className={classNames(
+                      styles.chip,
+                      entry.tone === 'light' ? styles.pillLight : styles.pillDark,
+                    )}
+                    style={entry.color ? { background: entry.color } : undefined}
+                  >
+                    {entry.chip}
+                  </span>
+                ) : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
