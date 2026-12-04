@@ -17,3 +17,8 @@ export function useMediaQuery(query: string): boolean {
 export const PHONE_QUERY = '(width < 768px)';
 
 export const useIsPhone = () => useMediaQuery(PHONE_QUERY);
+
+/** Below this the sidebar is the off-canvas drawer. Must match the `max-width: 899px` blocks in the AppShell and Sidebar CSS. */
+export const DRAWER_QUERY = '(width < 900px)';
+
+export const useIsDrawerLayout = () => useMediaQuery(DRAWER_QUERY);

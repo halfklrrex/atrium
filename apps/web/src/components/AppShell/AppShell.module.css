@@ -120,22 +120,26 @@
   display: none;
 }
 
+/* Phones: tighter top bar, no brand suffix. */
 @media (max-width: 767px) {
-  .menuToggle {
-    display: inline-flex;
-  }
-
   .topBar {
     padding-inline: var(--space-8) var(--space-12);
-  }
-
-  .surface {
-    padding-inline-start: 0;
   }
 
   .brandSuffix,
   .topBarActions > .hideNarrow {
     display: none;
+  }
+}
+
+/* Phones and portrait tablets (below 900 px): the sidebar is a drawer opened from the menu button. */
+@media (max-width: 899px) {
+  .menuToggle {
+    display: inline-flex;
+  }
+
+  .surface {
+    padding-inline-start: 0;
   }
 
   .scrim {

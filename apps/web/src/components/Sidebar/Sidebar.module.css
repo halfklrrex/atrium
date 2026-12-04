@@ -471,9 +471,9 @@
   font: var(--font-text3-normal);
 }
 
-/* ---------- Narrow screens: off-canvas ---------- */
+/* ---------- Phones and portrait tablets (below 900 px): off-canvas ---------- */
 
-@media (max-width: 767px) {
+@media (max-width: 899px) {
   .sidebar {
     position: fixed;
     inset-block: 0;

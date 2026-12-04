@@ -18,6 +18,7 @@ import { useSearchShortcut } from './useSearchShortcut';
 import { usePrinting } from '../../lib/use-printing';
 import { useUiStore } from './ui-store';
 import { useAccountThemeSync } from '../../theme/account-theme';
+import { useIsDrawerLayout } from '../../lib/use-media-query';
 
 /**
  * Authenticated layout, modelled on monday's shell: a top bar on the app background, and below it
@@ -27,6 +28,11 @@ export function AppShell() {
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   useScrollLock(sidebarOpen);
   const setSidebarOpen = useUiStore((s) => s.setSidebarOpen);
+  // Growing past the drawer breakpoint (rotating a tablet) must not leave the drawer state open.
+  const drawerLayout = useIsDrawerLayout();
+  useEffect(() => {
+    if (!drawerLayout) setSidebarOpen(false);
+  }, [drawerLayout, setSidebarOpen]);
   // The row's open icon lives outside React; it navigates through the router registered here.
   const navigate = useNavigate();
   useEffect(() => {
