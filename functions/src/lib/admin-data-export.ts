@@ -184,6 +184,35 @@ export function adminExportStore(firestore: Firestore): ExportStore {
       }
       return out;
     },
+    listCalendarFeeds: (uid, limit) =>
+      many(
+        sub(uid, 'calendarFeeds')
+          .select(
+            'name',
+            'kind',
+            'boardId',
+            'workspaceId',
+            'columnIds',
+            'includeDone',
+            'createdAt',
+            'lastFetchedAt',
+            'pausedAt',
+          )
+          .limit(limit),
+      ),
+    async getBoardNames(boardIds) {
+      if (boardIds.length === 0) return {};
+      const snaps = await firestore.getAll(
+        ...boardIds.map((id) => firestore.collection('boards').doc(id)),
+        { fieldMask: ['name'] },
+      );
+      const out: Record<string, string> = {};
+      for (const s of snaps) {
+        const name: unknown = s.get('name');
+        if (s.exists && typeof name === 'string') out[s.id] = name;
+      }
+      return out;
+    },
     listDocsCreatedBy: (uid, limit) =>
       many(
         firestore

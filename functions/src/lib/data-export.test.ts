@@ -24,6 +24,8 @@ const OTHER_ADMIN_NAME = 'Casey Admin';
 const TOKEN = 'fcm-token-SECRET-VALUE';
 const TOKEN_DOC_ID = 'a'.repeat(64);
 const API_HASH = 'b'.repeat(64);
+const FEED_SECRET = 'feedSECRET'.padEnd(43, 'z');
+const FEED_HASH = 'c'.repeat(64);
 const WEBHOOK_SECRET = 'whsec_SECRET_SIGNING_KEY';
 const INCOMING_URL = 'https://hooks.example.com/in/INCOMING_SECRET_TOKEN';
 
@@ -301,6 +303,46 @@ class FakeStore implements ExportStore {
   async getBoardWorkspaceIds() {
     return { b1: 'ws1' };
   }
+  async listCalendarFeeds(): Promise<RawDoc[]> {
+    return [
+      {
+        id: 'cf1',
+        data: {
+          name: 'Planning',
+          kind: 'board',
+          boardId: 'b1',
+          workspaceId: 'ws1',
+          columnIds: ['c1', 'c2'],
+          includeDone: false,
+          prefix: 'FEEDPX',
+          secret: FEED_SECRET,
+          hash: FEED_HASH,
+          url: `https://atrium-workboards.web.app/api/calendar/cf1.${FEED_SECRET}.ics`,
+          createdAt: at(NOW - 150),
+          updatedAt: at(NOW - 100),
+          lastFetchedAt: at(NOW - 50),
+          pausedAt: null,
+        },
+      },
+      {
+        id: 'cf2',
+        data: {
+          name: 'My work',
+          kind: 'my_work',
+          boardId: null,
+          workspaceId: null,
+          columnIds: null,
+          includeDone: true,
+          createdAt: at(NOW - 140),
+          lastFetchedAt: null,
+          pausedAt: at(NOW - 10),
+        },
+      },
+    ];
+  }
+  async getBoardNames() {
+    return { b1: 'Roadmap' };
+  }
   async listDocsCreatedBy(): Promise<RawDoc[]> {
     return [
       {
@@ -340,6 +382,7 @@ describe('exportMyData: sections', () => {
         'account',
         'apiTokens',
         'connectedApps',
+        'calendarFeeds',
         'docs',
         'exportedAt',
         'favorites',
@@ -480,6 +523,42 @@ describe('exportMyData: sections', () => {
         createdAt: new Date(NOW - 200).toISOString(),
       },
     ]);
+  });
+
+  it('exports the calendar feeds with their names and never a secret, prefix, hash or URL', async () => {
+    const out = await buildExport(new FakeStore(), caller, NOW);
+    expect(out.calendarFeeds).toEqual([
+      {
+        name: 'Planning',
+        kind: 'board',
+        boardId: 'b1',
+        boardName: 'Roadmap',
+        workspaceId: 'ws1',
+        workspaceName: 'Family',
+        columnIds: ['c1', 'c2'],
+        includeDone: false,
+        createdAt: new Date(NOW - 150).toISOString(),
+        lastFetchedAt: new Date(NOW - 50).toISOString(),
+        pausedAt: null,
+      },
+      {
+        name: 'My work',
+        kind: 'my_work',
+        boardId: null,
+        boardName: null,
+        workspaceId: null,
+        workspaceName: null,
+        columnIds: null,
+        includeDone: true,
+        createdAt: new Date(NOW - 140).toISOString(),
+        lastFetchedAt: null,
+        pausedAt: new Date(NOW - 10).toISOString(),
+      },
+    ]);
+    const json = JSON.stringify(out);
+    for (const secret of [FEED_SECRET, FEED_HASH, 'FEEDPX', '/api/calendar/']) {
+      expect(json).not.toContain(secret);
+    }
   });
 
   it('skips invitations for an unverified email', async () => {

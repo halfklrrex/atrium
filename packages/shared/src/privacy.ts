@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { accountStatusSchema } from './account';
 import { apiTokenScopeSchema } from './api-tokens';
+import { calendarFeedKindSchema } from './calendar-feeds';
 import { mcpScopeSchema } from './mcp';
 import { idSchema, uidSchema } from './schemas/common';
 import { inboxCategorySchema, inboxKindSchema, inboxStatusSchema } from './schemas/inbox';
@@ -194,6 +195,23 @@ const exportDocSchema = z
   })
   .strict();
 
+/** A calendar feed (CAL-1): never the secret, its prefix, the hash or the URL. */
+const exportCalendarFeedSchema = z
+  .object({
+    name: z.string().max(100),
+    kind: calendarFeedKindSchema,
+    boardId: idSchema.nullable(),
+    boardName: z.string().max(200).nullable(),
+    workspaceId: idSchema.nullable(),
+    workspaceName: z.string().max(80).nullable(),
+    columnIds: z.array(idSchema).max(200).nullable(),
+    includeDone: z.boolean(),
+    createdAt: optionalIsoSchema,
+    lastFetchedAt: optionalIsoSchema,
+    pausedAt: optionalIsoSchema,
+  })
+  .strict();
+
 const exportPushDeviceSchema = z
   .object({
     platform: z.enum(['ios', 'android', 'desktop']),
@@ -265,6 +283,7 @@ export const personalDataExportSchema = z
     webhooks: z.array(exportWebhookSchema),
     incomingHooks: z.array(exportIncomingHookSchema),
     docs: z.array(exportDocSchema),
+    calendarFeeds: z.array(exportCalendarFeedSchema),
   })
   .strict();
 export type PersonalDataExport = z.infer<typeof personalDataExportSchema>;
