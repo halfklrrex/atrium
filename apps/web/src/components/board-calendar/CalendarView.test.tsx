@@ -537,3 +537,36 @@ describe('Calendar settings popover', () => {
     expect(screen.getByRole('combobox', { name: 'Color by' })).toHaveValue('');
   });
 });
+
+describe('CalendarView on a phone', () => {
+  beforeEach(() => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches: query === '(width < 768px)',
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+  });
+
+  it('shows dots instead of pills and opens a day list on tap', async () => {
+    open({ columnId: 'due', colorBy: 'status' });
+    expect(screen.queryByRole('button', { name: /Write spec/ })).toBeNull();
+    const day = screen.getByRole('gridcell', { name: 'Tuesday, October 20, 2026, 1 item' });
+    expect(day.querySelectorAll('[data-dot]')).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: /Items on/ })).toBeNull();
+
+    await userEvent.click(day);
+    expect(day).toHaveAttribute('aria-selected', 'true');
+    const list = within(screen.getByRole('region', { name: 'Items on Tuesday, October 20, 2026' }));
+    expect(list.getByText('To do')).toBeInTheDocument();
+    await userEvent.click(list.getByRole('button', { name: /Write spec/ }));
+    expect(mocks.openItemFull).toHaveBeenCalledWith('b1', 'i1');
+
+    // A second tap on the same day closes the list.
+    await userEvent.click(day);
+    expect(screen.queryByRole('region', { name: /Items on/ })).toBeNull();
+  });
+});
