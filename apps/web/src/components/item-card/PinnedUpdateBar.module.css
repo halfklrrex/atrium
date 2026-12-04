@@ -1,0 +1,63 @@
+/* The phone's pinned "Write an update..." bar and the composer sheet it opens (MOB-2). */
+.bar {
+  flex: none;
+  padding: var(--space-8) var(--space-16);
+  padding-block-end: calc(var(--space-8) + var(--atrium-safe-bottom));
+  background: var(--primary-background-color);
+  border-block-start: var(--border-width) solid var(--layout-border-color);
+}
+
+.stub {
+  display: flex;
+  align-items: center;
+  inline-size: 100%;
+  block-size: var(--atrium-item-view-phone-bar-height);
+  padding-inline: var(--space-16);
+  border: var(--border-width) solid var(--ui-border-color);
+  border-radius: var(--border-radius-big);
+  background: var(--primary-background-color);
+  color: var(--placeholder-color);
+  font: var(--font-text2-normal);
+  text-align: start;
+  cursor: pointer;
+}
+
+.stub:active {
+  background: var(--primary-background-hover-color);
+}
+
+.sheet {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  max-block-size: 70%;
+  padding-block-end: calc(var(--keyboard-inset) + var(--atrium-safe-bottom));
+  background: var(--primary-background-color);
+  border-block-start: var(--border-width) solid var(--layout-border-color);
+  box-shadow: var(--box-shadow-medium);
+}
+
+.sheetHead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: var(--space-16) var(--space-4);
+}
+
+.sheetTitle {
+  font: var(--font-text2-bold);
+  color: var(--primary-text-color);
+}
+
+.closeButton {
+  min-inline-size: var(--atrium-tap-target);
+  min-block-size: var(--atrium-tap-target);
+}
+
+.sheetBody {
+  composes: atrium-scroll from global;
+  min-block-size: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-16) var(--space-8);
+}

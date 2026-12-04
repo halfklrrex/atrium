@@ -454,7 +454,66 @@
   outline: none;
 }
 
+/* ---- Phone: a subitem's link to its parent, and the collapsed subitems row (MOB-2) ---- */
+.phoneParentLink {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--atrium-tap-target);
+  color: var(--secondary-text-color);
+  font: var(--atrium-meta-font);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.phoneRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-block-size: var(--atrium-item-view-phone-row-height);
+  padding: 0;
+  border: 0;
+  border-block-end: var(--border-width) solid var(--layout-border-color);
+  background: transparent;
+  color: var(--primary-text-color);
+  font: var(--font-text2-bold);
+  text-align: start;
+  cursor: pointer;
+}
+
+.phoneRowChevron {
+  flex: none;
+  width: var(--space-16);
+  height: var(--space-16);
+  color: var(--icon-color);
+}
+
+.phoneRowLabel {
+  flex: 1;
+  min-width: 0;
+}
+
+.phoneRowMeta {
+  flex: none;
+  font: var(--font-text2-normal);
+  color: var(--secondary-text-color);
+}
+
 @media (max-width: 767px) {
+  .subitemHead {
+    min-block-size: var(--atrium-tap-target);
+  }
+
+  .subitemLink {
+    align-self: stretch;
+  }
+
+  .subitemOpen {
+    width: var(--atrium-tap-target);
+    height: var(--atrium-tap-target);
+    border: 0;
+  }
+
   .window {
     width: 100%;
     height: 100%;
