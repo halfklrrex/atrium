@@ -159,6 +159,54 @@ export function resizeItemBy(
   return resizeItem(items, id, { w: current.w + delta.dw, h: current.h + delta.dh });
 }
 
+/** Widgets in reading order (top to bottom, then left to right): the order a phone stacks them. */
+export function readingOrder<T extends { id: string } & WidgetLayout>(items: readonly T[]): T[] {
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => a.item.y - b.item.y || a.item.x - b.item.x || a.index - b.index)
+    .map(({ item }) => item);
+}
+
+/**
+ * Moves a widget one place up (`-1`) or down (`1`) in reading order, for the phone's Move up and
+ * Move down buttons. The widget swaps cells with its neighbor; when that would not change the
+ * order (different widths) the widgets are stacked in the new order instead. Same layout shape as
+ * every other move: no new data.
+ */
+export function moveInOrder(items: readonly GridItem[], id: string, direction: -1 | 1): GridItem[] {
+  const order = readingOrder(normalizeLayout(items));
+  const from = order.findIndex((item) => item.id === id);
+  const to = from + direction;
+  if (from < 0 || to < 0 || to >= order.length) return normalizeLayout(items);
+  const a = order[from]!;
+  const b = order[to]!;
+  const wanted = order.map((item) => item.id);
+  [wanted[from], wanted[to]] = [wanted[to]!, wanted[from]!];
+
+  const swapped = normalizeLayout(
+    order.map((item) =>
+      item.id === a.id
+        ? { ...item, x: b.x, y: b.y }
+        : item.id === b.id
+          ? { ...item, x: a.x, y: a.y }
+          : item,
+    ),
+    a.id,
+  );
+  if (readingOrder(swapped).every((item, i) => item.id === wanted[i])) return swapped;
+
+  let bottom = 0;
+  const byId = new Map(order.map((item) => [item.id, item]));
+  const stacked = wanted.map((wid) => {
+    const item = byId.get(wid)!;
+    // Every widget starts in column 0, so none can slip up beside an earlier one.
+    const next = { ...item, x: 0, y: bottom };
+    bottom += item.h;
+    return next;
+  });
+  return normalizeLayout(stacked);
+}
+
 /** Grid items of a widget list. */
 export function toGridItems(
   widgets: readonly Pick<DashboardWidget, 'id' | 'layout'>[],

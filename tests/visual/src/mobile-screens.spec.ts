@@ -1,6 +1,7 @@
 import type { Locator } from '@playwright/test';
-import { expect, shoot, test } from './fixtures';
+import { dashboardReady, expect, shoot, test } from './fixtures';
 import { BASELINE_SCREENS, MOBILE_SCREENS } from './mobile-screens';
+import { DASHBOARD_ID, addDashboard, removeDashboard } from './seed';
 
 /**
  * Light-theme baselines of sixteen key screens on an iPhone 15 (WebKit, touch, 3x). Linux images
@@ -139,5 +140,65 @@ test.describe('tap targets on a phone', () => {
       await expect(target).toBeVisible();
       expect(await answersCorners(target), await blame(target)).toBe(true);
     }
+  });
+});
+
+// MOB-2 chunk 9: the dashboard on a phone. Geometry only (no screenshot), so it needs no baseline.
+test.describe('dashboard on a phone', () => {
+  test.beforeAll(addDashboard);
+  test.afterAll(removeDashboard);
+
+  test('shows the whole title, a legend below the plot and 44 px move buttons', async ({
+    page,
+  }) => {
+    await page.goto(`/dashboards/${DASHBOARD_ID}`);
+    await dashboardReady(page);
+
+    // The title is whole: not clipped sideways or vertically, and it spans the row.
+    const title = page.getByRole('button', { name: /^Dashboard name: Roadmap overview/ });
+    await expect(title).toHaveText('Roadmap overview');
+    const clipped = await title.evaluate((el) => ({
+      x: el.scrollWidth - el.clientWidth,
+      y: el.scrollHeight - el.clientHeight,
+    }));
+    expect(clipped.x).toBeLessThanOrEqual(1);
+    expect(clipped.y).toBeLessThanOrEqual(1);
+
+    // The chart's legend sits below the plot, never over the bars.
+    const card = page.locator('[data-widget-id="by-status"]');
+    const plot = await card.getByRole('img', { name: /Bar chart/ }).boundingBox();
+    const legend = await card.getByRole('list', { name: 'Legend' }).boundingBox();
+    expect(plot).not.toBeNull();
+    expect(legend).not.toBeNull();
+    expect(plot!.height).toBeGreaterThanOrEqual(200);
+    expect(legend!.y).toBeGreaterThanOrEqual(plot!.y + plot!.height - 1);
+
+    // Widgets stack in one column; drag and resize handles are gone; the move buttons are 44 px.
+    await expect(page.getByRole('button', { name: /arrow keys/ })).toHaveCount(0);
+    const up = card.getByRole('button', { name: /^Move .* up$/ });
+    const down = card.getByRole('button', { name: /^Move .* down$/ });
+    for (const button of [up, down]) {
+      const b = await button.boundingBox();
+      expect(b?.width ?? 0).toBeGreaterThanOrEqual(44);
+      expect(b?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+    const cards = await page.locator('[data-widget-id]').evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x, width: r.width };
+      }),
+    );
+    expect(new Set(cards.map((c) => Math.round(c.x))).size).toBe(1);
+
+    // Moving the chart up puts it one place higher.
+    const order = () =>
+      page
+        .locator('[data-widget-id]')
+        .evaluateAll((els) => els.map((e) => e.getAttribute('data-widget-id')));
+    const before = await order();
+    await up.click();
+    await expect.poll(order).not.toEqual(before);
+    const after = await order();
+    expect(after.indexOf('by-status')).toBe(before.indexOf('by-status') - 1);
   });
 });

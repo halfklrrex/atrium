@@ -1,7 +1,7 @@
 import { useDraggable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
-import { Menu, MenuButton, MenuDivider, MenuItem } from '@vibe/core';
-import { Delete, Duplicate, Edit } from '@vibe/icons';
+import { IconButton, Menu, MenuButton, MenuDivider, MenuItem } from '@vibe/core';
+import { Delete, DropdownChevronDown, DropdownChevronUp, Duplicate, Edit } from '@vibe/icons';
 import classNames from 'classnames';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import type { DashboardWidget } from '@atrium/shared';
@@ -30,6 +30,12 @@ export interface WidgetFrameProps {
   moving: boolean;
   onMove: (dx: number, dy: number) => void;
   onResize: (dw: number, dh: number) => void;
+  /** Phone width: no drag or resize handles; Move up and Move down buttons instead. */
+  phone?: boolean;
+  /** Phone only: move one place up (-1) or down (1) in the stacked order. */
+  onReorder?: (direction: -1 | 1) => void;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
   onEdit: () => void;
   onDuplicate: () => void;
   onRemove: () => void;
@@ -44,6 +50,10 @@ export function WidgetFrame({
   moving,
   onMove,
   onResize,
+  phone = false,
+  onReorder,
+  canMoveUp = false,
+  canMoveDown = false,
   onEdit,
   onDuplicate,
   onRemove,
@@ -55,12 +65,12 @@ export function WidgetFrame({
     attributes: moveAttributes,
     listeners: moveListeners,
     transform,
-  } = useDraggable({ id: moveHandleId(widget.id), disabled: !canEdit });
+  } = useDraggable({ id: moveHandleId(widget.id), disabled: !canEdit || phone });
   const {
     setNodeRef: setResizeRef,
     attributes: resizeAttributes,
     listeners: resizeListeners,
-  } = useDraggable({ id: resizeHandleId(widget.id), disabled: !canEdit });
+  } = useDraggable({ id: resizeHandleId(widget.id), disabled: !canEdit || phone });
   const title = widget.title.trim() || 'Untitled widget';
 
   const style: CSSProperties = {
@@ -79,7 +89,7 @@ export function WidgetFrame({
       data-widget-id={widget.id}
     >
       <header className={styles.widgetHeader}>
-        {canEdit ? (
+        {canEdit && !phone ? (
           <div
             {...moveAttributes}
             {...moveListeners}
@@ -101,12 +111,34 @@ export function WidgetFrame({
         ) : (
           <h3 className={styles.widgetTitle}>{title}</h3>
         )}
+        {canEdit && phone ? (
+          <>
+            <IconButton
+              icon={DropdownChevronUp}
+              size="small"
+              kind="tertiary"
+              aria-label={`Move ${title} up`}
+              disabled={!canMoveUp}
+              className={styles.reorderButton}
+              onClick={() => onReorder?.(-1)}
+            />
+            <IconButton
+              icon={DropdownChevronDown}
+              size="small"
+              kind="tertiary"
+              aria-label={`Move ${title} down`}
+              disabled={!canMoveDown}
+              className={styles.reorderButton}
+              onClick={() => onReorder?.(1)}
+            />
+          </>
+        ) : null}
         {canEdit ? (
           <MenuButton
             size="xs"
             aria-label={`Options for ${title}`}
             closeMenuOnItemClick
-            className={styles.widgetMenu}
+            className={classNames(styles.widgetMenu, styles.tapTarget)}
           >
             <Menu id={`widget-menu-${widget.id}`} size="medium">
               <MenuItem title="Edit" icon={Edit} onClick={onEdit} />
@@ -118,7 +150,7 @@ export function WidgetFrame({
         ) : null}
       </header>
       <div className={styles.widgetBody}>{children}</div>
-      {canEdit ? (
+      {canEdit && !phone ? (
         <div
           {...resizeAttributes}
           {...resizeListeners}
