@@ -8,6 +8,8 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useIsPhone } from '../lib/use-media-query';
+import { BottomSheet } from './BottomSheet';
 import { usePopupZIndex } from './PopupLayer';
 import styles from './Popover.module.css';
 
@@ -34,6 +36,7 @@ export function Popover({
   align = 'start',
   className,
   panelClassName,
+  sheetOnPhone = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -44,14 +47,18 @@ export function Popover({
   align?: 'start' | 'end';
   className?: string;
   panelClassName?: string;
+  /** Open as a bottom sheet below 768 px instead of hanging from the trigger. */
+  sheetOnPhone?: boolean;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const layer = usePopupZIndex();
+  const phone = useIsPhone();
+  const asSheet = sheetOnPhone && phone;
   const [style, setStyle] = useState<CSSProperties>({ visibility: 'hidden' });
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open || asSheet) return;
     const place = () => {
       const root = rootRef.current;
       const panel = panelRef.current;
@@ -84,10 +91,11 @@ export function Popover({
       window.removeEventListener('scroll', schedule, true);
       observer.disconnect();
     };
-  }, [open, align]);
+  }, [open, align, asSheet]);
 
   useEffect(() => {
-    if (!open) return;
+    // A sheet closes itself (backdrop, Escape).
+    if (!open || asSheet) return;
     const onPointerDown = (event: MouseEvent) => {
       const target = event.target as Node;
       if (rootRef.current?.contains(target) || panelRef.current?.contains(target)) return;
@@ -104,33 +112,37 @@ export function Popover({
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, onClose]);
+  }, [open, onClose, asSheet]);
 
   return (
     <div ref={rootRef} className={classNames(styles.root, className)}>
       {trigger}
-      {open
-        ? createPortal(
-            <div
-              ref={panelRef}
-              role="dialog"
-              aria-label={label}
-              tabIndex={-1}
-              onKeyDown={(event) => {
-                // A React child of any modal it opens from: keep Escape from closing the modal too.
-                if (event.key === 'Escape') {
-                  event.stopPropagation();
-                  onClose();
-                }
-              }}
-              className={classNames(styles.panel, panelClassName)}
-              style={layer ? { ...style, zIndex: layer } : style}
-            >
-              {children}
-            </div>,
-            document.body,
-          )
-        : null}
+      {open && asSheet ? (
+        <BottomSheet label={label} onClose={onClose}>
+          {children}
+        </BottomSheet>
+      ) : open ? (
+        createPortal(
+          <div
+            ref={panelRef}
+            role="dialog"
+            aria-label={label}
+            tabIndex={-1}
+            onKeyDown={(event) => {
+              // A React child of any modal it opens from: keep Escape from closing the modal too.
+              if (event.key === 'Escape') {
+                event.stopPropagation();
+                onClose();
+              }
+            }}
+            className={classNames(styles.panel, panelClassName)}
+            style={layer ? { ...style, zIndex: layer } : style}
+          >
+            {children}
+          </div>,
+          document.body,
+        )
+      ) : null}
     </div>
   );
 }

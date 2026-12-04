@@ -85,4 +85,25 @@
   .header {
     padding-inline: var(--space-16);
   }
+
+  /* Phone: one title line (ellipsis) and the options button, never wrapped under the title. */
+  .topRow {
+    flex-wrap: nowrap;
+    gap: var(--space-8);
+  }
+
+  .titleGroup {
+    flex: 1;
+  }
+
+  .titleGroup h2 {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .actions {
+    flex: none;
+  }
 }

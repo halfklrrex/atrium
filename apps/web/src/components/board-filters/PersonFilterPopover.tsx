@@ -8,6 +8,7 @@ import { useWorkspaceTeams } from '../../data/teams';
 import { TeamAvatar } from '../teams/TeamAvatar';
 import { Popover } from '../Popover';
 import { UserAvatar } from '../UserAvatar';
+import { useOpenOnRequest } from './sheet-request';
 import styles from './board-filters.module.css';
 import { useBoardFilter } from './filter-store';
 
@@ -22,6 +23,7 @@ export function PersonFilterPopover({ board, items = [], userLookup }: PersonFil
   const { members } = useWorkspaceMembers(board?.workspaceId);
   const { teams } = useWorkspaceTeams(board?.workspaceId);
   const [open, setOpen] = useState(false);
+  useOpenOnRequest('person', () => setOpen(true));
   const { filterState, togglePersonFilter, setPersonIds } = useBoardFilter(board?.id);
   const selectedPersonIds = filterState.personIds;
 
@@ -61,6 +63,7 @@ export function PersonFilterPopover({ board, items = [], userLookup }: PersonFil
       open={open}
       onClose={() => setOpen(false)}
       label="Filter by person"
+      sheetOnPhone
       trigger={
         <Button
           kind="tertiary"

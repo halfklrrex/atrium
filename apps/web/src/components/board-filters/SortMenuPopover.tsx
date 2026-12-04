@@ -6,6 +6,7 @@ import type { ColumnDef, SortCondition } from '@atrium/shared';
 import type { BoardDoc } from '../../data';
 import { Popover } from '../Popover';
 import styles from './board-filters.module.css';
+import { ToolButton } from './ToolButton';
 import { isOrderable, useBoardFilter } from './filter-store';
 
 type DropdownOption = { value: string; label: string };
@@ -62,18 +63,16 @@ export function SortMenuPopover({ board }: { board?: BoardDoc | null }) {
       open={open}
       onClose={() => setOpen(false)}
       label="Sort board items"
+      sheetOnPhone
       trigger={
-        <Button
-          kind="tertiary"
-          size="small"
-          leftIcon={Sort}
-          className={classNames(isSorted && styles.activeButton)}
+        <ToolButton
+          icon={Sort}
+          label="Sort"
+          text="Sort"
+          count={sortConditions.length}
+          active={isSorted}
           onClick={() => setOpen((v) => !v)}
-          aria-label="Sort"
-        >
-          Sort
-          {isSorted ? <span className={styles.badge}>{sortConditions.length}</span> : null}
-        </Button>
+        />
       }
     >
       <div className={classNames(styles.popoverPanel, styles.sortPanel)}>
