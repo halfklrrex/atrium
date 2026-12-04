@@ -1,4 +1,5 @@
 import {
+  calendarFeedKindSchema,
   INBOX_ADMIN_LABEL,
   PERSONAL_DATA_EXPORT_FORMAT,
   PERSONAL_DATA_EXPORT_LIMITS,
@@ -91,6 +92,10 @@ export interface ExportStore {
   /** Workspace id of each board (missing boards are absent). */
   getBoardWorkspaceIds(boardIds: string[]): Promise<Record<string, string>>;
   listDocsCreatedBy(uid: string, limit: number): Promise<RawDoc[]>;
+  /** The caller's own `users/{uid}/calendarFeeds` (CAL-1); the adapter never selects the secret fields. */
+  listCalendarFeeds(uid: string, limit: number): Promise<RawDoc[]>;
+  /** Board names by id (missing boards are absent). */
+  getBoardNames(boardIds: string[]): Promise<Record<string, string>>;
 }
 
 export interface ExportCaller {
@@ -237,6 +242,7 @@ export async function buildExport(
     webhooks,
     incomingHooks,
     docs,
+    calendarFeeds,
   ] = await Promise.all([
     store.getUser(uid),
     store.getAuthRecord(uid),
@@ -255,6 +261,7 @@ export async function buildExport(
     store.listWebhooksBy(uid, cap),
     store.listIncomingHooksBy(uid, cap),
     store.listDocsCreatedBy(uid, cap),
+    store.listCalendarFeeds(uid, cap),
   ]);
 
   const memberDocs = await store.getOwnMemberDocs(
@@ -267,12 +274,17 @@ export async function buildExport(
     ...new Set([
       ...teams.map((t) => t.parentId),
       ...docs.map((d) => textOr(d.data.workspaceId, 128)).filter(Boolean),
+      ...calendarFeeds.map((f) => textOr(f.data.workspaceId, 128)).filter(Boolean),
     ]),
   ];
   const boardIds = [...new Set([...webhooks, ...incomingHooks].map((h) => h.parentId))];
-  const [extraNames, boardWorkspace] = await Promise.all([
+  const feedBoardIds = [
+    ...new Set(calendarFeeds.map((f) => textOr(f.data.boardId, 128)).filter(Boolean)),
+  ];
+  const [extraNames, boardWorkspace, boardNames] = await Promise.all([
     store.getWorkspaceNames(wsIdsForNames),
     store.getBoardWorkspaceIds(boardIds),
+    store.getBoardNames(feedBoardIds),
   ]);
   const wsNames: Record<string, string> = { ...extraNames };
   for (const w of workspaces) wsNames[w.id] = textOr(w.data.name, 80);
@@ -469,6 +481,33 @@ export async function buildExport(
     };
   });
 
+  // Calendar feeds: only the listed fields. The secret's prefix, hash and URL are never read here.
+  const calendarFeedRows = calendarFeeds.flatMap((f) => {
+    const kind = parsed(calendarFeedKindSchema, f.data.kind);
+    if (!kind) return [];
+    const boardId = textOr(f.data.boardId, 128) || null;
+    const workspaceId = textOr(f.data.workspaceId, 128) || null;
+    return [
+      {
+        name: textOr(f.data.name, 100),
+        kind,
+        boardId,
+        boardName: boardId ? (boardNames[boardId] ?? null) : null,
+        workspaceId,
+        workspaceName: workspaceId ? (wsNames[workspaceId] ?? null) : null,
+        columnIds: Array.isArray(f.data.columnIds)
+          ? f.data.columnIds
+              .filter((c): c is string => typeof c === 'string')
+              .map((c) => c.slice(0, 128))
+          : null,
+        includeDone: f.data.includeDone === true,
+        createdAt: isoOf(f.data.createdAt),
+        lastFetchedAt: isoOf(f.data.lastFetchedAt),
+        pausedAt: isoOf(f.data.pausedAt),
+      },
+    ];
+  });
+
   // Notifications: newest first, every stored field, times as ISO strings.
   const allNotifications = notifications.map((n) => deepIso(n.data) as Record<string, unknown>);
   let items = allNotifications.slice(0, maxNotifications);
@@ -495,6 +534,7 @@ export async function buildExport(
     webhooks: webhookRows,
     incomingHooks: incomingHookRows,
     docs: docRows,
+    calendarFeeds: calendarFeedRows,
   };
 
   // The 8 MB rule: keep the newest notifications that fit; drop the oldest first.

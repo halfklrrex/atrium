@@ -95,6 +95,21 @@ const file = {
     },
   ],
   docs: [{ docId: 'd1', workspaceId: 'w1', workspaceName: 'Team', title: 'Plan', createdAt: null }],
+  calendarFeeds: [
+    {
+      name: 'Planning',
+      kind: 'board' as const,
+      boardId: 'b1',
+      boardName: 'Roadmap',
+      workspaceId: 'w1',
+      workspaceName: 'Team',
+      columnIds: ['c1'],
+      includeDone: false,
+      createdAt: null,
+      lastFetchedAt: null,
+      pausedAt: null,
+    },
+  ],
 };
 
 describe('personalDataExportSchema', () => {
@@ -118,6 +133,16 @@ describe('personalDataExportSchema', () => {
     expect(bad({ ...file, incomingHooks: [{ ...file.incomingHooks[0], url: 'https://x' }] })).toBe(
       false,
     );
+  });
+
+  it('refuses a calendar feed secret, prefix, hash or URL', () => {
+    const bad = (extra: Record<string, unknown>) =>
+      personalDataExportSchema.safeParse({
+        ...file,
+        calendarFeeds: [{ ...file.calendarFeeds[0], ...extra }],
+      }).success;
+    expect(bad({})).toBe(true);
+    for (const key of ['secret', 'prefix', 'hash', 'url']) expect(bad({ [key]: 'x' })).toBe(false);
   });
 
   it('refuses another format or version', () => {
