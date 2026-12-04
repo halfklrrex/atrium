@@ -1,5 +1,6 @@
 import classNames from 'classnames';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useIsPhone } from '../../lib/use-media-query';
 import type { LaneWindow, TimelineModel } from '../board-timeline/timeline-model';
 import { arrowShape, barBox } from './gantt-geometry';
 import { buildEdges, criticalPath, visibleEdges } from './gantt-model';
@@ -31,6 +32,8 @@ export function GanttArrows({
   const svgRef = useRef<SVGSVGElement>(null);
   const [rowHeight, setRowHeight] = useState(DEFAULT_ROW_HEIGHT);
   const [hover, setHover] = useState<string | null>(null);
+  // The phone layout has taller rows: measure again when the width crosses the breakpoint.
+  const phone = useIsPhone();
 
   useLayoutEffect(() => {
     const svg = svgRef.current;
@@ -39,7 +42,7 @@ export function GanttArrows({
       getComputedStyle(svg).getPropertyValue('--atrium-timeline-row-height'),
     );
     if (Number.isFinite(value) && value > 0) setRowHeight(value);
-  }, []);
+  }, [phone]);
 
   const edges = useMemo(() => buildEdges(model, dependencyColumnId), [model, dependencyColumnId]);
   const shown = useMemo(() => visibleEdges(edges, windows), [edges, windows]);

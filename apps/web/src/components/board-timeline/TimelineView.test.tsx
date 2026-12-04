@@ -660,3 +660,64 @@ ${selector} {`);
     expect(summary).toHaveTextContent('16 days');
   });
 });
+
+const phoneQuery = () => {
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: query === '(width < 768px)',
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList,
+  );
+};
+
+describe('TimelineView on a phone', () => {
+  beforeEach(phoneQuery);
+
+  it('collapses the toolbar to the zoom, Today and a "..." menu with the settings', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    open({ columnId: 'plan' });
+    expect(screen.getByRole('combobox', { name: 'Timeline zoom' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Today' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Timeline settings' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Collapse all groups' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    const menu = screen.getByRole('menu', { name: 'More actions' });
+    expect(within(menu).getByRole('menuitem', { name: 'Collapse all groups' })).toBeInTheDocument();
+    await user.click(within(menu).getByRole('menuitem', { name: 'Timeline settings' }));
+    expect(screen.getByRole('complementary', { name: 'Timeline settings' })).toBeInTheDocument();
+  });
+
+  it('draws each bar name above its bar and gives the bar no drag handles', () => {
+    open({ columnId: 'plan' });
+    const design = bar('Design');
+    expect(design.querySelector('[class*="barName"]')).toHaveTextContent('Design');
+    expect(design.querySelector('[class*="barText"]')).toBeNull();
+    expect(design.querySelector('[data-handle]')).toBeNull();
+  });
+
+  it('shows a card on a tap and opens the item only from its Open button', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    open({ columnId: 'plan' });
+    await user.click(bar('Design'));
+    expect(mocks.openItemFull).not.toHaveBeenCalled();
+    const card = screen.getByRole('region', { name: 'Selected item' });
+    expect(within(card).getByText('Design')).toBeInTheDocument();
+    expect(within(card).getByText('To do')).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Open' }));
+    expect(mocks.openItemFull).toHaveBeenCalledWith('b1', 'i1');
+    await user.click(within(card).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('region', { name: 'Selected item' })).toBeNull();
+  });
+
+  it('does not drag a bar', () => {
+    open({ columnId: 'plan' });
+    const design = bar('Design');
+    fireEvent.pointerDown(design, { button: 0, clientX: 100, pointerId: 1 });
+    fireEvent.pointerMove(design, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerUp(design, { clientX: 300, pointerId: 1 });
+    expect(mocks.setValue).not.toHaveBeenCalled();
+  });
+});

@@ -14,6 +14,7 @@ import {
 } from 'react';
 import { useAuth } from '../../auth/auth-context';
 import { useItems, useUserLookup, useWorkspace, type BoardDoc } from '../../data';
+import { useIsPhone } from '../../lib/use-media-query';
 import { MONTH_NAMES, fullDateLabel, isWeekend, parseIsoDay, todayIso } from '../../lib/date-grid';
 import {
   useActiveViewId,
@@ -22,7 +23,11 @@ import {
   useViewTypeSettings,
   viewKey,
 } from '../board-filters';
-import { DateViewEmpty } from '../board-date-views/DateViewParts';
+import {
+  DateViewEmpty,
+  PhoneDateControls,
+  type DateViewAction,
+} from '../board-date-views/DateViewParts';
 import { statusColumns } from '../board-date-views/date-view-model';
 import { BoardToolbar } from '../board-table/BoardToolbar';
 import { openItemFull } from '../board-table/open-item';
@@ -106,7 +111,9 @@ export function WorkloadView({ board }: { board: BoardDoc }) {
   const search = useDeferredValue(useTableStore((s) => s.search)).trim();
   const today = useMemo(() => todayIso(), []);
   const settingsOpen = useTimelineUi((s) => s.settingsOpen[uiKey] ?? false);
-  const paneHidden = useTimelineUi((s) => s.paneHidden[uiKey] ?? false);
+  const phone = useIsPhone();
+  // The names are always shown on a phone: they are a line above each row, not a pane.
+  const paneHidden = useTimelineUi((s) => s.paneHidden[uiKey] ?? false) && !phone;
   const [openCell, setOpenCell] = useState<string | null>(null);
 
   const model = useMemo<WorkloadModel | null>(
@@ -199,7 +206,28 @@ export function WorkloadView({ board }: { board: BoardDoc }) {
     useTimelineUi.getState().setScroll(uiKey, { left: element.scrollLeft, top: element.scrollTop });
   };
 
-  const controls = ready ? (
+  const setZoom = (value: string) =>
+    useFilterStore.getState().setTypeSettings(boardId, 'workload', {
+      zoom: value === 'days' || value === 'months' ? value : 'weeks',
+    });
+  const toggleSettings = () => useTimelineUi.getState().setSettingsOpen(uiKey, !settingsOpen);
+  const phoneActions: DateViewAction[] = [
+    { id: 'settings', label: 'Workload settings', onSelect: toggleSettings },
+  ];
+
+  const controls = !ready ? null : phone ? (
+    <PhoneDateControls
+      zoomLabel="Workload zoom"
+      zoom={settings.zoom}
+      zoomOptions={(Object.keys(ZOOM_LABELS) as TimelineZoom[]).map((z) => ({
+        value: z,
+        label: ZOOM_LABELS[z],
+      }))}
+      onZoom={setZoom}
+      onToday={() => centreOnToday(true)}
+      actions={phoneActions}
+    />
+  ) : (
     <>
       <span className={tl.divider} role="separator" aria-orientation="vertical" />
       <Button kind="secondary" size="small" onClick={() => centreOnToday(true)}>
@@ -209,14 +237,7 @@ export function WorkloadView({ board }: { board: BoardDoc }) {
         className={tl.zoomSelect}
         aria-label="Workload zoom"
         value={settings.zoom}
-        onChange={(event) =>
-          useFilterStore.getState().setTypeSettings(boardId, 'workload', {
-            zoom:
-              event.target.value === 'days' || event.target.value === 'months'
-                ? event.target.value
-                : 'weeks',
-          })
-        }
+        onChange={(event) => setZoom(event.target.value)}
       >
         {(Object.keys(ZOOM_LABELS) as TimelineZoom[]).map((z) => (
           <option key={z} value={z}>
@@ -225,15 +246,16 @@ export function WorkloadView({ board }: { board: BoardDoc }) {
         ))}
       </select>
     </>
-  ) : null;
+  );
 
-  const trailing = (
+  // On a phone the settings gear is an entry of the "..." menu.
+  const trailing = phone ? null : (
     <Button
       kind="tertiary"
       size="small"
       aria-label="Workload settings"
       aria-expanded={settingsOpen}
-      onClick={() => useTimelineUi.getState().setSettingsOpen(uiKey, !settingsOpen)}
+      onClick={toggleSettings}
     >
       <Settings aria-hidden="true" />
     </Button>
@@ -341,7 +363,7 @@ export function WorkloadView({ board }: { board: BoardDoc }) {
                     <div key={row.id} className={styles.row} role="row" data-person={row.id}>
                       <div className={styles.person} role="rowheader">
                         {paneHidden ? null : (
-                          <>
+                          <span className={styles.personText}>
                             <span
                               className={classNames(
                                 styles.personName,
@@ -360,7 +382,7 @@ export function WorkloadView({ board }: { board: BoardDoc }) {
                                 <span className={styles.personOver}> Over capacity</span>
                               ) : null}
                             </span>
-                          </>
+                          </span>
                         )}
                       </div>
                       {row.cells.map((cell) => {

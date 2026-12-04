@@ -28,6 +28,10 @@
   background: var(--atrium-workload-bg);
 }
 
+.personText {
+  display: contents;
+}
+
 .personName {
   overflow: hidden;
   color: var(--primary-text-color);
@@ -246,4 +250,49 @@
 .noDatesItem:focus-visible {
   background: var(--primary-background-hover-color);
   outline: 0;
+}
+
+/*
+ * Phone (below 768 px): no name pane. The person's name and load sit on a line above their cells,
+ * stuck to the left edge while the weeks scroll, so the grid gets the whole width.
+ */
+@media (width < 768px) {
+  .row {
+    position: relative;
+    height: calc(var(--atrium-workload-person-line-phone) + var(--atrium-workload-row-height));
+    padding-block-start: var(--atrium-workload-person-line-phone);
+  }
+
+  .person {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    width: auto;
+    height: var(--atrium-workload-person-line-phone);
+    padding-inline: 0;
+    border-inline-end: 0;
+    background: transparent;
+  }
+
+  .personText {
+    position: sticky;
+    inset-inline-start: var(--space-8);
+    display: flex;
+    gap: var(--space-8);
+    align-items: baseline;
+    min-width: 0;
+    max-width: calc(100vw - 2 * var(--space-8));
+  }
+
+  .personName {
+    flex: none;
+    max-width: 50vw;
+  }
+
+  .personMeta {
+    min-width: 0;
+  }
 }

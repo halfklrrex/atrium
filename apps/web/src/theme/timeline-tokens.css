@@ -20,11 +20,18 @@
   --atrium-timeline-settings-width: 280px; /* the right-hand settings panel */
   --atrium-timeline-dot: 10px;
 
+  /* ---- Phone (below 768 px): no name pane; each bar's name sits on a line above it ---- */
+  --atrium-timeline-pane-phone: 0px; /* the lane-name pane is gone */
+  --atrium-timeline-row-height-phone: 56px; /* room for the name line (16px) above a 24px bar */
+  --atrium-timeline-name-max-phone: 12rem;
+  --atrium-timeline-card-clearance: 96px; /* bottom space so the item card never hides the last row */
+
   /* ---- Typography ---- */
   --atrium-timeline-header-font: 400 13px / 20px var(--font-family);
   --atrium-timeline-lane-font: 500 14px / 20px var(--font-family);
   --atrium-timeline-bar-font: 400 13px / 24px var(--font-family);
   --atrium-timeline-summary-font: 700 13px / 20px var(--font-family);
+  --atrium-timeline-name-font-phone: 400 13px / 16px var(--font-family);
 
   /* ---- Colours ---- */
   --atrium-timeline-line: var(--atrium-calendar-grid-line);
