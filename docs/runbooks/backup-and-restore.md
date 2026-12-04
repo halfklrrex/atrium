@@ -229,6 +229,39 @@ An admin should be careful with the Firebase console: deleting a user there is t
 
 Out of scope. The monthly export (O6) is the only copy outside the databases, and its bucket is in the same project. This is a known residual risk. If the owner wants protection, the cheapest next step is to copy the export bucket to another project by hand once in a while.
 
+## The backup check (weekly, read-only)
+
+`backup-check.workflow.yml.txt` in this folder is a GitHub Actions workflow that checks the backup setup every Monday at 05:00 UTC (and on demand): a backup schedule exists, the newest READY backup of `atrium-1` is under 30 hours old, point-in-time recovery and delete protection are on, and the files bucket keeps deleted files for at least 30 days. It only reads. It signs in the same way as `deploy.yml` (Workload Identity Federation and the repo variables `GCP_WIF_PROVIDER` and `GCP_DEPLOY_SERVICE_ACCOUNT`), so there is no new secret. A red run emails you through GitHub. It is a `.txt` here because the agents' token cannot push files under `.github/workflows`. It is **red until you have run O1, O2 and O4**; that is the point.
+
+### Paste it into GitHub
+
+1. Open the file in the repository on GitHub: `docs/runbooks/backup-check.workflow.yml.txt`, then click the copy button (Copy raw file).
+2. Go to the repository's **Add file**, **Create new file**. In the name box type `.github/workflows/backup-check.yml` (typing the slashes creates the folders).
+3. Paste, then **Commit changes** on a new branch and open the pull request. Merge it (a workflow-only change runs CI; the deploy will run once too).
+4. Open **Actions**, **Backup check**, **Run workflow** to run it once by hand and read the result.
+
+### Grant the service account its read-only roles
+
+The workflow signs in as the deployer service account (the value of the repo variable `GCP_DEPLOY_SERVICE_ACCOUNT`; replace `DEPLOYER_SA` below with that full email). It needs these read-only roles on top of what it has for deploying. Run them yourself, signed in as a project Owner. Agents never run them.
+
+```
+gcloud projects add-iam-policy-binding atrium-board --member="serviceAccount:DEPLOYER_SA" --role="roles/datastore.viewer" --condition=None
+```
+
+```
+gcloud projects add-iam-policy-binding atrium-board --member="serviceAccount:DEPLOYER_SA" --role="roles/datastore.backupsViewer" --condition=None
+```
+
+```
+gcloud storage buckets add-iam-policy-binding gs://atrium-board.firebasestorage.app --member="serviceAccount:DEPLOYER_SA" --role="roles/storage.legacyBucketReader"
+```
+
+- `roles/datastore.viewer` lets it read the database settings (PITR, delete protection).
+- `roles/datastore.backupsViewer` lets it list backups. If the "Daily backup schedule exists" step then fails with a permission error naming `datastore.backupSchedules.list`, also grant `roles/datastore.backupSchedulesViewer` the same way.
+- `roles/storage.legacyBucketReader` on the one bucket lets it read the bucket's settings (soft delete) and nothing else.
+
+Not verified: the workflow and these roles were written from Google's documentation and `gcloud` help, never run, and the deployer account may already hold some of them. The first manual run is the test; fix the file here if a step's JSON field names differ from what `jq` expects. The files-copy (O5) and monthly export (O6) checks from the spec are not in this version; add them after those steps exist.
+
 ## 5. After any restore
 
 - Delete the scratch database (`databases delete`, scenario 2 step 5) so it does not cost money or keep personal data longer than needed.
