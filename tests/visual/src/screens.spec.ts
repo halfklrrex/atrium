@@ -113,7 +113,12 @@ async function fullViewReady(page: Page) {
   const view = page.getByRole('dialog', { name: /^Item / });
   await expect(view).toBeVisible();
   await expect(view.getByText('Ship the pipeline')).toBeVisible();
-  await expect(view.getByText('Write the workflow')).toBeVisible();
+  // The phone item view (under 768 px) collapses subitems behind a header until tapped (MOB-2).
+  if ((page.viewportSize()?.width ?? 0) < 768) {
+    await expect(view.getByRole('tab', { name: 'Updates' })).toBeVisible();
+  } else {
+    await expect(view.getByText('Write the workflow')).toBeVisible();
+  }
   await expect(view.getByText('The workflow runs on every pull request now.')).toBeVisible();
   await expect(page.getByText('Loading…')).toHaveCount(0);
 }
