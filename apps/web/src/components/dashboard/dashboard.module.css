@@ -1,4 +1,8 @@
 .page {
+  /* Minimum touch target (MOB-2). Local until the shared tap-target token lands in theme/tokens.css. */
+  --dashboard-tap-target: 44px;
+  --dashboard-chart-plot-height: 240px;
+
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
@@ -117,6 +121,11 @@
 }
 
 .widgetMenu {
+  flex: none;
+}
+
+.tapTarget,
+.reorderButton {
   flex: none;
 }
 
@@ -532,4 +541,62 @@
 .workloadTint[data-level='over'] {
   background: var(--atrium-workload-over);
   font-weight: var(--font-weight-bold);
+}
+
+/* ---- Phone (below 768 px): MOB-2 chunk 9 ---- */
+
+@media (width < 768px) {
+  .header {
+    flex-wrap: wrap;
+  }
+
+  /* The title wraps (two lines at most) instead of ending in "...". */
+  .header .title {
+    flex: 1 1 100%;
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .headerActions {
+    flex-wrap: wrap;
+  }
+
+  .widgetTitle {
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .reorderButton {
+    min-width: var(--dashboard-tap-target);
+    min-height: var(--dashboard-tap-target);
+  }
+
+  /* The chart keeps a real plot height and its legend sits below it, never over the bars. */
+  .chartWidget {
+    height: auto;
+  }
+
+  .chartPlot {
+    flex: none;
+    height: var(--dashboard-chart-plot-height);
+  }
+
+  .widgetBody {
+    overflow: visible;
+  }
+}
+
+@media (pointer: coarse) {
+  .tapTarget,
+  .headerActions > button {
+    min-width: var(--dashboard-tap-target);
+    min-height: var(--dashboard-tap-target);
+  }
 }

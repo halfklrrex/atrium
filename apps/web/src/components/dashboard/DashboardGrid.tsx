@@ -11,8 +11,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { dragClickGuard } from '../Sidebar/dragClickGuard';
 import {
   moveItem,
+  moveInOrder,
   moveItemBy,
   normalizeLayout,
+  readingOrder,
   resizeItem,
   toGridItems,
   type GridItem,
@@ -20,6 +22,7 @@ import {
 import { deltaToCells, readGridMetrics } from './grid-metrics';
 import styles from './dashboard.module.css';
 import { parseHandleId } from './handle-ids';
+import { usePhone } from './use-phone';
 import { WidgetFrame } from './WidgetFrame';
 import { atLeastMinSize } from './widgets/widget-catalog';
 
@@ -70,6 +73,7 @@ export function DashboardGrid({
   onRemove,
 }: DashboardGridProps) {
   const gridRef = useRef<HTMLDivElement>(null);
+  const phone = usePhone();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
   // Keyboard changes show at once; the draft is dropped when the widgets prop changes (a new
@@ -123,6 +127,15 @@ export function DashboardGrid({
     const next = moveItemBy(items, id, { dx, dy });
     scheduleSave(next);
     describe(next, id, 'moved to');
+  };
+  const reorder = (id: string, direction: -1 | 1) => {
+    const next = moveInOrder(items, id, direction);
+    scheduleSave(next);
+    const place = readingOrder(next).findIndex((i) => i.id === id) + 1;
+    const widget = widgets.find((w) => w.id === id);
+    setAnnouncement(
+      `${widget?.title.trim() || 'Widget'} moved to position ${place} of ${next.length}`,
+    );
   };
   const resizeTo = (list: readonly GridItem[], id: string, size: { w: number; h: number }) =>
     resizeWithMin(widgets, list, id, size);
@@ -187,6 +200,11 @@ export function DashboardGrid({
   const shown = preview ?? items;
   const landing = gesture ? shown.find((i) => i.id === gesture.id) : undefined;
   const original = (id: string) => items.find((i) => i.id === id)!;
+  // Rendered in reading order so a phone, which stacks them, shows (and tabs through) the same order.
+  const inReadingOrder = useMemo(() => {
+    const rank = new Map(readingOrder(items).map((item, i) => [item.id, i]));
+    return [...widgets].sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
+  }, [items, widgets]);
 
   return (
     <DndContext
@@ -210,7 +228,7 @@ export function DashboardGrid({
             }}
           />
         ) : null}
-        {widgets.map((widget) => {
+        {inReadingOrder.map((widget, index) => {
           const isGesture = gesture?.id === widget.id;
           // The widget being dragged keeps its own cells (it follows the pointer); a resized one
           // keeps its size until the pointer is released.
@@ -226,6 +244,10 @@ export function DashboardGrid({
               moving={isGesture && gesture.kind === 'move'}
               onMove={(dx, dy) => keyMove(widget.id, dx, dy)}
               onResize={(dw, dh) => keyResize(widget.id, dw, dh)}
+              phone={phone}
+              onReorder={(direction) => reorder(widget.id, direction)}
+              canMoveUp={index > 0}
+              canMoveDown={index < inReadingOrder.length - 1}
               onEdit={() => onEdit(widget)}
               onDuplicate={() => onDuplicate(widget)}
               onRemove={() => onRemove(widget)}

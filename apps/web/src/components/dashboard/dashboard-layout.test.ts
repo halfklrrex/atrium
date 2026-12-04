@@ -7,10 +7,12 @@ import {
   findFreeSlot,
   layoutHeight,
   moveItem,
+  moveInOrder,
   moveItemBy,
   newWidgetLayout,
   normalizeLayout,
   normalizeWidgets,
+  readingOrder,
   resizeItem,
   resizeItemBy,
   toGridItems,
@@ -239,5 +241,38 @@ describe('widget helpers', () => {
     expect(out.map((w) => w.title)).toEqual(['A', 'B']);
     expect(out[0]!.layout.y).toBe(3);
     expect(out[1]!.layout.y).toBe(0);
+  });
+});
+
+describe('moveInOrder (phone Move up / Move down)', () => {
+  const ids = (items: readonly GridItem[]) => readingOrder(items).map((i) => i.id);
+
+  it('swaps two same-width widgets one place down and up', () => {
+    const list = [item('a', 0, 0, 12, 2), item('b', 0, 2, 12, 2), item('c', 0, 4, 12, 2)];
+    expect(ids(moveInOrder(list, 'a', 1))).toEqual(['b', 'a', 'c']);
+    expect(ids(moveInOrder(list, 'c', -1))).toEqual(['a', 'c', 'b']);
+  });
+
+  it('keeps the order change when the widths differ', () => {
+    const list = [item('a', 0, 0, 4, 3), item('b', 4, 0, 8, 3), item('c', 0, 3, 12, 2)];
+    expect(ids(moveInOrder(list, 'a', 1))).toEqual(['b', 'a', 'c']);
+    expect(ids(moveInOrder(list, 'b', 1))).toEqual(['a', 'c', 'b']);
+  });
+
+  it('does nothing at the first and last place', () => {
+    const list = [item('a', 0, 0, 6, 2), item('b', 6, 0, 6, 2)];
+    expect(ids(moveInOrder(list, 'a', -1))).toEqual(['a', 'b']);
+    expect(ids(moveInOrder(list, 'b', 1))).toEqual(['a', 'b']);
+  });
+
+  it('never overlaps and leaves every size alone', () => {
+    const list = [item('a', 0, 0, 3, 2), item('b', 3, 0, 9, 4), item('c', 0, 4, 5, 2)];
+    const next = moveInOrder(list, 'b', -1);
+    expect(ids(next)).toEqual(['b', 'a', 'c']);
+    for (const x of next) {
+      const before = list.find((i) => i.id === x.id)!;
+      expect([x.w, x.h]).toEqual([before.w, before.h]);
+      for (const y of next) if (x !== y) expect(collides(x, y)).toBe(false);
+    }
   });
 });

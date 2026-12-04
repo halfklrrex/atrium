@@ -160,4 +160,62 @@ describe('DashboardGrid', () => {
       expect(props.onDuplicate).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' })),
     );
   });
+
+  describe('on a phone', () => {
+    const original = window.matchMedia;
+    beforeEach(() => {
+      window.matchMedia = ((query: string) => ({
+        matches: true,
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      })) as typeof window.matchMedia;
+    });
+    afterEach(() => {
+      window.matchMedia = original;
+    });
+
+    it('replaces the drag and resize handles with Move up and Move down', () => {
+      setup();
+      expect(screen.queryByRole('button', { name: /^Move Widget .*arrow keys/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Resize/ })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Move Widget a up' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      expect(screen.getByRole('button', { name: 'Move Widget b down' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      expect(screen.getByRole('button', { name: 'Move Widget a down' })).toHaveAttribute(
+        'aria-disabled',
+        'false',
+      );
+    });
+
+    it('moves a widget down and saves the new order', () => {
+      const { props } = setup();
+      fireEvent.click(screen.getByRole('button', { name: 'Move Widget a down' }));
+      act(() => {
+        vi.advanceTimersByTime(LAYOUT_SAVE_DELAY_MS);
+      });
+      expect(props.onLayoutChange).toHaveBeenCalledTimes(1);
+      const saved = props.onLayoutChange.mock.calls[0]![0] as {
+        id: string;
+        x: number;
+        y: number;
+      }[];
+      const first = [...saved].sort((p, q) => p.y - q.y || p.x - q.x)[0]!;
+      expect(first.id).toBe('b');
+      // The DOM follows the new reading order straight away.
+      const order = [...document.querySelectorAll('[data-widget-id]')].map((n) =>
+        n.getAttribute('data-widget-id'),
+      );
+      expect(order).toEqual(['b', 'a']);
+    });
+  });
 });
