@@ -151,3 +151,17 @@
     background: var(--atrium-scrim);
   }
 }
+
+/* Touch targets (MOB-2): top bar and drawer toggle buttons reach the tap target. */
+@media (pointer: coarse), (max-width: 767px) {
+  .menuToggle button,
+  .topBarActions button {
+    min-width: var(--atrium-tap-target);
+    min-height: var(--atrium-tap-target);
+  }
+
+  .avatarSlot {
+    width: var(--atrium-tap-target);
+    height: var(--atrium-tap-target);
+  }
+}

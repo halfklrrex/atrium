@@ -30,6 +30,7 @@
   --atrium-nav-inset: var(--space-8);
   --atrium-nav-indent: var(--space-16);
   --atrium-control-height: 32px;
+  --atrium-tap-target: 44px; /* minimum touch hit area (MOB-2); applied only on coarse pointers and phone widths */
   --atrium-row-height: 40px;
   --atrium-table-row-height: 36px;
   --atrium-menu-row-height: 28px;

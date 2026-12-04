@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { expect, shoot, test } from './fixtures';
 import { BASELINE_SCREENS, MOBILE_SCREENS } from './mobile-screens';
 
@@ -56,6 +57,87 @@ test.describe('bulk bar on a phone', () => {
       const b = await bar.getByRole('button', { name }).boundingBox();
       expect(b?.width ?? 0).toBeGreaterThanOrEqual(44);
       expect(b?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+  });
+});
+
+// MOB-2 chunk 2: the board table's small controls reach a 44 px touch target on a phone. Visible
+// boxes are measured directly; controls that keep a small visible box get an invisible ::after hit
+// area, which getBoundingClientRect cannot see, so elementFromPoint at the 44 px box corners
+// checks that the control itself answers there.
+test.describe('tap targets on a phone', () => {
+  test('board table controls are at least 44 px', async ({ page }) => {
+    const screen = MOBILE_SCREENS.find((s) => s.name === 'board-table');
+    if (!screen) throw new Error('board-table screen is missing');
+    await screen.open(page);
+
+    const tap = await page.evaluate(() =>
+      Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue('--atrium-tap-target'),
+      ),
+    );
+    expect(tap).toBe(44);
+
+    // True when all four corners (inset 3 px, left edge clamped to the screen) of a 44 px box centered on the control hit it.
+    const answersCorners = (locator: Locator) =>
+      locator.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const half = 22 - 3;
+        return [
+          [cx - half, cy - half],
+          [cx + half, cy - half],
+          [cx - half, cy + half],
+          [cx + half, cy + half],
+        ].every(([x, y]) => {
+          // The group chevron sits 4 px from the screen edge: only the on-screen part can be probed.
+          const hit = document.elementFromPoint(Math.max(x!, 1), y!);
+          return hit === el || (hit !== null && el.contains(hit));
+        });
+      });
+    const blame = (locator: Locator) =>
+      locator.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2 - 19, r.top + r.height / 2 - 19);
+        return `${el.getAttribute('aria-label')} @${Math.round(r.left)},${Math.round(r.top)} ${r.width}x${r.height} top-left hit: ${hit?.tagName}.${String(hit?.className)}`;
+      });
+
+    const row = page.locator('[role="row"]', {
+      has: page.getByRole('checkbox', {
+        name: 'Select Firebase project and emulators',
+        exact: true,
+      }),
+    });
+    await row.first().hover();
+
+    const visible: Locator[] = [
+      page.getByRole('button', { name: /^Options for Firebase project and emulators$/ }).first(),
+      page.getByRole('button', { name: /^\+ Add item$/ }).first(),
+      page.locator('[class*="headerMenu"] button').first(),
+      page.getByRole('toolbar', { name: 'Board tools' }).getByRole('button').first(),
+      page.getByRole('button', { name: 'Notifications' }).first(),
+      page.getByRole('button', { name: /^(Open|Close) navigation$/ }),
+    ];
+    for (const target of visible) {
+      await expect(target).toBeVisible();
+      const b = await target.boundingBox();
+      const label = await target.getAttribute('aria-label');
+      expect(b?.height ?? 0, `${label} height`).toBeGreaterThanOrEqual(44);
+      expect(b?.width ?? 0, `${label} width`).toBeGreaterThanOrEqual(44);
+    }
+
+    const rowBox = await row.first().boundingBox();
+    expect(rowBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+    const hitArea: Locator[] = [
+      page.getByRole('checkbox', { name: 'Select Firebase project and emulators', exact: true }),
+      page.getByRole('button', { name: /^Collapse group / }).first(),
+      page.getByRole('button', { name: /^Open Firebase project and emulators$/ }).first(),
+    ];
+    for (const target of hitArea) {
+      await expect(target).toBeVisible();
+      expect(await answersCorners(target), await blame(target)).toBe(true);
     }
   });
 });
