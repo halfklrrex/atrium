@@ -118,6 +118,7 @@ function setup() {
       throw new Error('unused');
     },
     bucket: {} as never,
+    readObject: async () => null,
     putObject: async () => undefined,
     runSharing: (fn) => fn(store.stores()),
   });

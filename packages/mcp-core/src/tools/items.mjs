@@ -123,7 +123,7 @@ export const itemTools = (service) => [
     name: 'atrium_get_item_description',
     description:
       "Read-only. Returns an item's rich-text description as markdown (plus plain text and the names of any " +
-      'nodes markdown cannot show, such as images or tables).' +
+      'nodes markdown cannot show, such as images or tables), and imageIds, the pictures in it (open one with atrium_get_image, hosted connector).' +
       UNTRUSTED,
     inputSchema: { boardId: id, itemId: id },
     run: (args) => service.getItemDescription(args),

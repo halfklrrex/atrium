@@ -158,6 +158,7 @@ test('hosted-only tools are registered only when the service has serverOps', () 
     'atrium_click_button',
     'atrium_delete_file',
     'atrium_get_file_link',
+    'atrium_get_image',
     'atrium_revert_column_type',
     'atrium_set_access',
     'atrium_start_time_tracking',

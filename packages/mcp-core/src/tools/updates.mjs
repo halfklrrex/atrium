@@ -8,7 +8,7 @@ export const updateTools = (service) => [
     name: 'atrium_list_updates',
     description:
       "Read-only. Lists an item's updates (comments), newest first, with their replies: id, author, text, markdown, " +
-      'time, whether it was edited, likes, mentioned uids and attachment metadata (name, size, type; files are not downloadable here). ' +
+      'time, whether it was edited, likes, mentioned uids, attachment metadata (name, size, type; files are not downloadable here) and imageIds, the pictures pasted into the text (open one with atrium_get_image, hosted connector). ' +
       '"mine" marks posts you can edit or delete.' +
       UNTRUSTED,
     inputSchema: {

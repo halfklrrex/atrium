@@ -492,6 +492,18 @@ export interface McpService {
     includeUpdates?: boolean;
   }): Promise<Record<string, unknown>>;
   getFileLink(args: FileTarget): Promise<Record<string, unknown>>;
+  /**
+   * One inline picture of an item (description, update or reply), hosted connector only. The result
+   * carries the picture under the non-enumerable {@link IMAGE_CONTENT} key when it is small enough.
+   */
+  getImage(args: { boardId: string; itemId: string; imageId: string }): Promise<{
+    itemId: string;
+    image: { id: string; name: string; size: number; mimeType: string };
+    inline: boolean;
+    url: string;
+    expiresAt: string | null;
+    note: string;
+  }>;
   uploadFile(args: {
     boardId: string;
     itemId: string;
@@ -645,6 +657,18 @@ export interface ServerOps {
     updateId?: string;
     replyId?: string;
   }): Promise<{ url: string; expiresAt: number }>;
+  /**
+   * The `getDescriptionImageUrl` callable's checks (board view access, item not deleted, the image
+   * listed on the item) with a 5-minute link, plus the stored bytes when `maxBytes` is positive and
+   * the object is at most that size (`bytes: null` otherwise). Never logs the bytes.
+   */
+  getImage(args: {
+    uid: string;
+    boardId: string;
+    itemId: string;
+    fileId: string;
+    maxBytes: number;
+  }): Promise<{ url: string; expiresAt: number; bytes: Uint8Array | null }>;
   uploadFile(args: {
     uid: string;
     boardId: string;
@@ -888,3 +912,18 @@ export declare function resolveMentions(
   doc: Record<string, unknown>,
   resolve: (ref: string) => { uid: string; name: string },
 ): { doc: Record<string, unknown>; mentions: string[] };
+
+// ---- inline images (atrium_get_image) -----------------------------------------------------------
+
+/** Largest picture `atrium_get_image` returns inline (bytes before base64). */
+export declare const MAX_INLINE_IMAGE_BYTES: number;
+/** The non-enumerable key of a tool result that carries an MCP image block. */
+export declare const IMAGE_CONTENT: unique symbol;
+/** The MCP image block a tool result carries, if any. */
+export declare function imageContentOf(
+  result: unknown,
+): { type: 'image'; data: string; mimeType: string } | undefined;
+/** The fileIds of the image nodes of a rich-text document, in order, without repeats. */
+export declare function imageIdsOf(doc: unknown): string[];
+/** The image type the bytes really are (by signature), or `null`. */
+export declare function sniffImageType(bytes: Uint8Array): string | null;

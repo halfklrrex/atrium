@@ -37,3 +37,10 @@ export {
   toStoredDescription,
 } from './description.mjs';
 export { buildRichBody, memberResolver, resolveMentions } from './updates.mjs';
+export {
+  IMAGE_CONTENT,
+  MAX_INLINE_IMAGE_BYTES,
+  imageContentOf,
+  imageIdsOf,
+  sniffImageType,
+} from './service/images.mjs';

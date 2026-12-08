@@ -118,6 +118,7 @@ function setup(columns: ColumnDef[] = [budget()], values: Record<string, unknown
     },
     bucket: {} as never,
     putObject: async () => undefined,
+    readObject: async () => null,
     runSharing: async () => {
       throw new Error('unused');
     },

@@ -96,6 +96,7 @@ function setup(options: { locked?: boolean; types?: string[] } = {}) {
   const objects = new Map<string, { bytes: Uint8Array; contentType: string }>();
   const deleted: string[] = [];
   const signed: string[] = [];
+  const reads: string[] = [];
   const bucket: FileStorageBucket = {
     async getFileMetadata(path): Promise<StorageFileMetadata | null> {
       const object = objects.get(path);
@@ -125,6 +126,11 @@ function setup(options: { locked?: boolean; types?: string[] } = {}) {
     putObject: async (path, bytes, contentType) => {
       objects.set(path, { bytes, contentType });
     },
+    readObject: async (path, maxBytes) => {
+      reads.push(`${path}|${maxBytes}`);
+      const object = objects.get(path);
+      return object && object.bytes.length <= maxBytes ? object.bytes : null;
+    },
     runSharing: async () => {
       throw new Error('sharing is not used by the file tests');
     },
@@ -136,7 +142,7 @@ function setup(options: { locked?: boolean; types?: string[] } = {}) {
       throw new Error('unused');
     },
   });
-  return { tx, ops, objects, deleted, signed };
+  return { tx, ops, objects, deleted, signed, reads };
 }
 
 const upload = {
@@ -331,5 +337,73 @@ describe('server ops: delete', () => {
     ).rejects.toBeInstanceOf(McpUserError);
     expect(deleted).toHaveLength(0);
     expect((tx.items.get('b_1:i_1')!.values.c_files as { files: unknown[] }).files).toHaveLength(1);
+  });
+});
+
+describe('server ops: inline images (atrium_get_image)', () => {
+  const PATH = 'boards/b_1/items/i_1/description/img_1';
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+  const withImage = (state = 'active') => {
+    const s = setup();
+    const item = s.tx.items.get('b_1:i_1')! as unknown as Record<string, unknown>;
+    item.state = state;
+    item.descriptionImages = {
+      img_1: {
+        name: 'screenshot.png',
+        size: png.length,
+        mimeType: 'image/png',
+        uploadedAt: '2026-12-01T10:00:00.000Z',
+        uploadedBy: EDITOR,
+      },
+    };
+    s.objects.set(PATH, { bytes: png, contentType: 'image/png' });
+    return s;
+  };
+  const ask = (uid: string, fileId = 'img_1', maxBytes = 1024) => ({
+    uid,
+    boardId: 'b_1',
+    itemId: 'i_1',
+    fileId,
+    maxBytes,
+  });
+
+  it('gives a viewer a 5-minute link and the bytes', async () => {
+    const { ops, signed, reads } = withImage();
+    const got = await ops.getImage(ask(VIEWER));
+    expect(got.url).toBe(`https://storage.example.com/${PATH}?sig=1`);
+    expect(signed).toEqual([`${PATH}|300|`]);
+    expect(reads).toEqual([`${PATH}|1024`]);
+    expect(Array.from(got.bytes!)).toEqual(Array.from(png));
+  });
+
+  it('reads no bytes when maxBytes is 0 (the link only)', async () => {
+    const { ops, reads } = withImage();
+    const got = await ops.getImage(ask(VIEWER, 'img_1', 0));
+    expect(got.bytes).toBeNull();
+    expect(reads).toEqual([]);
+  });
+
+  it('works on an archived item, like the app', async () => {
+    const { ops } = withImage('archived');
+    await expect(ops.getImage(ask(VIEWER))).resolves.toMatchObject({ bytes: expect.anything() });
+  });
+
+  it('refuses an outsider, a deleted item and an image the item does not list', async () => {
+    for (const [s, request] of [
+      [withImage(), ask(OUTSIDER)],
+      [withImage('deleted'), ask(VIEWER)],
+      [withImage(), ask(VIEWER, 'img_other')],
+    ] as const) {
+      await expect(s.ops.getImage(request)).rejects.toBeInstanceOf(McpUserError);
+      expect(s.signed).toEqual([]);
+      expect(s.reads).toEqual([]);
+    }
+  });
+
+  it('refuses an unsafe id before any Storage call', async () => {
+    const s = withImage();
+    await expect(s.ops.getImage(ask(VIEWER, '../files/f1'))).rejects.toBeInstanceOf(McpUserError);
+    expect(s.signed).toEqual([]);
+    expect(s.reads).toEqual([]);
   });
 });
