@@ -8,6 +8,7 @@ import { logger } from 'firebase-functions/v2';
  * Fields of `system/mcpConfig` (Functions-only: the `system/**` rules refuse every client):
  * - `enabled: false` turns the whole connector off (503, like the environment variable);
  * - `writesEnabled: false` keeps reads working and refuses every write tool.
+ * - `aiUid` (read by the OAuth store, not here) names the one account allowed on `/mcp-ai`.
  *
  * Anything else, a missing document, a missing field or a failed read is permissive: the flag can
  * only stop the connector, never start it (the environment variable still has to be on).

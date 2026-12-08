@@ -22,6 +22,18 @@ claude mcp add --transport http --scope user atrium https://atrium-workboards.we
 
 Then run `/mcp` inside Claude Code, pick `atrium`, and choose Authenticate. A browser tab opens on the same consent page; the result returns to a `localhost` address, and the consent page warns about that ("the code will be sent to a program on this computer"). There are no ids or secrets to paste, and nothing goes in the repo.
 
+### The AI address (`/mcp-ai`)
+
+`https://atrium-workboards.web.app/mcp-ai` is a second address for the Atrium account that AI agents use. It has the same tools, limits, audit and kill switches as `/mcp`, and a different URL, so an app can hold your own connection and the AI one side by side.
+
+- **Locked to one account.** Only the account whose user ID is in `system/mcpConfig.aiUid` can allow a connection there; anyone else sees "This address only connects the AI account." The lock is checked again at the code exchange, at every token refresh and on every request, so changing or removing `aiUid` cuts the connection off at once.
+- **Closed until configured.** With no `aiUid`, nobody can connect to `/mcp-ai`.
+- **Tokens do not cross.** A token issued for one address is refused on the other.
+- **Set it once:** Firebase console, Firestore, database `atrium-1`, collection `system`, document `mcpConfig` (create it if needed), string field `aiUid` = the AI account's user ID (that account's Settings page shows it).
+- **Connect Claude Code:** `claude mcp add --transport http --scope user atrium-ai https://atrium-workboards.web.app/mcp-ai`, then `/mcp`, Authenticate, and open the link in a window signed in as the AI account.
+
+`/mcp` is not restricted: any approved account can still use it, the AI account included.
+
 ### Who may connect
 
 Any Atrium account the Site Admin has **approved**. Accounts that are `pending` or `blocked` cannot connect: the consent page shows the usual waiting or blocked screen, and the account status is checked again on every request and every token refresh. Blocking an account also revokes all of its connected apps. Each person sees exactly what they see in Atrium: every workspace they are a member of and, in each, the boards their role allows (see "Workspaces and roles").

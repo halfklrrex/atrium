@@ -1,23 +1,26 @@
 import { MCP_SCOPES } from '@atrium/shared';
 import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
+import { metadataHandler } from '@modelcontextprotocol/sdk/server/auth/handlers/metadata.js';
 import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import express, { type ErrorRequestHandler, type Express, type RequestHandler } from 'express';
 import { logger } from 'firebase-functions/v2';
-import { ATRIUM_ORIGIN, MCP_RESOURCE_URL } from './oauth/constants';
+import { ATRIUM_ORIGIN, MCP_AI_RESOURCE_URL, MCP_RESOURCE_URL } from './oauth/constants';
 import { AtriumOAuthProvider } from './oauth/provider';
 import type { McpStore } from './oauth/store';
 import { buildServerFor, type ServerDeps } from './server';
 
 /**
  * The Express app behind the `mcp` function (OPS4 section 3): the SDK's OAuth 2.1 router over
- * `AtriumOAuthProvider`, and the stateless Streamable HTTP endpoint `POST /mcp`. Firebase Hosting
- * rewrites send `/mcp`, the OAuth endpoints and the two well-known documents here.
+ * `AtriumOAuthProvider`, and the stateless Streamable HTTP endpoints `POST /mcp` and `POST /mcp-ai`
+ * (the same tools; `oauth/resources.ts` says who may use which). Firebase Hosting rewrites send both,
+ * the OAuth endpoints and the three well-known documents here.
  *
  * Nothing in here logs a token, a code or an Authorization header.
  */
 
 export const MCP_RESOURCE_METADATA_URL = `${ATRIUM_ORIGIN}/.well-known/oauth-protected-resource/mcp`;
+export const MCP_AI_RESOURCE_METADATA_URL = `${ATRIUM_ORIGIN}/.well-known/oauth-protected-resource/mcp-ai`;
 
 export interface McpAppDeps {
   store: McpStore;
@@ -84,46 +87,64 @@ export function createMcpApp(deps: McpAppDeps): Express {
     }),
   );
 
-  const bearerRead = requireBearerAuth({
-    verifier: provider,
-    requiredScopes: ['atrium:read'],
-    resourceMetadataUrl: MCP_RESOURCE_METADATA_URL,
-    expectedResource: new URL(MCP_RESOURCE_URL),
-  });
+  // The SDK's router describes one resource (`/mcp`); this is the second document.
+  app.use(
+    '/.well-known/oauth-protected-resource/mcp-ai',
+    metadataHandler({
+      resource: MCP_AI_RESOURCE_URL,
+      authorization_servers: [new URL(ATRIUM_ORIGIN).href],
+      scopes_supported: [...MCP_SCOPES],
+      resource_name: 'Atrium AI',
+    }),
+  );
 
-  // `requiredScopes` drives both enforcement (atrium:read) and the `scope` hint of the challenge.
-  // Claude requests the scopes named in that hint, so the hint must offer Write too (spec 3.2).
-  const bearer: RequestHandler = (req, res, next) => {
-    const setHeader = res.setHeader.bind(res);
-    res.setHeader = ((name: string, value: unknown) =>
-      setHeader(
-        name,
-        name.toLowerCase() === 'www-authenticate' && typeof value === 'string'
-          ? value.replace('scope="atrium:read"', `scope="${MCP_SCOPES.join(' ')}"`)
-          : (value as string),
-      )) as typeof res.setHeader;
-    return bearerRead(req, res, next);
-  };
+  const endpoints = [
+    { path: '/mcp', resource: MCP_RESOURCE_URL, metadata: MCP_RESOURCE_METADATA_URL },
+    { path: '/mcp-ai', resource: MCP_AI_RESOURCE_URL, metadata: MCP_AI_RESOURCE_METADATA_URL },
+  ];
 
-  app.post('/mcp', bearer, express.json({ limit: '1mb' }), async (req, res) => {
-    // A new server and transport per request: stateless, so any instance can answer.
-    const server = buildServerFor(req.auth!, deps.server);
-    const transport = new StreamableHTTPServerTransport({
-      sessionIdGenerator: undefined,
-      enableJsonResponse: true,
+  for (const endpoint of endpoints) {
+    const bearerRead = requireBearerAuth({
+      verifier: provider,
+      requiredScopes: ['atrium:read'],
+      resourceMetadataUrl: endpoint.metadata,
+      expectedResource: new URL(endpoint.resource),
     });
-    res.on('close', () => {
-      void transport.close();
-      void server.close();
-    });
-    await server.connect(transport);
-    await transport.handleRequest(req, res, req.body);
-  });
 
-  app.all('/mcp', (_req, res) => {
-    res.set('Allow', 'POST');
-    res.status(405).json({ error: 'method_not_allowed' });
-  });
+    // `requiredScopes` drives both enforcement (atrium:read) and the `scope` hint of the challenge.
+    // Claude requests the scopes named in that hint, so the hint must offer Write too (spec 3.2).
+    const bearer: RequestHandler = (req, res, next) => {
+      const setHeader = res.setHeader.bind(res);
+      res.setHeader = ((name: string, value: unknown) =>
+        setHeader(
+          name,
+          name.toLowerCase() === 'www-authenticate' && typeof value === 'string'
+            ? value.replace('scope="atrium:read"', `scope="${MCP_SCOPES.join(' ')}"`)
+            : (value as string),
+        )) as typeof res.setHeader;
+      return bearerRead(req, res, next);
+    };
+
+    app.post(endpoint.path, bearer, express.json({ limit: '1mb' }), async (req, res) => {
+      // A new server and transport per request: stateless, so any instance can answer.
+      const server = buildServerFor(req.auth!, deps.server);
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+        enableJsonResponse: true,
+      });
+      res.on('close', () => {
+        void transport.close();
+        void server.close();
+      });
+      await server.connect(transport);
+      await transport.handleRequest(req, res, req.body);
+    });
+
+    app.all(endpoint.path, (_req, res) => {
+      res.set('Allow', 'POST');
+      res.status(405).json({ error: 'method_not_allowed' });
+    });
+  }
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'not_found' });

@@ -10,7 +10,7 @@ import { RefusalAuditLimiter } from './audit-tools';
 import { MCP_RESOURCE_METADATA_URL, createMcpApp } from './app';
 import { MinuteLimiter, usageDay, type UsageVerdict, type WriteBudgetStore } from './limits';
 import { authorizeRequest } from './oauth/consent';
-import { MCP_RESOURCE_URL } from './oauth/constants';
+import { MCP_AI_RESOURCE_URL, MCP_RESOURCE_URL } from './oauth/constants';
 import { FakeMcpStore } from './oauth/fake-store';
 import {
   READ_ONLY_MESSAGE,
@@ -117,6 +117,7 @@ async function connect(
   h: Harness,
   scopes: string[] = ['atrium:read', 'atrium:write'],
   authMethod = 'none',
+  resource = MCP_RESOURCE_URL,
 ) {
   const reg = await fetch(`${h.base}/register`, {
     method: 'POST',
@@ -140,7 +141,7 @@ async function connect(
     code_challenge: challenge,
     code_challenge_method: 'S256',
     state: 'st',
-    resource: MCP_RESOURCE_URL,
+    resource,
     scope: 'atrium:read atrium:write',
   })) {
     authorize.searchParams.set(key, value);
@@ -167,7 +168,7 @@ async function connect(
       code_verifier: verifier,
       client_id: client.client_id,
       redirect_uri: REDIRECT,
-      resource: MCP_RESOURCE_URL,
+      resource,
     }),
   });
   const body = (await token.json()) as {
@@ -991,5 +992,44 @@ describe('buildServerFor', () => {
         .map((tool) => tool.name)
         .sort(),
     );
+  });
+});
+
+describe('POST /mcp-ai', () => {
+  const post = (h: Harness, path: string, token: string | null) =>
+    fetch(`${h.base}${path}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+
+  it('challenges with its own metadata document, which names itself', async () => {
+    const h = await start();
+    const res = await post(h, '/mcp-ai', null);
+    expect(res.status).toBe(401);
+    expect(res.headers.get('www-authenticate')).toContain(
+      `${ORIGIN}/.well-known/oauth-protected-resource/mcp-ai`,
+    );
+    expect(res.headers.get('www-authenticate')).toContain('scope="atrium:read atrium:write"');
+    const meta = await fetch(`${h.base}/.well-known/oauth-protected-resource/mcp-ai`);
+    expect(await meta.json()).toMatchObject({
+      resource: MCP_AI_RESOURCE_URL,
+      authorization_servers: [`${ORIGIN}/`],
+    });
+  });
+
+  it('accepts only tokens issued for it, and its tokens work nowhere else', async () => {
+    const h = await start();
+    h.store.aiUid = UID;
+    const mine = await connect(h);
+    const ai = await connect(h, undefined, 'none', MCP_AI_RESOURCE_URL);
+    expect(ai.status).toBe(200);
+    expect((await post(h, '/mcp-ai', ai.body.access_token)).status).toBe(200);
+    expect((await post(h, '/mcp', ai.body.access_token)).status).toBe(401);
+    expect((await post(h, '/mcp-ai', mine.body.access_token)).status).toBe(401);
   });
 });

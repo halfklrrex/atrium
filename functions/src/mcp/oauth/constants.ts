@@ -2,13 +2,18 @@ import { APP_BASE_URL } from '@atrium/shared';
 
 /**
  * Hosted MCP connector, OAuth 2.1 authorization server (OPS4, sections 4 and 5). Every URL is built
- * from the one canonical origin; the issuer is the origin itself and the resource is `/mcp`.
+ * from the one canonical origin; the issuer is the origin itself and the resources are `/mcp` and `/mcp-ai`.
  */
 
 /** The canonical origin (issuer). `atrium-board.web.app` redirects here. */
 export const ATRIUM_ORIGIN = APP_BASE_URL;
 /** The RFC 8707 resource identifier every token is bound to. */
 export const MCP_RESOURCE_URL = `${ATRIUM_ORIGIN}/mcp`;
+/**
+ * The second address, for the account AI agents use. Same server and tools, but only the account
+ * named by `system/mcpConfig.aiUid` may connect to it or use a token issued for it.
+ */
+export const MCP_AI_RESOURCE_URL = `${ATRIUM_ORIGIN}/mcp-ai`;
 /** The consent page in the web app; `?request=<id>` is appended. */
 export const MCP_CONNECT_URL = `${ATRIUM_ORIGIN}/connect`;
 
