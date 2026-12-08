@@ -21,6 +21,17 @@ export const itemDescriptionSchema = z.object({
 });
 export type ItemDescription = z.infer<typeof itemDescriptionSchema>;
 
+/**
+ * `updatedVia` prefix of an item an admin import script created (for example `import:monday`). The
+ * activity and notification triggers skip such a create: an import logs nothing and notifies nobody.
+ */
+export const IMPORT_VIA_PREFIX = 'import:';
+
+/** True for an `updatedVia` that marks an imported item. */
+export function isImportVia(updatedVia: unknown): boolean {
+  return typeof updatedVia === 'string' && updatedVia.startsWith(IMPORT_VIA_PREFIX);
+}
+
 /** `boards/{boardId}/items/{itemId}` (architecture §5.5). A non-null `parentItemId` marks a subitem. */
 export const itemSchema = z.object({
   name: z.string().min(1).max(500),
@@ -48,7 +59,11 @@ export const itemSchema = z.object({
   description: itemDescriptionSchema.nullable().optional(),
   /** Description images by fileId; Functions-only (finalizeDescriptionImage), never client-written. */
   descriptionImages: descriptionImagesSchema.optional(),
-  /** `automation:<id>` while the last write was an automation's. Functions-only. */
+  /**
+   * `automation:<id>` while the last write was an automation's; `form`, `webhook:<hookId>` or
+   * `import:<source>` (`IMPORT_VIA_PREFIX`) on an item a function, hook or admin import created.
+   * Functions-only.
+   */
   updatedVia: z.string().max(140).nullable().optional(),
   /** Depth of the automation chain behind the last write; Functions-only. */
   automationDepth: z.number().int().min(0).max(3).nullable().optional(),

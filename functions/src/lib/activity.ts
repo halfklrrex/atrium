@@ -2,6 +2,8 @@ import {
   ACTIVITY_LIMITS,
   columnRegistry,
   columnsForItem,
+  isImportVia,
+  isImportedPost,
   type ActivityData,
   type ActivityEvent,
   type ActivityKind,
@@ -548,6 +550,9 @@ export async function recordItemActivity(
   store: ActivityStore,
   event: { eventId: string; boardId: string; itemId: string } & ItemWriteChange,
 ): Promise<number> {
+  // An item an admin import created (`updatedVia: import:<source>`) is not logged: the import is one
+  // job, not hundreds of creates, and an `item_created` entry would run automations and webhooks.
+  if (!event.before && isImportVia(event.after.updatedVia)) return 0;
   const actorId = itemActorId(event);
   if (!actorId) return 0;
   const board = await store.getBoard(event.boardId);
@@ -616,9 +621,13 @@ export async function recordUpdatePosted(
       content?: unknown;
       /** The rich-text doc; the snippet comes from the plain `content` mirror, not from it. */
       contentDoc?: unknown;
+      /** Set on posts an admin import wrote; those are skipped. */
+      importedFrom?: unknown;
     };
   },
 ): Promise<number> {
+  // A post an admin import wrote is history, not news (and must not feed automations or webhooks).
+  if (isImportedPost(event.update)) return 0;
   const authorId = str(event.update.authorId);
   if (!authorId) return 0;
   const board = await store.getBoard(event.boardId);

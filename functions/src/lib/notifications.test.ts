@@ -818,3 +818,34 @@ describe('notifyDocMentions', () => {
     ).resolves.toBe(20);
   });
 });
+
+describe('admin imports notify nobody', () => {
+  it("skips an imported reply: the parent's author gets no reply notification", async () => {
+    const store = new FakeStore();
+    await expect(
+      notifyReply(store, {
+        eventId: 'e1',
+        boardId: 'b1',
+        itemId: 'i1',
+        updateId: 'u1',
+        replyId: 'r1',
+        reply: { authorId: AVERY, content: 'Sounds good', importedFrom: 'monday:2' },
+      }),
+    ).resolves.toBe(0);
+    expect(store.forUser(BLAKE)).toEqual([]);
+  });
+
+  it('still notifies for a reply without the import marker', async () => {
+    const store = new FakeStore();
+    await expect(
+      notifyReply(store, {
+        eventId: 'e2',
+        boardId: 'b1',
+        itemId: 'i1',
+        updateId: 'u1',
+        replyId: 'r2',
+        reply: { authorId: AVERY, content: 'Sounds good' },
+      }),
+    ).resolves.toBe(1);
+  });
+});

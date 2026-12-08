@@ -759,3 +759,41 @@ describe('automation loop marker', () => {
     expect((created[0]!.doc.data as { depth?: number }).depth).toBe(1);
   });
 });
+
+describe('admin imports write no activity', () => {
+  it('skips the create of an imported item', async () => {
+    const store = new FakeStore();
+    const created = await recordItemActivity(store, {
+      eventId: 'imp1',
+      boardId: 'b1',
+      itemId: 'i1',
+      after: { ...base, updatedVia: 'import:monday' },
+    });
+    expect(created).toBe(0);
+    expect(store.docs.size).toBe(0);
+  });
+
+  it('logs a later edit of an imported item as usual', async () => {
+    const store = new FakeStore();
+    const created = await recordItemActivity(store, {
+      eventId: 'imp2',
+      boardId: 'b1',
+      itemId: 'i1',
+      before: { ...base, updatedVia: 'import:monday' },
+      after: edit({ name: 'Renamed', updatedVia: 'import:monday' }),
+    });
+    expect(created).toBe(1);
+  });
+
+  it('skips an imported update', async () => {
+    const store = new FakeStore();
+    const created = await recordUpdatePosted(store, {
+      eventId: 'imp3',
+      boardId: 'b1',
+      itemId: 'i1',
+      update: { authorId: 'u2', content: 'Old post', importedFrom: 'monday:9' },
+    });
+    expect(created).toBe(0);
+    expect(store.docs.size).toBe(0);
+  });
+});
