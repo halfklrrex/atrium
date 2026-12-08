@@ -1,0 +1,440 @@
+{
+  "fetchedAt": "2026-12-01T00:00:00Z",
+  "me": {
+    "id": "501",
+    "name": "Avery Quinn"
+  },
+  "boards": [
+    {
+      "id": "1001",
+      "name": "Garden Plan",
+      "description": "Fictional test board",
+      "columns": [
+        {
+          "id": "name",
+          "title": "Name",
+          "type": "name",
+          "settings": {},
+          "archived": false
+        },
+        {
+          "id": "status",
+          "title": "Status",
+          "type": "status",
+          "settings": {
+            "labels": [
+              {
+                "id": 0,
+                "label": "Working on it",
+                "color": "working_orange",
+                "index": 1,
+                "is_done": false
+              },
+              {
+                "id": 1,
+                "label": "Done",
+                "color": "#00c875",
+                "index": 0,
+                "is_done": true
+              },
+              {
+                "id": 2,
+                "label": "Stuck",
+                "color": "stuck_red",
+                "index": 2
+              },
+              {
+                "id": 5,
+                "label": "",
+                "color": "explosive",
+                "index": 3
+              }
+            ]
+          },
+          "width": 140,
+          "archived": false
+        },
+        {
+          "id": "priority",
+          "title": "Priority",
+          "type": "status",
+          "settings": "{\"labels\": {\"0\": \"Low\", \"1\": \"High\", \"7\": \"Medium\"}, \"labels_colors\": {\"0\": {\"color\": \"#579bfc\", \"var_name\": \"bright-blue\"}, \"1\": {\"color\": \"#df2f4a\"}, \"7\": {\"var_name\": \"egg_yolk\"}}, \"labels_positions_v2\": {\"1\": 0, \"7\": 1, \"0\": 2}, \"done_colors\": []}",
+          "archived": false
+        },
+        {
+          "id": "person",
+          "title": "Owner",
+          "type": "people",
+          "settings": {},
+          "archived": false
+        },
+        {
+          "id": "due",
+          "title": "Due",
+          "type": "date",
+          "settings": {},
+          "archived": false
+        },
+        {
+          "id": "spec",
+          "title": "Spec",
+          "type": "link",
+          "settings": {},
+          "archived": false
+        },
+        {
+          "id": "notes",
+          "title": "Notes",
+          "type": "long_text",
+          "settings": {},
+          "archived": false
+        },
+        {
+          "id": "area",
+          "title": "Area",
+          "type": "dropdown",
+          "settings": {
+            "labels": [
+              {
+                "id": 1,
+                "name": "Beds"
+              },
+              {
+                "id": 2,
+                "name": "Tools"
+              }
+            ]
+          },
+          "archived": false
+        },
+        {
+          "id": "tags",
+          "title": "Tags",
+          "type": "tags",
+          "settings": {},
+          "archived": false
+        },
+        {
+          "id": "mirror",
+          "title": "Mirror",
+          "type": "mirror",
+          "settings": {},
+          "archived": false
+        },
+        {
+          "id": "subitems",
+          "title": "Subitems",
+          "type": "subtasks",
+          "settings": {},
+          "archived": false
+        },
+        {
+          "id": "old",
+          "title": "Old column",
+          "type": "text",
+          "settings": {},
+          "archived": true
+        }
+      ],
+      "groups": [
+        {
+          "id": "later",
+          "title": "Later",
+          "color": "#a25ddc",
+          "position": "65536.5",
+          "archived": false,
+          "deleted": false
+        },
+        {
+          "id": "now",
+          "title": "Now",
+          "color": "#00c875",
+          "position": "1024",
+          "archived": false,
+          "deleted": false
+        }
+      ],
+      "items": [
+        {
+          "id": "2001",
+          "name": "Plant tomatoes",
+          "state": "active",
+          "created_at": "2026-10-02T09:00:00Z",
+          "updated_at": "2026-10-05T09:00:00Z",
+          "creator_id": "501",
+          "group": {
+            "id": "now"
+          },
+          "column_values": [
+            {
+              "id": "status",
+              "type": "status",
+              "text": "Done",
+              "value": "{\"index\": 1}"
+            },
+            {
+              "id": "priority",
+              "type": "status",
+              "text": "High",
+              "value": "{\"index\": 1}"
+            },
+            {
+              "id": "person",
+              "type": "people",
+              "text": "Avery Quinn",
+              "value": "{\"personsAndTeams\": [{\"id\": 501, \"kind\": \"person\"}, {\"id\": 777, \"kind\": \"person\"}]}"
+            },
+            {
+              "id": "due",
+              "type": "date",
+              "text": "2026-11-01",
+              "value": "{\"date\": \"2026-11-01\", \"time\": null}"
+            },
+            {
+              "id": "spec",
+              "type": "link",
+              "text": "see",
+              "value": "{\"url\": \"https://example-team.monday.com/boards/1002/pulses/3001\", \"text\": \"Decision\"}"
+            },
+            {
+              "id": "notes",
+              "type": "long_text",
+              "text": "Water daily",
+              "value": "{\"text\": \"Water daily; see https://example-team.monday.com/boards/1001/pulses/2002\"}"
+            },
+            {
+              "id": "area",
+              "type": "dropdown",
+              "text": "Beds",
+              "value": "{\"ids\": [1]}"
+            },
+            {
+              "id": "tags",
+              "type": "tags",
+              "text": "spring, outdoor",
+              "value": "{\"tag_ids\": [11, 12]}"
+            },
+            {
+              "id": "mirror",
+              "type": "mirror",
+              "text": "Mirrored text",
+              "value": null
+            }
+          ],
+          "updates": [
+            {
+              "id": "4001",
+              "body": "<p>Seeds are in. <strong>Bold</strong> &amp; <a href=\"https://example-team.monday.com/boards/1001/pulses/2002\">next step</a></p><p><img src=\"https://example-team.monday.com/protected_static/1/resources/9001/photo.png\" alt=\"x\"></p>",
+              "text_body": "Seeds are in. Bold & next step",
+              "created_at": "2026-10-03T10:00:00Z",
+              "updated_at": "2026-10-03T10:00:00Z",
+              "creator_id": "501",
+              "creator": {
+                "id": "501",
+                "name": "Avery Quinn"
+              },
+              "assets": [
+                {
+                  "id": "9001",
+                  "name": "photo.png",
+                  "file_extension": "png",
+                  "file_size": 60,
+                  "public_url": "https://files.example.com/9001"
+                }
+              ],
+              "replies": [
+                {
+                  "id": "4101",
+                  "body": "<p>Looks good</p><p>- Ophelia</p>",
+                  "text_body": "Looks good\n- Ophelia",
+                  "created_at": "2026-10-03T11:00:00Z",
+                  "updated_at": "2026-10-03T11:00:00Z",
+                  "creator_id": "501",
+                  "creator": {
+                    "id": "501",
+                    "name": "Avery Quinn"
+                  },
+                  "assets": []
+                }
+              ]
+            },
+            {
+              "id": "4002",
+              "body": "<p>Hi <a class=\"user_mention_editor router\" href=\"https://example-team.monday.com/users/777\" data-mention-type=\"User\" data-mention-id=\"777\">@Blake Reed</a>, look at <a href=\"https://other.example.com/x\">this</a></p><ul><li>one</li><li>two</li></ul>",
+              "text_body": "Hi @Blake Reed, look at this",
+              "created_at": "2026-10-04T10:00:00Z",
+              "updated_at": "2026-10-04T10:00:00Z",
+              "creator_id": "501",
+              "creator": {
+                "id": "501",
+                "name": "Avery Quinn"
+              },
+              "assets": [],
+              "replies": []
+            }
+          ],
+          "subitems": [
+            {
+              "id": "2101",
+              "name": "Buy stakes",
+              "state": "active",
+              "created_at": "2026-10-03T09:00:00Z",
+              "updated_at": "2026-10-03T09:00:00Z",
+              "creator_id": "501",
+              "column_values": [],
+              "updates": []
+            }
+          ]
+        },
+        {
+          "id": "2002",
+          "name": "Fix the hose",
+          "state": "archived",
+          "created_at": "2026-10-01T09:00:00Z",
+          "updated_at": "2026-10-01T09:00:00Z",
+          "creator_id": "501",
+          "group": {
+            "id": "later"
+          },
+          "column_values": [
+            {
+              "id": "status",
+              "type": "status",
+              "text": "Stuck",
+              "value": "{\"index\": 2}"
+            },
+            {
+              "id": "priority",
+              "type": "status",
+              "text": "",
+              "value": null
+            }
+          ],
+          "updates": [
+            {
+              "id": "4003",
+              "body": "<p>Ava (Antigravity) here: leak found.</p><p><img src=\"https://example-team.monday.com/protected_static/1/resources/9002/scan.pdf\"></p>",
+              "text_body": "Ava (Antigravity) here: leak found.",
+              "created_at": "2026-10-01T12:00:00Z",
+              "updated_at": "2026-10-01T12:00:00Z",
+              "creator_id": "501",
+              "creator": {
+                "id": "501",
+                "name": "Avery Quinn"
+              },
+              "assets": [
+                {
+                  "id": "9002",
+                  "name": "scan.pdf",
+                  "file_extension": "pdf",
+                  "file_size": 30,
+                  "public_url": "https://files.example.com/9002"
+                }
+              ],
+              "replies": []
+            }
+          ],
+          "subitems": []
+        },
+        {
+          "id": "2003",
+          "name": "Old idea",
+          "state": "deleted",
+          "created_at": "2026-09-01T09:00:00Z",
+          "updated_at": "2026-09-01T09:00:00Z",
+          "creator_id": "501",
+          "group": {
+            "id": "later"
+          },
+          "column_values": [],
+          "updates": [],
+          "subitems": []
+        }
+      ]
+    },
+    {
+      "id": "1002",
+      "name": "Choices",
+      "description": "",
+      "columns": [
+        {
+          "id": "name",
+          "title": "Name",
+          "type": "name",
+          "settings": {},
+          "archived": false
+        },
+        {
+          "id": "text",
+          "title": "Answer",
+          "type": "text",
+          "settings": {},
+          "archived": false
+        }
+      ],
+      "groups": [
+        {
+          "id": "open",
+          "title": "Open",
+          "color": "#fdab3d",
+          "position": "1",
+          "archived": false,
+          "deleted": false
+        }
+      ],
+      "items": [
+        {
+          "id": "3001",
+          "name": "Which seeds?",
+          "state": "active",
+          "created_at": "2026-10-01T08:00:00Z",
+          "updated_at": "2026-10-01T08:00:00Z",
+          "creator_id": "501",
+          "group": {
+            "id": "open"
+          },
+          "column_values": [
+            {
+              "id": "text",
+              "type": "text",
+              "text": "Heirloom, see https://example-team.monday.com/boards/1001/pulses/2001",
+              "value": "\"Heirloom, see https://example-team.monday.com/boards/1001/pulses/2001\""
+            }
+          ],
+          "updates": [
+            {
+              "id": "4004",
+              "body": "",
+              "text_body": "",
+              "created_at": "2026-10-01T09:00:00Z",
+              "updated_at": "2026-10-01T09:00:00Z",
+              "creator_id": "501",
+              "creator": {
+                "id": "501",
+                "name": "Avery Quinn"
+              },
+              "assets": [],
+              "replies": []
+            }
+          ],
+          "subitems": []
+        }
+      ]
+    }
+  ],
+  "assets": {
+    "9001": {
+      "name": "photo.png",
+      "extension": "png",
+      "declaredMime": "image/png",
+      "size": 69,
+      "file": "assets/9001.bin"
+    },
+    "9002": {
+      "name": "scan.pdf",
+      "extension": "pdf",
+      "size": 30,
+      "file": "assets/9002.bin"
+    }
+  }
+}

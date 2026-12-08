@@ -1,6 +1,7 @@
 import {
   NOTIFICATION_LIMITS,
   columnsForItem,
+  isImportedPost,
   resolveBoardRole,
   type BoardAccessInput,
   type Notification,
@@ -665,6 +666,8 @@ export interface PostedContent {
   /** The rich-text doc (ProseMirror JSON); `content` is its plain-text mirror. */
   contentDoc?: unknown;
   mentions?: unknown;
+  /** Set on posts an admin import wrote (`importedFromSchema`); those notify nobody. */
+  importedFrom?: unknown;
 }
 
 const mentionIds = (mentions: unknown): string[] =>
@@ -726,6 +729,8 @@ export async function notifyReply(
   },
 ): Promise<number> {
   const { reply } = event;
+  // A reply an admin import wrote notifies nobody (not even the parent post's author).
+  if (isImportedPost(reply)) return 0;
   if (!reply.authorId) return 0;
   const parentAuthorId = await store.getUpdateAuthorId(event.boardId, event.itemId, event.updateId);
   const candidates: NotificationCandidate[] = postMentionIds(reply).map((uid) => ({

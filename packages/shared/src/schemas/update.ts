@@ -3,6 +3,18 @@ import { mentionsSchema } from './notification';
 import { idSchema, timestampSchema, uidSchema, type WriteDoc } from './common';
 import { updateAttachmentsSchema } from './update-attachments';
 
+/**
+ * `importedFrom` of an update or reply an admin import script wrote (`<source>:<source post id>`,
+ * for example `monday:123`). Server-only (the rules refuse it from clients); the update and reply
+ * triggers skip such a post, so an import writes no activity and sends no notification.
+ */
+export const importedFromSchema = z.string().min(1).max(140);
+
+/** True when a post was written by an import (its notifications and activity are skipped). */
+export function isImportedPost(post: { importedFrom?: unknown } | null | undefined): boolean {
+  return typeof post?.importedFrom === 'string' && post.importedFrom.length > 0;
+}
+
 /** Largest `contentDoc` (JSON length) an update or reply may carry (spec P1d). */
 export const UPDATE_CONTENT_DOC_MAX_BYTES = 100_000;
 
@@ -56,6 +68,8 @@ export const itemUpdateSchema = z
     mentions: mentionsSchema.optional(),
     /** Files on the post (spec P4 update attachments). Server-managed: only the finalize callable writes it. */
     attachments: updateAttachmentsSchema.optional(),
+    /** Set only on posts an admin import wrote (see `importedFromSchema`). */
+    importedFrom: importedFromSchema.optional(),
     likes: z.array(uidSchema),
     repliesCount: z.number().int().nonnegative(),
     createdAt: timestampSchema,
@@ -64,7 +78,7 @@ export const itemUpdateSchema = z
   .superRefine(refineContentDoc);
 export type ItemUpdate = z.infer<typeof itemUpdateSchema>;
 /** Client update writes never carry `attachments` (rules refuse it; only Functions write it). */
-export type ItemUpdateWrite = Omit<WriteDoc<ItemUpdate>, 'attachments'>;
+export type ItemUpdateWrite = Omit<WriteDoc<ItemUpdate>, 'attachments' | 'importedFrom'>;
 
 /**
  * `boards/{boardId}/items/{itemId}/updates/{updateId}/replies/{replyId}`.
@@ -83,6 +97,8 @@ export const updateReplySchema = z
     mentions: mentionsSchema.optional(),
     /** Files on the reply (spec P4 update attachments). Server-managed, like the update's. */
     attachments: updateAttachmentsSchema.optional(),
+    /** Set only on posts an admin import wrote (see `importedFromSchema`). */
+    importedFrom: importedFromSchema.optional(),
     likes: z.array(uidSchema),
     createdAt: timestampSchema,
     updatedAt: timestampSchema,
@@ -90,7 +106,7 @@ export const updateReplySchema = z
   .superRefine(refineContentDoc);
 export type UpdateReply = z.infer<typeof updateReplySchema>;
 /** Client reply writes never carry `attachments`. */
-export type UpdateReplyWrite = Omit<WriteDoc<UpdateReply>, 'attachments'>;
+export type UpdateReplyWrite = Omit<WriteDoc<UpdateReply>, 'attachments' | 'importedFrom'>;
 
 /** Form input for creating or updating an update post. */
 export const createItemUpdateInputSchema = z
