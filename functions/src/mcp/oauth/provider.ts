@@ -27,6 +27,7 @@ import {
   MCP_REFRESH_TOKEN_TTL_MS,
   MCP_RESOURCE_URL,
 } from './constants';
+import { knownResource, mayUseResource } from './resources';
 import { revokeGrant } from './grants';
 import type { McpAuthRequestDoc, McpStore, McpTokenDoc, McpTx } from './store';
 import { authCodeRequestId, hashSecret, newToken, secretMatchesHash } from './tokens';
@@ -48,9 +49,12 @@ export interface ProviderOptions {
   now?: () => number;
 }
 
-/** The resource a request or token names, compared without a fragment or one trailing slash. */
-export const isCanonicalResource = (resource: URL | string): boolean =>
-  String(resource).replace(/#.*$/, '').replace(/\/$/, '') === MCP_RESOURCE_URL;
+/** A `resource` parameter of `/token`, when sent, must name the one the request was made for. */
+function assertSameResource(sent: URL | undefined, bound: string): void {
+  if (sent !== undefined && knownResource(sent) !== bound) {
+    throw new InvalidTargetError('Unknown resource');
+  }
+}
 
 const hostOf = (uri: string): string => {
   try {
@@ -82,9 +86,10 @@ export class AtriumOAuthProvider implements OAuthServerProvider {
     params: AuthorizationParams,
     res: RedirectResponse,
   ): Promise<void> {
-    if (params.resource !== undefined && !isCanonicalResource(params.resource)) {
-      throw new InvalidTargetError('Unknown resource');
-    }
+    // A client that names no resource gets the personal address, never the AI one.
+    const resource =
+      params.resource === undefined ? MCP_RESOURCE_URL : knownResource(params.resource);
+    if (!resource) throw new InvalidTargetError('Unknown resource');
     const requestedScopes = params.scopes && params.scopes.length > 0 ? params.scopes : MCP_SCOPES;
     for (const scope of requestedScopes) {
       if (!(MCP_SCOPES as readonly string[]).includes(scope)) {
@@ -100,7 +105,7 @@ export class AtriumOAuthProvider implements OAuthServerProvider {
       codeChallenge: params.codeChallenge,
       state: params.state ?? null,
       requestedScopes: [...new Set(requestedScopes as McpScope[])],
-      resource: MCP_RESOURCE_URL,
+      resource,
       status: 'pending',
       uid: null,
       scopes: null,
@@ -140,15 +145,13 @@ export class AtriumOAuthProvider implements OAuthServerProvider {
     const invalid = () => new InvalidGrantError('Invalid authorization code');
     const requestId = authCodeRequestId(authorizationCode);
     if (!requestId) throw invalid();
-    if (resource !== undefined && !isCanonicalResource(resource)) {
-      throw new InvalidTargetError('Unknown resource');
-    }
     const now = this.now();
 
     type Outcome =
       | { kind: 'ok'; tokens: OAuthTokens; uid: string; grantId: string }
       | { kind: 'replay'; uid: string; grantId: string }
-      | { kind: 'not-approved'; uid: string };
+      | { kind: 'not-approved'; uid: string }
+      | { kind: 'wrong-account'; uid: string };
     const outcome = await this.store.runTransaction<Outcome>(async (tx) => {
       const request = await tx.getAuthRequest(requestId);
       if (!request || request.clientId !== client.client_id) throw invalid();
@@ -161,9 +164,14 @@ export class AtriumOAuthProvider implements OAuthServerProvider {
       if (redirectUri !== undefined && redirectUri !== request.redirectUri) {
         throw new InvalidGrantError('redirect_uri does not match the authorization request');
       }
-      if (!isCanonicalResource(request.resource)) throw new InvalidTargetError('Unknown resource');
+      const bound = knownResource(request.resource);
+      if (!bound) throw new InvalidTargetError('Unknown resource');
+      assertSameResource(resource, bound);
       const status = await tx.getAccountStatus(request.uid);
       if (status !== 'approved') return { kind: 'not-approved', uid: request.uid };
+      if (!(await mayUseResource(tx, bound, request.uid))) {
+        return { kind: 'wrong-account', uid: request.uid };
+      }
 
       const grantId = this.store.newId();
       const tokens = issueTokenPair(tx, {
@@ -171,6 +179,7 @@ export class AtriumOAuthProvider implements OAuthServerProvider {
         clientId: client.client_id,
         grantId,
         scopes: request.scopes,
+        resource: bound,
         now,
         grantCreatedAt: now,
       });
@@ -210,6 +219,15 @@ export class AtriumOAuthProvider implements OAuthServerProvider {
       });
       throw new InvalidGrantError('Account is not approved');
     }
+    if (outcome.kind === 'wrong-account') {
+      await writeMcpAudit(this.store, now, {
+        kind: 'auth_denied',
+        uid: outcome.uid,
+        clientId: client.client_id,
+        error: 'not_ai_account',
+      });
+      throw new InvalidGrantError('This address only accepts the AI account');
+    }
     await writeMcpAudit(this.store, now, {
       kind: 'grant_created',
       uid: outcome.uid,
@@ -227,9 +245,6 @@ export class AtriumOAuthProvider implements OAuthServerProvider {
     resource?: URL,
   ): Promise<OAuthTokens> {
     const invalid = () => new InvalidGrantError('Invalid refresh token');
-    if (resource !== undefined && !isCanonicalResource(resource)) {
-      throw new InvalidTargetError('Unknown resource');
-    }
     const hash = hashSecret(refreshToken);
     const now = this.now();
 
@@ -244,6 +259,9 @@ export class AtriumOAuthProvider implements OAuthServerProvider {
       const { uid, grantId } = token;
       if (token.usedAt !== null) return { kind: 'reused', uid, grantId };
       if (token.expiresAt <= now) throw new InvalidGrantError('Refresh token has expired');
+      const bound = knownResource(token.resource);
+      if (!bound) throw new InvalidTargetError('Unknown resource');
+      assertSameResource(resource, bound);
       const grant = await tx.getGrant(uid, grantId);
       if (!grant || grant.revokedAt !== null) {
         return { kind: 'denied', uid, grantId, error: 'grant_revoked', message: 'Grant revoked' };
@@ -252,6 +270,10 @@ export class AtriumOAuthProvider implements OAuthServerProvider {
       if (status !== 'approved') {
         const message = 'Account is not approved';
         return { kind: 'denied', uid, grantId, error: 'account_not_approved', message };
+      }
+      if (!(await mayUseResource(tx, bound, uid))) {
+        const message = 'This address only accepts the AI account';
+        return { kind: 'denied', uid, grantId, error: 'not_ai_account', message };
       }
       const granted = grant.scopes;
       let nextScopes: McpScope[] = granted;
@@ -271,6 +293,7 @@ export class AtriumOAuthProvider implements OAuthServerProvider {
         clientId: client.client_id,
         grantId,
         scopes: nextScopes,
+        resource: bound,
         now,
         grantCreatedAt: grant.createdAt,
       });
@@ -318,17 +341,20 @@ export class AtriumOAuthProvider implements OAuthServerProvider {
     if (!doc || doc.kind !== 'access') throw new InvalidTokenError('Invalid token');
     const now = this.now();
     if (doc.expiresAt <= now) throw new InvalidTokenError('Token has expired');
-    if (!isCanonicalResource(doc.resource)) {
-      throw new InvalidTokenError('Token was not issued for this resource');
-    }
+    const resource = knownResource(doc.resource);
+    if (!resource) throw new InvalidTokenError('Token was not issued for this resource');
     const status = await this.accountStatus.get(doc.uid);
     if (status !== 'approved') throw new InvalidTokenError('Account is not approved');
+    // Read each time, so changing or clearing `aiUid` cuts the AI address off at once.
+    if (!(await mayUseResource(this.store, resource, doc.uid))) {
+      throw new InvalidTokenError('This address only accepts the AI account');
+    }
     return {
       token,
       clientId: doc.clientId,
       scopes: doc.scopes,
       expiresAt: seconds(doc.expiresAt),
-      resource: new URL(MCP_RESOURCE_URL),
+      resource: new URL(resource),
       extra: { uid: doc.uid, grantId: doc.grantId },
     };
   }
@@ -365,6 +391,7 @@ interface IssueInput {
   clientId: string;
   grantId: string;
   scopes: McpScope[];
+  resource: string;
   now: number;
   grantCreatedAt: number;
 }
@@ -374,7 +401,7 @@ interface IssueInput {
  * the token response. Both expiries are capped by the grant's absolute life (90 days).
  */
 function issueTokenPair(tx: McpTx, input: IssueInput): OAuthTokens {
-  const { uid, clientId, grantId, scopes, now, grantCreatedAt } = input;
+  const { uid, clientId, grantId, scopes, resource, now, grantCreatedAt } = input;
   const grantEnd = grantCreatedAt + MCP_GRANT_MAX_LIFE_MS;
   const accessExpiresAt = Math.min(now + MCP_ACCESS_TOKEN_TTL_MS, grantEnd);
   const refreshExpiresAt = Math.min(now + MCP_REFRESH_TOKEN_TTL_MS, grantEnd);
@@ -385,7 +412,7 @@ function issueTokenPair(tx: McpTx, input: IssueInput): OAuthTokens {
     clientId,
     grantId,
     scopes,
-    resource: MCP_RESOURCE_URL,
+    resource,
     createdAt: now,
     usedAt: null,
   };

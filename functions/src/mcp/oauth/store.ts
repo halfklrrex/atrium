@@ -112,6 +112,8 @@ export interface McpTx {
   getGrant(uid: string, grantId: string): Promise<McpGrantDoc | null>;
   /** `users/{uid}.accountStatus`, null when the user or the field is missing. */
   getAccountStatus(uid: string): Promise<AccountStatus | null>;
+  /** `system/mcpConfig.aiUid`, null when it is missing or not a non-empty string. */
+  getAiUid(): Promise<string | null>;
   updateAuthRequest(requestId: string, patch: Partial<McpAuthRequestDoc>): void;
   setToken(hash: string, doc: McpTokenDoc): void;
   updateToken(hash: string, patch: Partial<McpTokenDoc>): void;
@@ -128,6 +130,8 @@ export interface McpStore {
   getAuthRequest(requestId: string): Promise<McpAuthRequestDoc | null>;
   getToken(hash: string): Promise<McpTokenDoc | null>;
   getAccountStatus(uid: string): Promise<AccountStatus | null>;
+  /** `system/mcpConfig.aiUid`, null when it is missing or not a non-empty string. */
+  getAiUid(): Promise<string | null>;
   getGrant(uid: string, grantId: string): Promise<McpGrantDoc | null>;
   /** The grants of one user that are not revoked. */
   listActiveGrants(uid: string): Promise<McpGrantRef[]>;

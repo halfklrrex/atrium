@@ -1,4 +1,4 @@
-// Guard for the Hosting rewrites of the hosted MCP connector (OPS4 section 3): the seven paths must
+// Guard for the Hosting rewrites of the hosted MCP connector (OPS4 section 3): the connector paths must
 // reach the `mcp` function in europe-west1 and come before the SPA catch-all of the app target.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,12 +12,14 @@ const rewrites = app.rewrites;
 
 const MCP_PATHS = [
   '/mcp',
+  '/mcp-ai',
   '/authorize',
   '/token',
   '/register',
   '/revoke',
   '/.well-known/oauth-authorization-server',
   '/.well-known/oauth-protected-resource/mcp',
+  '/.well-known/oauth-protected-resource/mcp-ai',
 ];
 
 test('each connector path is rewritten to the mcp function in europe-west1', () => {
@@ -38,8 +40,10 @@ test('the connector rewrites precede the catch-all', () => {
   }
 });
 
-test('/mcp is never cached', () => {
-  const rule = app.headers.find((entry) => entry.source === '/mcp');
-  assert.ok(rule, 'no header rule for /mcp');
-  assert.deepEqual(rule.headers, [{ key: 'Cache-Control', value: 'no-store' }]);
+test('the MCP endpoints are never cached', () => {
+  for (const source of ['/mcp', '/mcp-ai']) {
+    const rule = app.headers.find((entry) => entry.source === source);
+    assert.ok(rule, `no header rule for ${source}`);
+    assert.deepEqual(rule.headers, [{ key: 'Cache-Control', value: 'no-store' }]);
+  }
 });

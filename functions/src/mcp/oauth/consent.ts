@@ -8,6 +8,7 @@ import {
 } from '@atrium/shared';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { writeMcpAudit } from './audit';
+import { mayUseResource } from './resources';
 import type { McpStore } from './store';
 import { hashSecret, newAuthCode } from './tokens';
 
@@ -95,6 +96,13 @@ export async function authorizeRequest(
         reason: 'account-not-approved',
         status: status ?? 'pending',
       });
+    }
+    if (!(await mayUseResource(tx, request.resource, uid))) {
+      throw new HttpsError(
+        'permission-denied',
+        'This address only connects the AI account. Sign in to Atrium with that account, then start again from Claude.',
+        { reason: 'not-ai-account' },
+      );
     }
     const chosen = input.scopes ?? request.requestedScopes;
     const scopes: McpScope[] = request.requestedScopes.filter((scope) => chosen.includes(scope));

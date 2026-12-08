@@ -22,6 +22,7 @@ export class FakeMcpStore implements McpStore {
   /** Key `uid/grantId`. */
   grants = new Map<string, McpGrantDoc>();
   accounts = new Map<string, AccountStatus>();
+  aiUid: string | null = null;
   audit: McpAuditEntry[] = [];
   private nextId = 1;
 
@@ -51,6 +52,9 @@ export class FakeMcpStore implements McpStore {
   }
   getAccountStatus(uid: string) {
     return Promise.resolve(this.accounts.get(uid) ?? null);
+  }
+  getAiUid() {
+    return Promise.resolve(this.aiUid);
   }
   getGrant(uid: string, grantId: string) {
     return Promise.resolve(this.grants.get(`${uid}/${grantId}`) ?? null);
@@ -88,6 +92,7 @@ export class FakeMcpStore implements McpStore {
       getToken: (hash) => this.getToken(hash),
       getGrant: (uid, id) => this.getGrant(uid, id),
       getAccountStatus: (uid) => this.getAccountStatus(uid),
+      getAiUid: () => this.getAiUid(),
       updateAuthRequest: (id, patch) => {
         const request = this.requests.get(id);
         if (!request) throw new Error('no such request');

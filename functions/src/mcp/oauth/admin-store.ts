@@ -17,6 +17,7 @@ import type {
   McpTokenDoc,
   McpTx,
 } from './store';
+import { MCP_CONFIG_PATH } from '../kill-switch';
 
 /**
  * Adapts the Admin SDK (named database via `db()`) to the OAuth store. Every `*At` field is stored
@@ -63,11 +64,17 @@ const accountStatusOf = (snap: DocumentSnapshot): AccountStatus | null => {
   return status === 'pending' || status === 'approved' || status === 'blocked' ? status : null;
 };
 
+const aiUidOf = (snap: DocumentSnapshot): string | null => {
+  const uid: unknown = snap.get('aiUid');
+  return typeof uid === 'string' && uid.trim() !== '' ? uid.trim() : null;
+};
+
 export function adminMcpStore(firestore: Firestore): McpStore {
   const clients = firestore.collection(MCP_CLIENTS);
   const requests = firestore.collection(MCP_AUTH_REQUESTS);
   const tokens = firestore.collection(MCP_TOKENS);
   const users = firestore.collection('users');
+  const config = firestore.doc(MCP_CONFIG_PATH);
   const grants = (uid: string) => users.doc(uid).collection(MCP_GRANTS);
   const audit = firestore.collection('system').doc(MCP_AUDIT_DOC).collection(MCP_AUDIT_ENTRIES);
 
@@ -92,6 +99,9 @@ export function adminMcpStore(firestore: Firestore): McpStore {
     },
     async getAccountStatus(uid) {
       return accountStatusOf(await users.doc(uid).get());
+    },
+    async getAiUid() {
+      return aiUidOf(await config.get());
     },
     async getGrant(uid, grantId) {
       return fromFirestore<McpGrantDoc>(await grants(uid).doc(grantId).get());
@@ -135,6 +145,9 @@ export function adminMcpStore(firestore: Firestore): McpStore {
           },
           async getAccountStatus(uid) {
             return accountStatusOf(await tx.get(users.doc(uid)));
+          },
+          async getAiUid() {
+            return aiUidOf(await tx.get(config));
           },
           updateAuthRequest(requestId, patch) {
             tx.update(requests.doc(requestId), toFirestore(patch));

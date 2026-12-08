@@ -6,6 +6,7 @@
       "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
       "rewrites": [
         { "source": "/mcp", "function": { "functionId": "mcp", "region": "europe-west1" } },
+        { "source": "/mcp-ai", "function": { "functionId": "mcp", "region": "europe-west1" } },
         { "source": "/authorize", "function": { "functionId": "mcp", "region": "europe-west1" } },
         { "source": "/token", "function": { "functionId": "mcp", "region": "europe-west1" } },
         { "source": "/register", "function": { "functionId": "mcp", "region": "europe-west1" } },
@@ -16,6 +17,10 @@
         },
         {
           "source": "/.well-known/oauth-protected-resource/mcp",
+          "function": { "functionId": "mcp", "region": "europe-west1" }
+        },
+        {
+          "source": "/.well-known/oauth-protected-resource/mcp-ai",
           "function": { "functionId": "mcp", "region": "europe-west1" }
         },
         { "source": "/api/**", "function": { "functionId": "api", "region": "europe-west1" } },
@@ -32,6 +37,10 @@
         },
         {
           "source": "/mcp",
+          "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+        },
+        {
+          "source": "/mcp-ai",
           "headers": [{ "key": "Cache-Control", "value": "no-store" }]
         },
         {
