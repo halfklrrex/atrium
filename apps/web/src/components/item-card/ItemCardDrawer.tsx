@@ -380,6 +380,7 @@ function PanelBody({
 
         {activeTab === 'updates' && (
           <UpdatesFeed
+            key={item.id}
             boardId={board.id}
             itemId={item.id}
             canManage={boardRole === 'owner'}

@@ -239,6 +239,7 @@ export function ItemView({ board, itemId }: ItemViewProps) {
         </section>
         {subitem ? null : (
           <ItemSubitems
+            key={item.id}
             parent={item}
             items={items}
             subColumns={subColumns}
@@ -253,6 +254,7 @@ export function ItemView({ board, itemId }: ItemViewProps) {
           <h3 className={styles.sectionTitle}>Updates</h3>
           <div className={styles.updates}>
             <UpdatesFeed
+              key={item.id}
               boardId={boardId}
               itemId={item.id}
               focusUpdateId={routeState?.updateId}

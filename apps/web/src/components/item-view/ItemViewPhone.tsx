@@ -157,6 +157,7 @@ export function ItemViewPhone(props: ItemViewPhoneProps) {
             />
             {subitem ? null : (
               <ItemSubitems
+                key={item.id}
                 parent={item}
                 items={props.items}
                 subColumns={props.subColumns}
@@ -186,6 +187,7 @@ export function ItemViewPhone(props: ItemViewPhoneProps) {
               <h3 className={styles.blockTitle}>Updates</h3>
               <div className={styles.updates}>
                 <UpdatesFeed
+                  key={item.id}
                   boardId={board.id}
                   itemId={item.id}
                   focusUpdateId={props.focusUpdateId}
