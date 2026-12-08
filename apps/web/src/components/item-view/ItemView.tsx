@@ -246,6 +246,7 @@ export function ItemView({ board, itemId }: ItemViewProps) {
             ctx={ctx}
             canEdit={canEdit}
             onOpen={openSubitem}
+            defaultExpanded={wantsSubitems}
           />
         )}
         <section className={styles.section} aria-label="Updates">

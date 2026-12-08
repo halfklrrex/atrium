@@ -32,6 +32,10 @@ export const showMoreColumnsLabel = (count: number): string =>
 export const subitemsRowLabel = (total: number): string =>
   total === 0 ? 'No subitems' : total === 1 ? '1 subitem' : `${total} subitems`;
 
+/** The Subitems toggle's label on tablet and desktop: "Subitems (3)", or "No subitems". */
+export const subitemsSectionLabel = (total: number): string =>
+  total === 0 ? 'No subitems' : `Subitems (${total})`;
+
 /** "k done" for the subitems row, or null when there is no status column or nothing to count. */
 export const subitemsDoneLabel = (total: number, done: number | null): string | null =>
   total > 0 && done !== null ? `${done} done` : null;

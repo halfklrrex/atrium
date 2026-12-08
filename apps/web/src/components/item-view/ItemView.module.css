@@ -486,6 +486,57 @@
   width: var(--space-16);
   height: var(--space-16);
   color: var(--icon-color);
+  transition: transform var(--motion-productive-short) var(--motion-timing-transition);
+}
+
+.phoneRowChevron[data-expanded='true'] {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phoneRowChevron {
+    transition: none;
+  }
+}
+
+/* ---- Tablet and desktop: the Subitems heading is a show/hide toggle ---- */
+.subitemsToggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-block-size: var(--space-40);
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: var(--border-radius-small);
+  background: transparent;
+  color: var(--primary-text-color);
+  font: var(--atrium-item-card-tab-font);
+  font-weight: var(--font-weight-bold);
+  text-align: start;
+  cursor: pointer;
+}
+
+.subitemsToggle:hover {
+  background: var(--primary-background-hover-color);
+}
+
+.subitemsToggle:focus-visible {
+  outline: var(--border-width) solid var(--primary-color);
+  outline-offset: calc(-1 * var(--border-width));
+}
+
+.subitemsToggleLabel {
+  min-width: 0;
+}
+
+.subitemsBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.subitemsBody[hidden] {
+  display: none;
 }
 
 .phoneRowLabel {
