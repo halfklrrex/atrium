@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeBoard, makeItem } from '../../test/fixtures';
 import { useItemViewStore } from './item-view-store';
+import { SUBITEMS_EXPANDED_KEY } from './ItemSubitems';
 import { ItemView } from './ItemView';
 
 const mocks = vi.hoisted(() => ({
@@ -83,6 +84,8 @@ describe('ItemView', () => {
   beforeEach(() => {
     mocks.setValue.mockClear();
     mocks.setState.mockClear();
+    // The Subitems list starts collapsed; these tests work on it opened (the remembered choice).
+    localStorage.setItem(SUBITEMS_EXPANDED_KEY, 'true');
     mocks.items = [
       makeItem({ id: 'i1', name: 'First', position: 'a0' }),
       makeItem({ id: 'i2', name: 'Second', position: 'a1', values: { cost: '5' } }),
@@ -116,6 +119,13 @@ describe('ItemView', () => {
     await screen.findByText('Child task');
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(scroll.mock.instances[0]).toBe(document.getElementById('item-view-subitems'));
+  });
+
+  it('opens a collapsed Subitems section for section: subitems, keeping the stored choice', async () => {
+    localStorage.setItem(SUBITEMS_EXPANDED_KEY, 'false');
+    renderView('i2', board, { fromBoard: true, section: 'subitems' });
+    expect(await screen.findByText('Child task')).toBeTruthy();
+    expect(localStorage.getItem(SUBITEMS_EXPANDED_KEY)).toBe('false');
   });
 
   it('does not scroll without a section', async () => {

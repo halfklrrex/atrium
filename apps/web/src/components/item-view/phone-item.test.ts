@@ -5,6 +5,7 @@ import {
   splitPhoneFields,
   subitemsDoneLabel,
   subitemsRowLabel,
+  subitemsSectionLabel,
 } from './phone-item';
 
 const col = (id: string, type: string) =>
@@ -57,6 +58,11 @@ describe('phone labels', () => {
     expect(subitemsRowLabel(0)).toBe('No subitems');
     expect(subitemsRowLabel(1)).toBe('1 subitem');
     expect(subitemsRowLabel(3)).toBe('3 subitems');
+  });
+  it('words the tablet and desktop Subitems toggle', () => {
+    expect(subitemsSectionLabel(0)).toBe('No subitems');
+    expect(subitemsSectionLabel(1)).toBe('Subitems (1)');
+    expect(subitemsSectionLabel(3)).toBe('Subitems (3)');
   });
   it('words the done count', () => {
     expect(subitemsDoneLabel(3, 1)).toBe('1 done');

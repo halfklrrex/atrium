@@ -113,11 +113,14 @@ async function fullViewReady(page: Page) {
   const view = page.getByRole('dialog', { name: /^Item / });
   await expect(view).toBeVisible();
   await expect(view.getByText('Ship the pipeline')).toBeVisible();
-  // The phone item view (under 768 px) collapses subitems behind a header until tapped (MOB-2).
+  // The Subitems list starts collapsed at every width (FEAT-subitems-collapse).
   if ((page.viewportSize()?.width ?? 0) < 768) {
     await expect(view.getByRole('tab', { name: 'Updates' })).toBeVisible();
   } else {
-    await expect(view.getByText('Write the workflow')).toBeVisible();
+    await expect(view.getByRole('button', { name: /^Subitems \(\d+\)/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
   }
   await expect(view.getByText('The workflow runs on every pull request now.')).toBeVisible();
   await expect(page.getByText('Loading…')).toHaveCount(0);
@@ -497,6 +500,17 @@ for (const theme of ['light', 'dark'] as const) {
     test('board: full item view', async ({ page }) => {
       await fullViewReady(page);
       await shoot(page, `item-full-view-${theme}`);
+    });
+
+    test('board: full item view, subitems open', async ({ page }) => {
+      await fullViewReady(page);
+      const view = page.getByRole('dialog', { name: /^Item / });
+      const toggle = view.getByRole('button', { name: /^Subitems \(\d+\)/ });
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await expect(view.getByText('Write the workflow')).toBeVisible();
+      await toggle.blur();
+      await shoot(page, `item-full-view-subitems-open-${theme}`);
     });
 
     test('item view: subitem', async ({ page }) => {
