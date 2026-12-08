@@ -142,6 +142,46 @@ export async function createUpdate(params: CreateUpdateParams): Promise<string> 
   return newRef.id;
 }
 
+export interface EditPostParams {
+  boardId: string;
+  itemId: string;
+  updateId: string;
+  /** The new plain-text mirror; it must differ from the stored one (the rules move both together). */
+  content: string;
+  contentDoc: Record<string, unknown>;
+}
+
+export interface EditReplyParams extends EditPostParams {
+  replyId: string;
+}
+
+/** The fields of a content edit: both content fields together and the edit time, nothing else. */
+function editFields(params: EditPostParams) {
+  // Same limits as a new post; `mentions` is never sent, so nobody new is notified.
+  const parsed = createItemUpdateInputSchema.parse({
+    content: params.content,
+    contentDoc: params.contentDoc,
+  });
+  return {
+    content: parsed.content,
+    contentDoc: parsed.contentDoc ?? params.contentDoc,
+    updatedAt: serverTimestamp(),
+  };
+}
+
+/** Edits the author's own update: its text only (attachments, likes and mentions are kept). */
+export async function editUpdate(params: EditPostParams): Promise<void> {
+  await updateDoc(refs.update(params.boardId, params.itemId, params.updateId), editFields(params));
+}
+
+/** Edits the author's own reply: its text only (attachments, likes and mentions are kept). */
+export async function editReply(params: EditReplyParams): Promise<void> {
+  await updateDoc(
+    refs.reply(params.boardId, params.itemId, params.updateId, params.replyId),
+    editFields(params),
+  );
+}
+
 /** Toggles like status for the user on an update. */
 export async function toggleLikeUpdate(params: ToggleLikeParams): Promise<void> {
   const ref = refs.update(params.boardId, params.itemId, params.updateId);
