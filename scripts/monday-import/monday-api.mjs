@@ -292,6 +292,11 @@ const MIME_BY_EXT = {
 
 async function saveAsset(asset, { assets, cacheDir, download, log }) {
   const id = String(asset.id);
+  // The id becomes a file name, so nothing but digits may reach the path.
+  if (!/^\d+$/.test(id)) {
+    log('monday: a picture with an unexpected id was skipped.');
+    return;
+  }
   if (assets[id]?.file) return;
   const file = join(cacheDir, 'assets', `${id}.bin`);
   if (!existsSync(file)) {

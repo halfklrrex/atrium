@@ -126,6 +126,10 @@ export function resolveOptions(values, { privateDir = join(repoRoot, '.private')
   if (values.scratch !== undefined && !LABEL.test(values.scratch)) {
     throw new ImportError('--scratch must be a short label (letters, digits, "-" or "_").');
   }
+  // "live" names the real import's ids and manifest, so a scratch removal would delete it.
+  if (values.scratch?.toLowerCase() === 'live') {
+    throw new ImportError('--scratch cannot be "live": that name belongs to the real import.');
+  }
   if (!values['fetch-only'] && (!values.workspace || !values.owner)) {
     throw new ImportError('Pass --workspace <id> and --owner <uid> (see .private/project-ids.md).');
   }
