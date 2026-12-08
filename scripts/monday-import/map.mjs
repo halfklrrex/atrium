@@ -154,7 +154,8 @@ export function statusLabelsOf(settings) {
         index: Number(l.id ?? l.index),
         order: Number.isFinite(Number(l.index)) ? Number(l.index) : i,
         label: String(l.label ?? l.name ?? ''),
-        color: l.color ?? l.style,
+        // The current API sends `color` as a palette number and the real color in `hex`.
+        color: l.hex ?? l.color ?? l.style,
         done: l.is_done === true || l.isDone === true,
       }));
     list.sort((a, b) => a.order - b.order);

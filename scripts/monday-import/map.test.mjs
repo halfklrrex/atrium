@@ -219,3 +219,20 @@ test('link rewriter: items, boards, views and posts; unresolved and foreign link
   assert.equal(rw.stats.rewritten, 5);
   assert.equal(rw.stats.unresolved.length, 2);
 });
+
+test('status colors come from `hex` when `color` is a palette number', () => {
+  const { labels, notes } = statusLabelsOf({
+    labels: [
+      { id: 2, color: 2, hex: '#df2f4a', label: 'Yes', index: 0, is_done: false },
+      { id: 1, color: 1, hex: '#00c875', label: 'Done', index: 1, is_done: true },
+    ],
+  });
+  assert.deepEqual(
+    labels.map((l) => [l.label, l.color]),
+    [
+      ['Yes', '#df2f4a'],
+      ['Done', '#00c875'],
+    ],
+  );
+  assert.deepEqual(notes, []);
+});
