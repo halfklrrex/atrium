@@ -514,6 +514,55 @@ describe('tools', () => {
     expect(h.store.audit.at(-1)).toMatchObject({ ok: false, error: 'user_error' });
   });
 
+  it('returns a picture as an image block and keeps its bytes out of the text and the audit', async () => {
+    const { IMAGE_CONTENT } = await import('@atrium/mcp-core');
+    const data = Buffer.from('fake-png-bytes-for-the-test').toString('base64');
+    const h = await start({
+      service: {
+        getImage: async () => {
+          const result = { itemId: 'i1', inline: true, url: 'https://storage.example.com/x' };
+          Object.defineProperty(result, IMAGE_CONTENT, {
+            value: { type: 'image', data, mimeType: 'image/png' },
+            enumerable: false,
+          });
+          return result;
+        },
+      } as unknown as Partial<McpService>,
+    });
+    const { body } = await connect(h);
+    const result = (await callTool(h, body.access_token, 'atrium_get_image', {
+      boardId: 'b1',
+      itemId: 'i1',
+      imageId: 'img1',
+    })) as unknown as { content: Array<Record<string, string>> };
+    expect(result.content).toHaveLength(2);
+    expect(result.content[0]!.type).toBe('text');
+    expect(result.content[0]!.text).not.toContain(data);
+    expect(JSON.parse(result.content[0]!.text!)).toMatchObject({ itemId: 'i1', inline: true });
+    expect(result.content[1]).toEqual({ type: 'image', data, mimeType: 'image/png' });
+    expect(JSON.stringify(h.store.audit)).not.toContain(data);
+    expect(h.store.audit.at(-1)).toMatchObject({ ok: true, tool: 'atrium_get_image' });
+  });
+
+  it('returns only text when a picture result has no image block (the link only)', async () => {
+    const h = await start({
+      service: {
+        getImage: async () => ({
+          itemId: 'i1',
+          inline: false,
+          url: 'https://storage.example.com/x',
+        }),
+      } as unknown as Partial<McpService>,
+    });
+    const { body } = await connect(h);
+    const result = await callTool(h, body.access_token, 'atrium_get_image', {
+      boardId: 'b1',
+      itemId: 'i1',
+      imageId: 'img1',
+    });
+    expect(result.content.map((c) => c.type)).toEqual(['text']);
+  });
+
   it('hides an unexpected error behind a generic message', async () => {
     const h = await start({
       service: {

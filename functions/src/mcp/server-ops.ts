@@ -46,6 +46,10 @@ import {
   type FileStorageBucket,
 } from '../lib/file-storage';
 import {
+  descriptionImagePath,
+  getDescriptionImageUrlInTransaction,
+} from '../lib/description-images';
+import {
   deleteUpdateAttachmentInTransaction,
   getUpdateAttachmentUrlInTransaction,
   type UpdateAttachmentTx,
@@ -64,6 +68,11 @@ export interface ServerOpsDeps {
   bucket: FileStorageBucket;
   /** Writes an object directly (the connector sends bytes instead of using an upload URL). */
   putObject(storagePath: string, bytes: Uint8Array, contentType: string): Promise<void>;
+  /**
+   * Reads an object's bytes when it is at most `maxBytes` (Storage's own size), else `null`; `null`
+   * too when it is missing. The bytes are returned to the caller only, never logged.
+   */
+  readObject(storagePath: string, maxBytes: number): Promise<Uint8Array | null>;
   /** Runs `fn` in one Firestore transaction with the sharing callables' store adapters. */
   runSharing<T>(fn: (stores: SharingStores) => Promise<T>): Promise<T>;
   /** The column type change callables' store (snapshots, board column writes, item values). */
@@ -126,7 +135,15 @@ const stateOf = (e: { kind: BoardKind; access: Record<string, BoardRole> }): Sha
 });
 
 export function createServerOps(deps: ServerOpsDeps): ServerOps {
-  const { runTransaction, bucket, putObject, runSharing, columnTypeStore, runColumnActions } = deps;
+  const {
+    runTransaction,
+    bucket,
+    putObject,
+    readObject,
+    runSharing,
+    columnTypeStore,
+    runColumnActions,
+  } = deps;
   return {
     previewColumnTypeChange: (args) =>
       asUserError(async () => {
@@ -293,6 +310,20 @@ export function createServerOps(deps: ServerOpsDeps): ServerOps {
         return { url: result.downloadUrl, expiresAt: result.expiresAt };
       }),
 
+    getImage: (args) =>
+      asUserError(async () => {
+        const { uid, boardId, itemId, fileId, maxBytes } = args;
+        // The `getDescriptionImageUrl` callable's own checks, with the file links' 5-minute expiry.
+        const link = await runTransaction((tx) =>
+          getDescriptionImageUrlInTransaction(tx, bucket, { boardId, itemId, fileId }, uid, 5 * 60),
+        );
+        const bytes =
+          maxBytes > 0
+            ? await readObject(descriptionImagePath(boardId, itemId, fileId), maxBytes)
+            : null;
+        return { url: link.url, expiresAt: link.expiresAt, bytes };
+      }),
+
     uploadFile: (args) =>
       asUserError(async () => {
         const { uid, boardId, itemId, columnId, name, contentType, bytes } = args;
@@ -384,6 +415,17 @@ export function adminServerOps(): ServerOps {
     },
     clickButton: (uid, request) => runClickButton(db(), uid, request),
     bucket: adminFileStorageBucket(),
+    readObject: async (storagePath, maxBytes) => {
+      const file = getStorage().bucket().file(storagePath);
+      const [exists] = await file.exists();
+      if (!exists) return null;
+      const [metadata] = await file.getMetadata();
+      const size = Number(metadata.size ?? Infinity);
+      if (!Number.isFinite(size) || size > maxBytes) return null;
+      // Never more than `maxBytes + 1`, even if the object changed after the metadata read.
+      const [bytes] = await file.download({ start: 0, end: maxBytes, validation: false });
+      return bytes.length > maxBytes ? null : new Uint8Array(bytes);
+    },
     putObject: async (storagePath, bytes, contentType) => {
       await getStorage()
         .bucket()

@@ -3,6 +3,7 @@ import { buildReplyDoc, buildUpdateDoc, ts, newDocId } from '../builders.mjs';
 import { McpUserError, assertId } from '../errors.mjs';
 import { buildRichBody, memberResolver } from '../updates.mjs';
 import { docToMarkdown } from '../description.mjs';
+import { imageIdsOf } from './images.mjs';
 
 export function updatesService(h) {
   const { client, uid, now, loadBoard, loadItem, boardMembers, iso, safeName } = h;
@@ -53,6 +54,7 @@ export function updatesService(h) {
       size: f.size,
       mimeType: f.mimeType,
     })),
+    imageIds: imageIdsOf(post.contentDoc),
   });
   return {
     async listUpdates({ boardId, itemId, limit = 20, includeReplies = true }) {

@@ -28,6 +28,7 @@ import { columnsService } from './service/columns.mjs';
 import { createLinkResolver } from './service/links.mjs';
 import { createMirrorReader } from './service/mirror.mjs';
 import { dashboardsService } from './service/dashboards.mjs';
+import { imagesService } from './service/images.mjs';
 import { docsService } from './service/docs.mjs';
 import { filesService } from './service/files.mjs';
 import { itemsService } from './service/items.mjs';
@@ -576,6 +577,7 @@ export function createService({
     ...teamsService(helpers),
     ...viewsService(helpers),
     ...filesService(helpers, serverOps),
+    ...imagesService(helpers, serverOps),
     ...sharingService(helpers, serverOps),
     ...callablesService(helpers, serverOps),
     ...columnsApi,

@@ -162,12 +162,16 @@ export async function finalizeDescriptionImageInTransaction(
   return { kind: 'success', result: { fileId: request.fileId, image } };
 }
 
-/** Readers of the board get a one-hour signed GET URL, for images the item lists. */
+/**
+ * Readers of the board get a signed GET URL (one hour for the app; the MCP connector asks for five
+ * minutes), for images the item lists. Reads only, so any files transaction will do.
+ */
 export async function getDescriptionImageUrlInTransaction(
-  tx: DescriptionImageTx,
+  tx: FileStorageTx,
   storageBucket: FileStorageBucket,
   request: GetDescriptionImageUrlRequest,
   authUid: string,
+  expiresInSeconds = 60 * 60,
 ): Promise<GetDescriptionImageUrlResult> {
   const board = await tx.getBoard(request.boardId);
   const workspace = board ? await tx.getWorkspace(board.workspaceId) : null;
@@ -181,7 +185,7 @@ export async function getDescriptionImageUrlInTransaction(
   }
   const { downloadUrl, expiresAt } = await storageBucket.getSignedDownloadUrl(
     descriptionImagePath(request.boardId, request.itemId, request.fileId),
-    60 * 60,
+    expiresInSeconds,
   );
   return { url: downloadUrl, expiresAt };
 }

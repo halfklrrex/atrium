@@ -45,6 +45,7 @@ function runAs(uid: string) {
     },
     bucket: {} as never,
     putObject: async () => undefined,
+    readObject: async () => null,
     columnTypeStore: {} as never,
     runColumnActions: async () => {
       throw new Error('column actions are not used here');

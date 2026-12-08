@@ -10,6 +10,7 @@ import {
   positionAfter,
 } from '../builders.mjs';
 import { McpUserError, assertId } from '../errors.mjs';
+import { imageIdsOf } from './images.mjs';
 import { findColumn, findGroup, sortedByPosition } from '../refs.mjs';
 import { toValidCell } from '../values.mjs';
 import {
@@ -831,6 +832,7 @@ export function itemsService(h) {
         markdown: description ? docToMarkdown(description.doc) : '',
         text: description?.text ?? '',
         richNodes: description ? richNodeTypes(description.doc) : [],
+        imageIds: description ? imageIdsOf(description.doc) : [],
       };
     },
     async setItemDescription({ boardId, itemId, markdown, mode = 'replace', allowOverwriteRich }) {

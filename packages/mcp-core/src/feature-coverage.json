@@ -46,15 +46,18 @@
       "gap": "G10: no tool attaches a file to an update or reply (atrium_upload_file only fills a Files column)."
     },
     {
+      "names": ["getDescriptionImageUrl"],
+      "tools": ["atrium_get_image"]
+    },
+    {
       "names": [
         "requestDescriptionImageUpload",
         "finalizeDescriptionImage",
-        "getDescriptionImageUrl",
         "requestDocImageUpload",
         "finalizeDocImage",
         "getDocImageUrl"
       ],
-      "gap": "G11: images in item descriptions and docs have no tool; the markdown tools skip them."
+      "gap": "G11: no tool adds a picture to a description, update or reply, and doc images have no tool (atrium_get_image reads the pictures of items only)."
     },
     {
       "names": ["bootstrapUser"],

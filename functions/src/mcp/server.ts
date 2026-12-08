@@ -1,6 +1,7 @@
 import {
   McpUserError,
   defineTools,
+  imageContentOf,
   userErrorText,
   type McpService,
   type ToolDefinition,
@@ -168,8 +169,18 @@ export function buildServerFor(authInfo: AuthInfo, deps: ServerDeps): McpServer 
         const replayed = (result as { replayed?: unknown } | null)?.replayed === true;
         if (write && replayed) await refundWrite();
         const text = JSON.stringify(stripControlChars(result)) ?? 'null';
+        // A picture (atrium_get_image) rides under a non-enumerable key: it goes into an image block
+        // and nowhere else (the text, the audit entry and the logs never see the bytes).
+        const image = imageContentOf(result);
         return await finish(
-          { content: [{ type: 'text', text }] },
+          {
+            content: [
+              { type: 'text', text },
+              ...(image
+                ? [{ type: 'image' as const, data: image.data, mimeType: image.mimeType }]
+                : []),
+            ],
+          },
           { data: result, ...(replayed ? { replayed: true } : {}) },
         );
       } catch (error) {
