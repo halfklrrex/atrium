@@ -4,6 +4,8 @@ import {
   createUpdate,
   deleteReply,
   deleteUpdate,
+  editReply,
+  editUpdate,
   toggleLikeReply,
   toggleLikeUpdate,
   updateItemName,
@@ -202,5 +204,55 @@ describe('updates data access mutations', () => {
       name: 'New Name',
       updatedBy: 'u1',
     });
+  });
+  const richDoc = (text: string) => ({
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+  });
+
+  it('editUpdate writes content, contentDoc and updatedAt only', async () => {
+    await editUpdate({
+      boardId: 'b1',
+      itemId: 'i1',
+      updateId: 'u1',
+      content: 'New text',
+      contentDoc: richDoc('New text'),
+    });
+    expect(mockUpdateDoc).toHaveBeenCalledOnce();
+    const [ref, data] = mockUpdateDoc.mock.calls[0] as [{ path: string }, Record<string, unknown>];
+    expect(ref.path).toContain('items/i1/updates/u1');
+    expect(data).toEqual({
+      content: 'New text',
+      contentDoc: richDoc('New text'),
+      updatedAt: 'SERVER_TIMESTAMP',
+    });
+  });
+
+  it('editReply writes content, contentDoc and updatedAt only, on the reply', async () => {
+    await editReply({
+      boardId: 'b1',
+      itemId: 'i1',
+      updateId: 'u1',
+      replyId: 'r1',
+      content: 'Thanks',
+      contentDoc: richDoc('Thanks'),
+    });
+    expect(mockUpdateDoc).toHaveBeenCalledOnce();
+    const [ref, data] = mockUpdateDoc.mock.calls[0] as [{ path: string }, Record<string, unknown>];
+    expect(ref.path).toContain('updates/u1/replies/r1');
+    expect(Object.keys(data).sort()).toEqual(['content', 'contentDoc', 'updatedAt']);
+  });
+
+  it('refuses an empty edit before writing', async () => {
+    await expect(
+      editUpdate({
+        boardId: 'b1',
+        itemId: 'i1',
+        updateId: 'u1',
+        content: '   ',
+        contentDoc: richDoc(' '),
+      }),
+    ).rejects.toThrow();
+    expect(mockUpdateDoc).not.toHaveBeenCalled();
   });
 });

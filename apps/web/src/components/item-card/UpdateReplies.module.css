@@ -57,6 +57,12 @@
   color: var(--secondary-text-color);
 }
 
+.edited {
+  font: var(--font-text2-normal);
+  color: var(--secondary-text-color);
+  white-space: nowrap;
+}
+
 .replyContent {
   font: var(--atrium-reply-body-font);
   color: var(--primary-text-color);

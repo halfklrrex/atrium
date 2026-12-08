@@ -365,3 +365,31 @@
 .attachmentFailed .attachmentStatus {
   color: var(--negative-color);
 }
+
+/* ---- Edit mode: the box, then the error (when a save failed), then Cancel and Save ---- */
+.editForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.composerBoxSaving {
+  opacity: var(--disabled-component-opacity);
+}
+
+.editError {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--border-radius-small);
+  background: var(--negative-color-selected);
+  color: var(--negative-color);
+  font: var(--font-text2-normal);
+}
+
+.editActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}

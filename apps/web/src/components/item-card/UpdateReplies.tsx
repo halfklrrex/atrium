@@ -1,16 +1,24 @@
-import { Icon, IconButton, Loader } from '@vibe/core';
-import { Delete, ThumbsUp } from '@vibe/icons';
+import { Icon, IconButton, Loader, Tooltip } from '@vibe/core';
+import { Delete, Edit, ThumbsUp } from '@vibe/icons';
 import classNames from 'classnames';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../auth/auth-context';
-import { createReply, deleteReply, toggleLikeReply, useUpdateReplies } from '../../data/updates';
+import {
+  createReply,
+  deleteReply,
+  editReply,
+  toggleLikeReply,
+  useUpdateReplies,
+} from '../../data/updates';
 import { formatRelativeShort } from '../../lib/format';
 import { authorLabel, isAutomationActor } from '../../lib/automation-actor';
 import { ProfileLink } from '../profile';
 import { UserAvatar } from '../UserAvatar';
+import { replyEditKey, useEditSession } from './edit-session';
 import { MentionedText } from './MentionedText';
 import { LazyUpdateComposer } from './LazyUpdateComposer';
 import { UpdateAttachments } from './UpdateAttachments';
+import { docForEditing, editedTitle, isEdited } from './post-edit';
 import { RichText } from './RichText';
 import type { UpdateBody } from './update-doc';
 import styles from './UpdateReplies.module.css';
@@ -40,6 +48,7 @@ export function UpdateReplies({
   const { data: replies, loading } = useUpdateReplies(boardId, itemId, updateId);
   // The editor is only created once the reply box is opened, so a long thread has no stray editors.
   const [composerOpen, setComposerOpen] = useState(autoFocusComposer);
+  const editSession = useEditSession();
 
   useEffect(() => {
     if (!focusReplyId || !replies.some((r) => r.id === focusReplyId)) return;
@@ -71,7 +80,10 @@ export function UpdateReplies({
         <div className={styles.replyList}>
           {replies.map((reply) => {
             const isLiked = uid ? reply.likes.includes(uid) : false;
-            const canDelete = uid && reply.authorId === uid && !isAutomationActor(reply.authorId);
+            // Only the author edits or deletes a reply here.
+            const isMine = !!uid && reply.authorId === uid && !isAutomationActor(reply.authorId);
+            const editKey = replyEditKey(reply.id);
+            const editing = isMine && editSession.isEditing(editKey);
 
             return (
               <div
@@ -112,9 +124,36 @@ export function UpdateReplies({
                       <span className={styles.timestamp}>
                         {formatRelativeShort(reply.createdAt)}
                       </span>
+                      {isEdited(reply) ? (
+                        <Tooltip content={editedTitle(reply.updatedAt)}>
+                          <span className={styles.edited}>· Edited</span>
+                        </Tooltip>
+                      ) : null}
                     </div>
                     <div className={styles.replyContent}>
-                      {reply.contentDoc ? (
+                      {editing ? (
+                        <LazyUpdateComposer
+                          boardId={boardId}
+                          itemId={itemId}
+                          variant="reply"
+                          placeholder="Edit reply"
+                          submitLabel="Save"
+                          initialDoc={docForEditing(reply)}
+                          onCancel={() => editSession.stop(editKey)}
+                          onDirtyChange={(dirty) => editSession.setDirty(editKey, dirty)}
+                          onSubmit={async (body) => {
+                            await editReply({
+                              boardId,
+                              itemId,
+                              updateId,
+                              replyId: reply.id,
+                              content: body.content,
+                              contentDoc: body.contentDoc,
+                            });
+                            editSession.stop(editKey);
+                          }}
+                        />
+                      ) : reply.contentDoc ? (
                         <RichText doc={reply.contentDoc} boardId={boardId} itemId={itemId} />
                       ) : (
                         <MentionedText text={reply.content} mentions={reply.mentions} />
@@ -150,7 +189,18 @@ export function UpdateReplies({
                       <Icon icon={ThumbsUp} size={14} />
                       <span>{reply.likes.length > 0 ? reply.likes.length : 'Like'}</span>
                     </button>
-                    {canDelete && (
+                    {isMine && !editing && (
+                      <Tooltip content="Edit reply">
+                        <IconButton
+                          icon={Edit}
+                          size="xs"
+                          kind="tertiary"
+                          aria-label="Edit reply"
+                          onClick={() => editSession.start(editKey)}
+                        />
+                      </Tooltip>
+                    )}
+                    {isMine && !editing && (
                       <IconButton
                         icon={Delete}
                         size="xs"

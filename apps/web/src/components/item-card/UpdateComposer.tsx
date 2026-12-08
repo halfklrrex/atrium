@@ -1,8 +1,8 @@
 import type { EmojiItem } from '@tiptap/extension-emoji';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import { formatFileSize } from '@atrium/shared';
-import { Icon, IconButton, Menu, MenuItem, SplitButton } from '@vibe/core';
-import { Close, Retry } from '@vibe/icons';
+import { Button, Icon, IconButton, Menu, MenuItem, SplitButton } from '@vibe/core';
+import { Alert, Close, Retry } from '@vibe/icons';
 import classNames from 'classnames';
 import {
   useCallback,
@@ -12,6 +12,7 @@ import {
   useState,
   type ChangeEvent,
   type FocusEvent,
+  type KeyboardEvent,
 } from 'react';
 import { EmojiSuggestMenu } from '../item-view/EmojiSuggest';
 import { MentionController } from '../item-view/mention/mention-controller';
@@ -52,7 +53,19 @@ export interface UpdateComposerProps {
   onSubmit: (body: UpdateBody) => Promise<string | void>;
   /** Where the files of a new post (given its id) go. Without it there is no attach button. */
   attachTarget?: (postId: string) => AttachmentTarget;
+  /** Edit mode: the post's current document, loaded into the editor. */
+  initialDoc?: Record<string, unknown> | null;
+  /**
+   * Edit mode (with `initialDoc`): Cancel and Escape call this; the button reads `submitLabel`
+   * and is only enabled once the text changed. A failed save keeps the text and says so.
+   */
+  onCancel?: () => void;
+  /** Edit mode: whether the text differs from `initialDoc`. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
+
+/** Shown when an edit could not be saved; the editor keeps the text. */
+export const EDIT_SAVE_ERROR = 'Could not save. Check your connection and try again.';
 
 /** A file chosen in the composer: staged until the post is written, then uploading or failed. */
 interface Chip {
@@ -80,7 +93,16 @@ export default function UpdateComposer({
   submitLabel,
   onSubmit,
   attachTarget,
+  initialDoc,
+  onCancel,
+  onDirtyChange,
 }: UpdateComposerProps) {
+  const editing = onCancel !== undefined;
+  const [saveFailed, setSaveFailed] = useState(false);
+  const onCancelRef = useRef(onCancel);
+  useEffect(() => {
+    onCancelRef.current = onCancel;
+  });
   const [focused, setFocused] = useState(false);
   const [popupOpen, setPopupOpen] = useState(false);
   // The scroll box of the editor: the table controls hang from it.
@@ -156,9 +178,9 @@ export default function UpdateComposer({
 
   const editor = useEditor({
     extensions,
-    content: '',
+    content: initialDoc ?? '',
     immediatelyRender: true,
-    autofocus: autoFocus ? 'end' : false,
+    autofocus: autoFocus || editing ? 'end' : false,
     editorProps: {
       attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': placeholder },
       handleKeyDown: (_view, event) => {
@@ -172,22 +194,43 @@ export default function UpdateComposer({
     },
   });
 
-  const empty = useEditorState({
+  // The plain-text mirror of what would be posted, or null when empty. Same test as the post
+  // itself, so a lone divider (no text) keeps the button disabled.
+  const mirror = useEditorState({
     editor,
-    // Same test as the post itself, so a lone divider (no text) keeps the button disabled.
     selector: ({ editor: e }) =>
-      e ? buildUpdateBody(e.getJSON() as Record<string, unknown>) === null : true,
+      e ? (buildUpdateBody(e.getJSON() as Record<string, unknown>)?.content ?? null) : null,
   });
+  const empty = mirror === null;
+  // Edit mode: the text the post had when the editor opened. The rules move `content` and
+  // `contentDoc` together, so an edit has to change the text (formatting alone cannot be saved).
+  const [baseline] = useState(() =>
+    initialDoc && editor
+      ? (buildUpdateBody(editor.getJSON() as Record<string, unknown>)?.content ?? null)
+      : null,
+  );
+  const dirty = editing && mirror !== baseline;
+  useEffect(() => {
+    if (editing) onDirtyChange?.(dirty);
+  }, [editing, dirty, onDirtyChange]);
+  // The text is read-only while an edit is being saved.
+  useEffect(() => {
+    if (editing && editor && !editor.isDestroyed) editor.setEditable(!submitting);
+  }, [editing, editor, submitting]);
 
   const submit = () => {
     if (!editor || submittingRef.current) return;
     const body = buildUpdateBody(editor.getJSON() as Record<string, unknown>);
     if (!body) return;
+    if (editing && body.content === baseline) return;
     submittingRef.current = true;
     setSubmitting(true);
+    setSaveFailed(false);
     onSubmitRef
       .current(body)
       .then((postId) => {
+        // An edit closes from the outside on success; its text stays until then.
+        if (editing) return;
         editor.commands.clearContent(true);
         const toTarget = attachTargetRef.current;
         if (!postId || !toTarget) return;
@@ -202,7 +245,8 @@ export default function UpdateComposer({
         })();
       })
       .catch((error: unknown) => {
-        console.error(`Failed to post ${variant}`, error);
+        console.error(editing ? `Failed to edit ${variant}` : `Failed to post ${variant}`, error);
+        if (editing) setSaveFailed(true);
       })
       .finally(() => {
         submittingRef.current = false;
@@ -218,18 +262,28 @@ export default function UpdateComposer({
     if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
   };
   const onPopupChange = useCallback((open: boolean) => setPopupOpen(open), []);
+  // Escape cancels an edit, unless a menu or a popup in the editor claimed it first.
+  const onEditKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || popupOpen || submittingRef.current) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    onCancelRef.current?.();
+  };
 
   if (!editor) return null;
   // Chosen or still uploading files keep the box open, so a failed one can be retried.
-  const open = variant === 'reply' || focused || popupOpen || !empty || chips.length > 0;
+  const open = editing || variant === 'reply' || focused || popupOpen || !empty || chips.length > 0;
   const shortcut = IS_MAC ? '⌘+Enter' : 'Ctrl+Enter';
 
-  return (
+  const box = (
     <div
       className={classNames(
         styles.composerBox,
         variant === 'reply' && styles.reply,
         focused && styles.composerBoxFocused,
+        editing && submitting && styles.composerBoxSaving,
       )}
       onFocus={() => setFocused(true)}
       onBlur={onBlur}
@@ -300,24 +354,53 @@ export default function UpdateComposer({
             onPopupChange={onPopupChange}
             onAttach={attachTarget ? () => fileInputRef.current?.click() : undefined}
           />
-          <SplitButton
-            size="small"
-            disabled={empty || submitting}
-            loading={submitting}
-            onClick={submit}
-            secondaryDialogContent={
-              <Menu id="composer-post-menu" size="medium">
-                <MenuItem title={`${submitLabel} (${shortcut})`} onClick={submit} />
-              </Menu>
-            }
-            shouldCloseOnClickInsideDialog
-          >
-            {submitLabel}
-          </SplitButton>
+          {editing ? null : (
+            <SplitButton
+              size="small"
+              disabled={empty || submitting}
+              loading={submitting}
+              onClick={submit}
+              secondaryDialogContent={
+                <Menu id="composer-post-menu" size="medium">
+                  <MenuItem title={`${submitLabel} (${shortcut})`} onClick={submit} />
+                </Menu>
+              }
+              shouldCloseOnClickInsideDialog
+            >
+              {submitLabel}
+            </SplitButton>
+          )}
         </div>
       ) : null}
       <EmojiSuggestMenu controller={emojiSuggest} editor={editor} />
       <MentionMenu controller={mentionSuggest} editor={editor} source={mentionSource} />
+    </div>
+  );
+
+  if (!editing) return box;
+  return (
+    <div className={styles.editForm} onKeyDown={onEditKeyDown}>
+      {box}
+      {saveFailed ? (
+        <div role="alert" className={styles.editError}>
+          <Icon icon={Alert} size={16} aria-hidden />
+          <span>{EDIT_SAVE_ERROR}</span>
+        </div>
+      ) : null}
+      <div className={styles.editActions}>
+        <Button kind="tertiary" size="small" disabled={submitting} onClick={() => onCancel?.()}>
+          Cancel
+        </Button>
+        <Button
+          size="small"
+          disabled={empty || !dirty || submitting}
+          loading={submitting}
+          onClick={submit}
+          aria-keyshortcuts={IS_MAC ? 'Meta+Enter' : 'Control+Enter'}
+        >
+          {submitLabel}
+        </Button>
+      </div>
     </div>
   );
 }

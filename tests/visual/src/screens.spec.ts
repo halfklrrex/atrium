@@ -611,6 +611,24 @@ for (const theme of ['light', 'dark'] as const) {
       await shoot(page, `item-update-composer-${theme}`);
     });
 
+    // FEAT-edit-updates: the author's own update open in the editor, with Cancel and Save.
+    test('board: editing your own update', async ({ page }) => {
+      await fullViewReady(page);
+      const update = page.getByRole('article', { name: 'Item update' }).first();
+      await update.scrollIntoViewIfNeeded();
+      await update.getByRole('button', { name: 'Edit update' }).click();
+      const editor = update.getByRole('textbox', { name: 'Edit update' });
+      await expect(editor).toContainText('The workflow runs on every pull request now.');
+      const save = update.getByRole('button', { name: 'Save' });
+      await save.scrollIntoViewIfNeeded();
+      await expect(save).toBeVisible();
+      await expect(update.getByRole('button', { name: 'Cancel' })).toBeVisible();
+      await shoot(page, `item-update-edit-${theme}`);
+      // Leave the seeded update as it was.
+      await update.getByRole('button', { name: 'Cancel' }).click();
+      await expect(editor).toHaveCount(0);
+    });
+
     // P1d: an update written in the rich composer, shown from its stored contentDoc.
     test('board: update with rich text', async ({ page }) => {
       await seedRichUpdate();
