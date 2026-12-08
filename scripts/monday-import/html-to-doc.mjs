@@ -213,8 +213,12 @@ function tidyInline(inline) {
  * @param {(src: string, alt: string) => ({ fileId: string } | null)} [options.resolveImage]
  *   the stored image for an `<img>` (null: shown as "[Image not imported]" text)
  * @param {(href: string) => string} [options.rewriteHref]  link rewriting (monday item links)
+ * @param {(text: string) => string} [options.rewriteText]  the same for addresses inside text
  */
-export function htmlToDoc(html, { resolveImage = () => null, rewriteHref = (h) => h } = {}) {
+export function htmlToDoc(
+  html,
+  { resolveImage = () => null, rewriteHref = (h) => h, rewriteText = (t) => t } = {},
+) {
   const images = [];
   const unresolvedImages = [];
   const tree = parseHtml(html);
@@ -222,7 +226,8 @@ export function htmlToDoc(html, { resolveImage = () => null, rewriteHref = (h) =
   function inlineOf(nodes, marks, inline) {
     for (const node of nodes) {
       if ('text' in node) {
-        pushText(inline, node.text, marks);
+        // monday addresses typed as plain text are rewritten too, not only `href`s.
+        pushText(inline, rewriteText(node.text), marks);
         continue;
       }
       const { tag } = node;
