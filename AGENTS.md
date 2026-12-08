@@ -14,9 +14,12 @@ Atrium: a personal, self-hosted work-management app modelled on monday.com's top
 - **Web config:** this is public by design. It lives in `apps/web/src/lib/firebase.ts`, with `authDomain` set to `atrium-workboards.web.app`.
 - **Architecture:** `docs/architecture.md`. Per-epic specs are in `docs/specs/`.
 
-## Planning lives in monday.com
+## Planning lives in Atrium (owner decision, 2026-12-09)
 
-Workspace "Monday Clone": see `.private/project-ids.md` (gitignored, local only) for the URL and ids.
+Planning moved from monday.com into Atrium itself: workspace "Atrium Workboards". Ids are in `.private/project-ids.md` (gitignored, local only). **The monday boards are a frozen archive: don't write to them.**
+
+- **Two connectors.** `Atrium` (`/mcp`) acts as the owner; `atrium-ai` (`/mcp-ai`) acts as the AI's own account. **Post every update and reply with `atrium-ai`**, unsigned (the account says who wrote it). Reading and setting columns works with either. If `atrium-ai` isn't available in a session, don't post as the owner: put the note in the item's Scope, tell the owner in chat, and post it later. See `docs/mcp-connector.md`.
+- **The AI's name is Ada** (owner decision, 2026-12-08). Where older text says Ophelia (Claude) or Ava (Antigravity), it means the same two agents. The board's Agent column keeps Claude / Antigravity.
 
 - **Roadmap** board: groups are phases (P0–P11, plus VF for visual fidelity) and items are epics. Columns: **Actionable**, Status, Priority, Area, Scope, Spec / PR, **Agent**, **Branch**.
 - **Actionable** (owner decision, 2026-10-26) shows at a glance whose move it is on an item. It has three values: red **Yes**, purple **Agents** and blue **No**.
@@ -54,12 +57,12 @@ The agents can't message each other. **Pull-request comments are the channel**: 
    - Commits from the other agent on your branch? Pull them (`git pull --rebase`). Never force-push over them.
 3. **Review feedback comes first.** Address every requested change before starting anything new.
 4. **Close the loop:** reply on the PR with what you changed ("Fixed in `<sha>`: …"). If you disagree with a request, reply with your reasoning, and the owner decides. Push, make sure CI is green, then set the Roadmap item back to **Pending Merge**.
-5. **Check the bug inbox.** On the monday Roadmap, the **🐞 Bugs** group has an item called "🐞 Bug inbox: Master Comment" (item id 3307382004), where the owner posts each bug as an update. For every update without a reply:
+5. **Check the bug inbox.** On the Atrium Roadmap, the **🐞 Bugs** group has an item called "🐞 Bug inbox: Master Comment" (id in `.private/project-ids.md`), where the owner posts each bug as an update. For every update without a reply:
    - reply on it to acknowledge it
    - create a bug item in the Bugs group with a clear title, the details and the screenshot reference, and set Agent, Branch and Status
    - link that item in your reply
 
-   Split the bugs sensibly between the agents: take ones in your own area, and leave a note if the other agent owns that code. Bug fixes follow the normal PR flow. Reply on the owner's update when the fix is live. If you can't access monday, ask the owner to paste the new bug-inbox updates for you.
+   Split the bugs sensibly between the agents: take ones in your own area, and leave a note if the other agent owns that code. Bug fixes follow the normal PR flow. Reply on the owner's update when the fix is live. If you can't reach Atrium, ask the owner to paste the new bug-inbox updates for you.
 
 6. **Check Actionable = Agents.** On the Roadmap, find the items whose Actionable is **Agents**: the owner has answered or acted on them. Read the newest updates on each item in your area and act on them: sign the item off, fix what they found, or reply. Then set Actionable to No (handled) or Yes (you need something more from them).
 7. **Only then start new work**, after checking what's in flight. Open bugs rank above new features unless the owner says otherwise.
@@ -70,10 +73,10 @@ The agents can't message each other. **Pull-request comments are the channel**: 
 
 The owner's `app-playbook` is how we work on every epic. Where it conflicts with a rule elsewhere in this file, **this file wins** (for example the Actionable values stay Yes / Agents / No, coding agents commit from their own worktree, and nothing deploys from a working copy).
 
-1. **Design first.** Any epic that adds or changes a screen gets a **design canvas** (an Artifact of type Design: the lead calls the Artifact tool with `action: quickstart`, `intent: design`) before the build spec is final. It shows each theme (light, dark), each width (phone, tablet, desktop) and the empty, loading and error states, built from Vibe and the Atrium tokens. Link it from the spec and the monday item, set Actionable = Yes, and build only after the owner approves it. Canvases are private by default and use fictional names. **No helper text under controls**: fix the design instead. Backend-only epics skip the canvas.
+1. **Design first.** Any epic that adds or changes a screen gets a **design canvas** (an Artifact of type Design: the lead calls the Artifact tool with `action: quickstart`, `intent: design`) before the build spec is final. It shows each theme (light, dark), each width (phone, tablet, desktop) and the empty, loading and error states, built from Vibe and the Atrium tokens. Link it from the spec and the Roadmap item, set Actionable = Yes, and build only after the owner approves it. Canvases are private by default and use fictional names. **No helper text under controls**: fix the design instead. Backend-only epics skip the canvas.
 2. **Plan, then build in small chunks.** An Opus planner writes the plan or spec first: owner answers on top, a chunk table (scope, who, size, depends on, deploy needed), data and rules changes, one recommendation per decision, risks, a test plan, and what can't be verified without the owner's real device or account. Each chunk is small, has its own tests, runs its new tests repeatedly (about 10 times) to prove they aren't flaky, formats only its own files, and ends in one commit that adds only its own files (never `git add -A`). Keep each file's existing line endings.
-3. **Close every milestone with a review.** Anything touching auth, tokens, uploads, caching or an API gets a separate read-only review before it merges, then a fixer pass; fix Critical, High and Medium findings and record why anything is skipped. Say plainly what is **not** verified, and give the owner short checks for it on the monday item.
-4. **CURRENT STATE is always true.** At the end of every session, **rewrite** (don't append to) the "CURRENT STATE" section at the top of `HANDOFF.md`: what is live, what waits on the owner, what waits on the agents, known leftovers. Label older "Next" text superseded the day it stops being true. Reconcile monday against it.
+3. **Close every milestone with a review.** Anything touching auth, tokens, uploads, caching or an API gets a separate read-only review before it merges, then a fixer pass; fix Critical, High and Medium findings and record why anything is skipped. Say plainly what is **not** verified, and give the owner short checks for it on the Roadmap item.
+4. **CURRENT STATE is always true.** At the end of every session, **rewrite** (don't append to) the "CURRENT STATE" section at the top of `HANDOFF.md`: what is live, what waits on the owner, what waits on the agents, known leftovers. Label older "Next" text superseded the day it stops being true. Reconcile the Atrium boards against it.
 5. **Check agent claims.** A subagent's report is model output: confirm it with `git log`, `gh pr view` and the real test output before calling something done.
 6. **Reports to the owner are short.** Plain words, key actions in bold, a stoplight on each result and list item (green = done and checked, yellow = something unverified or a small owner step, red = blocked or broken), and a closing `---` with a `## 80/20` section (Result, Next as numbered owner actions, Decide, Watch out, Git when a repo changed). Give a recommendation, not a menu. If an earlier note was wrong, say so.
 7. **Habits.** Never print secrets and ask before reading one. A closed topic stays closed. For performance work, measure the causes first, then fix in layers (persist what is known, cache what is immutable, ship less). Read the screenshot attached to a bug report before guessing.
@@ -83,21 +86,21 @@ The owner's `app-playbook` is how we work on every epic. Where it conflicts with
 Merging used to take 20 to 40 minutes per PR. The time is GitHub's servers, not the owner's Mac: CI takes about 8 to 10 minutes (the unit tests alone are about 5), then every merge to `main` runs a full deploy of 8 to 17 minutes, even for a docs-only change. Ava is not active, so the "other agent" steps (PR-comment handoffs, `ag/*` rebases) are dormant until she is back. To stay fast:
 
 1. **Docs-only PRs merge at once, without waiting for CI.** A docs-only PR touches only `*.md`, `docs/**` and `HANDOFF.md` (no code, config, workflows or snapshots). Before merging, run `pnpm exec prettier --check` on the changed files (lint's only docs check), then `gh pr merge --rebase`. Spec and plan PRs count as docs-only.
-2. **Batch the paperwork.** One HANDOFF and one monday pass per session, at the end (or at a real milestone), not one PR per merged PR. The CURRENT STATE rewrite is the only mandatory one.
+2. **Batch the paperwork.** One HANDOFF and one board pass per session, at the end (or at a real milestone), not one PR per merged PR. The CURRENT STATE rewrite is the only mandatory one.
 3. **Code PRs keep the CI gate** (a bad merge deploys to production). Run the full local suite **once** before opening the PR; while iterating run only the affected tests (a single package or file). Re-run the 10x flake check only for new or changed tests, never the whole suite. Don't start a second full run while one is going.
 4. **Don't wait idle.** After pushing a code PR, start the next independent task (a spec, a canvas, a review) and come back when CI is done. Use one watch command for CI, never a polling loop.
 5. **Open work in parallel, merge in order.** Run at most two or three coding agents at once (more makes the machine and the test suites slow); merge hot-spot PRs one at a time.
 
 **CI speedups (done 2026-11-29):** docs-only changes (`docs/**`, `HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`) skip both CI and the deploy; the checks run as parallel jobs (`static`, three `unit-web` shards, `unit-rest`, `rules`) and a final `verify` job keeps the single check name; the baselines workflow timeout is 60 minutes. `pnpm test` still runs everything locally; `pnpm test:rest` is the non-web part CI uses.
 
-## Keep HANDOFF.md and monday up to date, constantly (owner decision, 2026-11-14)
+## Keep HANDOFF.md and the Atrium boards up to date, constantly (owner decision, 2026-11-14)
 
 The documentation must always match the latest changes. Update as you go, not at the end of the session:
 
-- **monday:** every time something changes (claim, status, PR opened or merged, question, fix live), update the Roadmap item the same moment: Status, Actionable, Agent, Branch, Spec / PR, plus an update saying what changed. Reply on the bug-inbox update too.
+- **Atrium boards:** every time something changes (claim, status, PR opened or merged, question, fix live), update the Roadmap item the same moment: Status, Actionable, Agent, Branch, Spec / PR, plus an update saying what changed. Reply on the bug-inbox update too.
 - **HANDOFF.md:** whenever the live state, the open work, the queue or a standing fact changes (a PR merges, something goes live, an owner decision lands), edit its "Current state", "Open work" and "Notes index" in the same PR or straight after the merge. Don't let it describe things that are no longer true.
 - **Handoff notes:** keep your `docs/handoff/YYYY-MM-DD-<agent>-<task>.md` current during the session, not only at the end (see rule 8 below).
-- **A PR isn't ready** until monday and `HANDOFF.md` reflect it.
+- **A PR isn't ready** until the Roadmap and `HANDOFF.md` reflect it.
 
 ## Multi-agent workflow (mandatory)
 
@@ -150,7 +153,7 @@ Atrium is licensed **AGPL-3.0-only** (`LICENSE`, `NOTICE`; owner decision, 2026-
 
 ## Language (owner decision, 2026-11-15)
 
-Use **American English** everywhere: in the app (labels, buttons, messages, placeholders), in code comments, docs, specs, commit messages, PR text, monday updates and replies, and in chat with the owner. Examples: color (not colour), gray (not grey), organize, canceled, center, behavior, favorite, license (noun and verb).
+Use **American English** everywhere: in the app (labels, buttons, messages, placeholders), in code comments, docs, specs, commit messages, PR text, board updates and replies, and in chat with the owner. Examples: color (not colour), gray (not grey), organize, canceled, center, behavior, favorite, license (noun and verb).
 
 - Existing British spellings in the app's user-visible text are bugs: fix them when you touch the file, or log them.
 - Don't rename identifiers, file names, CSS classes, database fields or stored values just for spelling (that breaks data and history). Use American spelling for anything new.
@@ -178,7 +181,7 @@ This repository is public. Rules for every agent and contributor:
 - Never put the owner's or any real person's name, email, account URLs or ids, location or machine details in commits, PRs, issues, comments, docs or test data.
 - Say "the owner" in prose.
 - Use fictional names on `example.com` (for example "Avery Quinn", `avery@example.com`) in tests and sample data.
-- Keep private ids (monday workspace and board ids, showcase workspace id, owner uid) in `.private/project-ids.md`. It is gitignored and local only.
+- Keep private ids (Atrium and monday workspace and board ids, showcase workspace id, owner uid) in `.private/project-ids.md`. It is gitignored and local only.
 - Commits must use a GitHub noreply email (`<id>+<user>@users.noreply.github.com`), and the author date in UTC (`+0000`) where your tools allow it.
 - Merge PRs with **rebase** (`gh pr merge --rebase`), not squash: a squash or merge commit is authored by the account that merges and can carry its email.
 - Never push a branch that was created before 2026-10-26 (it carries the old private history). Start every branch from the public `origin/main`.
