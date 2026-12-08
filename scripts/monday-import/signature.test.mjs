@@ -90,3 +90,11 @@ test('rich text: a name split across differently formatted nodes is left and cou
   assert.equal(missed, 1);
   assert.deepEqual(out, input);
 });
+
+test('a dated or addressed opening is a signature; being addressed is not', () => {
+  assert.equal(signedBy('Ophelia (2026-01-31): live now.'), 'Ophelia');
+  assert.equal(signedBy('Ava (2026-01-31, later): merged.'), 'Ava');
+  assert.equal(signedBy('Ophelia → Ava: your turn.'), 'Ophelia');
+  assert.equal(signedBy('Ophelia, a heads-up for you.'), null);
+  assert.equal(rewriteTextSignatures('Ophelia (2026-01-31): done').text, 'Ada (2026-01-31): done');
+});

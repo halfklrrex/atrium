@@ -107,3 +107,10 @@ test('scripts and styles are dropped; empty input gives an empty doc and mirror'
   assert.equal(mirrorText(htmlToDoc('').doc), '');
   assert.equal(mirrorText(htmlToDoc('<p><br></p>').doc), '');
 });
+
+test('rewrites addresses written as plain text', () => {
+  const doc = htmlToDoc('<p>See https://old.example.com/1 now</p>', {
+    rewriteText: (t) => t.replace('old.example.com', 'new.example.com'),
+  });
+  assert.match(JSON.stringify(doc), /new\.example\.com\/1/);
+});

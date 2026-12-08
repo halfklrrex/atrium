@@ -4,7 +4,8 @@
 //
 // A signature is the agent's name
 // - at the start of the first line or of one of the last two lines, followed by ":", "here", a dash
-//   or the end of the line ("Ophelia: done", "**Ophelia** here", "- Ava", "Ava");
+//   or the end of the line ("Ophelia: done", "**Ophelia** here", "- Ava", "Ava"), by a date in
+//   brackets ("Ophelia (2026-01-31): done") or by an arrow to the recipient ("Ophelia → Ava: ...");
 // - at the end of one of those lines after a dash ("Shipped it - Ophelia");
 // - anywhere, followed by a model or product in brackets ("Ophelia (Claude Opus)").
 // "Ophelia, can you ..." (the owner addressing her) and "Ava's branch" are not signatures.
@@ -14,7 +15,7 @@ export const SIGNATURE_NAME = 'Ada';
 
 const patterns = (name) => ({
   start: new RegExp(
-    `^[\\s*_~>\\-–—]*(?:from\\s+|signed[,:]?\\s+)?(${name})\\b(?!'s)(?=[*_]*\\s*(?::|here\\b|[-–—](?:\\s|$)|$))`,
+    `^[\\s*_~>\\-–—]*(?:from\\s+|signed[,:]?\\s+)?(${name})\\b(?!'s)(?=[*_]*\\s*(?::|here\\b|→|\\(\\s*\\d{4}-\\d{2}-\\d{2}|[-–—](?:\\s|$)|$))`,
     'id',
   ),
   end: new RegExp(`[-–—]\\s*[*_]*(${name})[*_]*\\s*[.!]?$`, 'id'),

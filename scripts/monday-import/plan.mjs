@@ -294,6 +294,7 @@ export function buildPlan(snapshot, options) {
         const created = dateOf(post.created_at, now);
         const converted = htmlToDoc(post.body, {
           rewriteHref: links.rewriteUrl,
+          rewriteText: links.rewriteText,
           resolveImage: (src) => {
             const assetId = assetIdOf(src);
             const asset = assetId ? snapshot.assets?.[assetId] : null;
