@@ -1,12 +1,20 @@
-import { APP_BASE_URL, createInviteRequestSchema, createInviteResultSchema } from '@atrium/shared';
+import {
+  APP_BASE_URL,
+  accountStatusFromClaims,
+  createInviteRequestSchema,
+  createInviteResultSchema,
+} from '@atrium/shared';
+import { getAuth } from 'firebase-admin/auth';
 import { logger } from 'firebase-functions/v2';
 import { onCall } from 'firebase-functions/v2/https';
 import { actorFromRequest, parseInput } from '../lib/actor';
 import { db } from '../lib/admin';
-import { createInviteInTransaction } from '../lib/membership';
+import { autoAcceptAiInvite } from '../lib/ai-invite';
+import { acceptInviteInTransaction, createInviteInTransaction } from '../lib/membership';
 import { adminMembershipTx } from '../lib/membership-admin';
 import { adminProfileStore } from '../lib/admin-profile';
 import { syncProfileToWorkspaces } from '../lib/profile';
+import { adminMcpStore } from '../mcp/oauth/admin-store';
 
 /** Owner or admin invites an email address to a workspace; returns the link to send them. */
 export const createInvite = onCall(async (request) => {
@@ -23,6 +31,35 @@ export const createInvite = onCall(async (request) => {
     ),
   );
   const parsed = createInviteResultSchema.parse(result);
+  // Best effort: on any failure the invite simply stays pending.
+  try {
+    const accepted = await autoAcceptAiInvite(
+      {
+        getAiUid: () => adminMcpStore(firestore).getAiUid(),
+        getAccount: async (uid) => {
+          const user = await getAuth().getUser(uid);
+          return {
+            email: user.email ?? null,
+            emailVerified: user.emailVerified,
+            displayName: user.displayName ?? null,
+            photoURL: user.photoURL ?? null,
+            approved: !user.disabled && accountStatusFromClaims(user.customClaims) === 'approved',
+          };
+        },
+        accept: async (ai, invite) => {
+          await firestore.runTransaction((tx) =>
+            acceptInviteInTransaction(adminMembershipTx(firestore, tx), ai, invite, Date.now()),
+          );
+          await syncProfileToWorkspaces(adminProfileStore(firestore), ai.uid, [invite.workspaceId]);
+        },
+      },
+      actor,
+      { workspaceId: input.workspaceId, inviteId: parsed.inviteId, email: input.email },
+    );
+    if (accepted) logger.info('Invite to the AI account accepted automatically');
+  } catch (error) {
+    logger.warn('Auto-accept of an AI invite failed', error);
+  }
   // The inviter's member doc may just have been healed without the optional profile fields.
   try {
     await syncProfileToWorkspaces(adminProfileStore(firestore), actor.uid, [input.workspaceId]);

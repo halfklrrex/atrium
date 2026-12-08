@@ -34,6 +34,8 @@ Then run `/mcp` inside Claude Code, pick `atrium`, and choose Authenticate. A br
 
 `/mcp` is not restricted: any approved account can still use it, the AI account included.
 
+**Invites to the AI account** are accepted automatically when a Site Admin sends them. Invites from anyone else stay pending until the AI account accepts them.
+
 ### Who may connect
 
 Any Atrium account the Site Admin has **approved**. Accounts that are `pending` or `blocked` cannot connect: the consent page shows the usual waiting or blocked screen, and the account status is checked again on every request and every token refresh. Blocking an account also revokes all of its connected apps. Each person sees exactly what they see in Atrium: every workspace they are a member of and, in each, the boards their role allows (see "Workspaces and roles").
