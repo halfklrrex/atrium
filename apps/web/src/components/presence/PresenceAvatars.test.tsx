@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatViewingNow } from './formatPresence';
+import { formatViewingNow, resolveViewers } from './formatPresence';
 import { PresenceAvatars } from './PresenceAvatars';
 import type { BoardPresence } from '../../data/presence';
 
@@ -8,6 +8,11 @@ vi.mock('../../auth/auth-context', () => ({
   useAuth: vi.fn(() => ({
     user: { uid: 'u1', displayName: 'Avery' },
   })),
+}));
+
+const mockLookup = vi.fn((_uid: string): unknown => undefined);
+vi.mock('../../data/members-store', () => ({
+  useUserLookup: () => mockLookup,
 }));
 
 const mockUseBoardPresence = vi.fn();
@@ -39,9 +44,59 @@ describe('formatViewingNow helper', () => {
   });
 });
 
+describe('resolveViewers', () => {
+  const viewers: BoardPresence[] = [
+    {
+      uid: 'u2',
+      displayName: 'Alice Google',
+      photoURL: 'https://example.com/g.png',
+      lastActiveAt: null,
+    },
+    { uid: 'u3', displayName: 'Bo', photoURL: null, lastActiveAt: null },
+  ];
+
+  it('uses the name and picture from the members store before the presence values', () => {
+    const out = resolveViewers(viewers, (uid) =>
+      uid === 'u2'
+        ? {
+            uid,
+            name: 'Ali',
+            photoURL: 'https://atrium-workboards.web.app/avatar/u2?v=3',
+            email: null,
+          }
+        : undefined,
+    );
+    expect(out[0]).toMatchObject({
+      displayName: 'Ali',
+      photoURL: 'https://atrium-workboards.web.app/avatar/u2?v=3',
+    });
+    // Not in the members store: the presence values stay.
+    expect(out[1]).toEqual(viewers[1]);
+  });
+});
+
 describe('PresenceAvatars component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockLookup.mockReturnValue(undefined);
+  });
+
+  it('shows the name chosen in Settings in the tooltip label', () => {
+    mockLookup.mockImplementation((uid: string) =>
+      uid === 'u2' ? { uid, name: 'Ali', photoURL: null, email: null } : undefined,
+    );
+    mockUseBoardPresence.mockReturnValue({
+      activeViewers: [
+        { uid: 'u1', displayName: 'Avery', photoURL: null, lastActiveAt: null },
+        { uid: 'u2', displayName: 'Alice Google', photoURL: null, lastActiveAt: null },
+      ],
+      loading: false,
+    });
+    render(<PresenceAvatars boardId="b1" />);
+    expect(screen.getByTestId('presence-avatars')).toHaveAttribute(
+      'aria-label',
+      'Viewing now: Avery (You), Ali',
+    );
   });
 
   it('renders null when there are no active viewers', () => {
