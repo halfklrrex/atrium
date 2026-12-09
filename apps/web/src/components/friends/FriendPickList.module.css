@@ -1,0 +1,62 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.title {
+  margin: 0;
+  color: var(--secondary-text-color);
+  font: var(--font-text1-medium);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding-block: var(--space-8);
+  border-block-start: var(--border-width) var(--border-style) var(--layout-border-color);
+}
+
+.names {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.name {
+  overflow: hidden;
+  color: var(--primary-text-color);
+  font: var(--font-text1-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.email {
+  overflow: hidden;
+  color: var(--secondary-text-color);
+  font: var(--font-text1-normal);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.done {
+  flex: none;
+  padding-inline: var(--space-16);
+  color: var(--secondary-text-color);
+  font: var(--font-text1-normal);
+}
+
+.tap {
+  composes: hit from '../tap-target.module.css';
+  flex: none;
+}

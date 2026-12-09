@@ -26,8 +26,10 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../../auth/auth-context';
 import { useWorkspace, useWorkspaceInvites, useWorkspaceMembers, type TeamDoc } from '../../data';
+import { useFriends } from '../../data/friends';
 import { teamWrites, useWorkspaceTeams } from '../../data/teams';
 import { describeCallableError, membershipCalls } from '../../lib/callables';
+import { FriendPickList } from '../friends/FriendPickList';
 import { showToast } from '../toast-store';
 import { TeamAvatar } from '../teams/TeamAvatar';
 import { TeamDialog } from '../teams/TeamDialog';
@@ -253,7 +255,12 @@ export function MembersDialog({
                   }
                 />
               ) : (
-                <InvitesTab workspaceId={workspaceId} myRole={myRole} onError={setError} />
+                <InvitesTab
+                  workspaceId={workspaceId}
+                  myRole={myRole}
+                  memberUids={workspace.memberIds}
+                  onError={setError}
+                />
               )}
 
               {error ? (
@@ -495,12 +502,16 @@ function MemberRow({
 function InvitesTab({
   workspaceId,
   myRole,
+  memberUids,
   onError,
 }: {
   workspaceId: string;
   myRole: WorkspaceRole;
+  memberUids: readonly string[];
   onError: (message: string | null) => void;
 }) {
+  const { user } = useAuth();
+  const { data: friends } = useFriends(user?.uid);
   const roles = invitableRoles(myRole);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<InviteRole>('member');
@@ -508,17 +519,17 @@ function InvitesTab({
   const { data: invites } = useWorkspaceInvites(workspaceId, true);
   const parsed = inviteEmailSchema.safeParse(email);
 
-  async function send() {
-    if (!parsed.success || sending) return;
+  async function sendTo(address: string, afterwards?: () => void) {
+    if (sending) return;
     setSending(true);
     onError(null);
     try {
       const { inviteId } = await membershipCalls.createInvite({
         workspaceId,
-        email: parsed.data,
+        email: address,
         role,
       });
-      setEmail('');
+      afterwards?.();
       await copyLink(inviteId, 'Invite created and link copied. Send it to them to join.');
     } catch (e) {
       console.error('Could not create the invite', e);
@@ -527,6 +538,21 @@ function InvitesTab({
       setSending(false);
     }
   }
+
+  const send = () => (parsed.success ? sendTo(parsed.data, () => setEmail('')) : undefined);
+
+  // Friends who are not in the workspace yet; ones with a pending invite show as "Invited".
+  const members = new Set(memberUids);
+  const invitedEmails = new Set(invites.map((i) => i.email.toLowerCase()));
+  const friendPicks = friends
+    .filter((f) => !members.has(f.id))
+    .map((f) => ({
+      uid: f.id,
+      name: f.displayName,
+      email: f.email,
+      photoURL: f.photoURL,
+      done: invitedEmails.has(f.email.toLowerCase()),
+    }));
 
   async function copyLink(inviteId: string, success = 'Invite link copied.') {
     try {
@@ -586,6 +612,14 @@ function InvitesTab({
           Invite
         </Button>
       </form>
+      <FriendPickList
+        title="Friends not in this workspace"
+        friends={friendPicks}
+        actionLabel="Invite"
+        doneLabel="Invited"
+        busy={sending}
+        onAction={(friend) => void sendTo(friend.email)}
+      />
       <p className={styles.hint}>
         Atrium does not send email yet. After inviting, copy the link and send it to them. They must
         sign in with the Google account for that email address.

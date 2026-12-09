@@ -22,10 +22,14 @@ import {
 const mocks = vi.hoisted(() => ({
   board: null as unknown,
   roles: {} as Record<string, string>,
+  friends: [] as unknown[],
   calls: { setAccess: vi.fn(), setKind: vi.fn(), leave: vi.fn() },
 }));
 
 vi.mock('../../lib/firebase', () => ({ db: {} }));
+vi.mock('../../data/friends', () => ({
+  useFriends: () => ({ data: mocks.friends, loading: false, error: null }),
+}));
 vi.mock('../../data/members-source', () => ({ subscribeToMembers: () => () => undefined }));
 vi.mock('../../lib/callables', async (importOriginal) => ({
   ...((await importOriginal()) as Record<string, unknown>),
@@ -93,6 +97,7 @@ function renderDialog(as: string) {
 }
 
 beforeEach(() => {
+  mocks.friends = [];
   mocks.roles = { owner: 'owner', admin: 'admin', member: 'member', viewer: 'viewer' };
   useMembersStore.setState({
     activeWorkspaceId: 'w1',
@@ -199,6 +204,43 @@ describe('ShareBoardDialog', () => {
         role: 'editor',
       }),
     );
+  });
+
+  it('adds a friend who is in the workspace with the normal add flow, and hides the rest', async () => {
+    setBoard('private', { owner: 'owner', member: 'editor' });
+    const friend = (id: string, name: string) => ({
+      id,
+      displayName: name,
+      photoURL: null,
+      email: `${id}@example.com`,
+      since: ts(),
+    });
+    mocks.friends = [
+      friend('viewer', 'Casey Morgan'), // in the workspace, not on the board: listed
+      friend('member', 'Sam Rivera'), // already on the board: hidden
+      friend('riley', 'Riley Park'), // not in the workspace: hidden
+    ];
+    renderDialog('owner');
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const section = screen.getByRole('region', { name: 'Friends not on this board' });
+    expect(within(section).getByText('Casey Morgan')).toBeInTheDocument();
+    expect(within(section).queryByText('Sam Rivera')).toBeNull();
+    expect(within(section).queryByText('Riley Park')).toBeNull();
+    await user.click(within(section).getByRole('button', { name: 'Add Casey Morgan' }));
+    await waitFor(() =>
+      expect(mocks.calls.setAccess).toHaveBeenCalledWith({
+        boardId: 'b1',
+        uid: 'viewer',
+        role: 'viewer',
+      }),
+    );
+  });
+
+  it('shows no Friends section without friends to add', () => {
+    setBoard('private', { owner: 'owner' });
+    mocks.friends = [];
+    renderDialog('owner');
+    expect(screen.queryByRole('region', { name: 'Friends not on this board' })).toBeNull();
   });
 
   it('says so when nobody in the workspace matches', async () => {
