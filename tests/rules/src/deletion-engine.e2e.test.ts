@@ -183,6 +183,18 @@ describe('the deletion engine on the Admin SDK adapter', () => {
     expect(JSON.stringify(audit)).not.toContain(fixture.A);
   });
 
+  it("deleteUserTree deletes every version of the person's picture and nobody else's (PROFILE-1)", async () => {
+    const { getStorage } = await import('firebase-admin/storage');
+    const bucket = getStorage().bucket();
+    const png = Buffer.from('x');
+    const names = ['avatars/gone_1/100.webp', 'avatars/gone_1/200.webp', 'avatars/keep_2/100.webp'];
+    for (const name of names) await bucket.file(name).save(png, { resumable: false });
+    await adminDeletion.adminDeletionStore(firestore).deleteUserTree('gone_1');
+    const [files] = await bucket.getFiles({ prefix: 'avatars/' });
+    expect(files.map((f) => f.name)).toEqual(['avatars/keep_2/100.webp']);
+    await bucket.file('avatars/keep_2/100.webp').delete({ ignoreNotFound: true });
+  });
+
   it('seals first, and the runs check drops a duplicate slice', async () => {
     const fake = fixture.seedWorld(new fakeModule.FakeDeletionStore());
     fixture.accountJob(fake, { phase: 'workspaces', deleteWorkspaces: [fixture.WS_DEL] });
