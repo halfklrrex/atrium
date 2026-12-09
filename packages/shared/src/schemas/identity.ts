@@ -48,7 +48,16 @@ export const avatarStoragePath = (uid: string, photoVersion: number | string): s
 export const avatarUrl = (uid: string, photoVersion: number): string =>
   `${AVATAR_BASE_URL}${encodeURIComponent(uid)}?v=${photoVersion}`;
 
-/** 1 to 60 characters after trimming, on one line. */
+/**
+ * Control (Cc) and format (Cf) characters: invisible, they would let two names look the same or
+ * hide text (zero-width spaces, right-to-left overrides). The joiner U+200D and variation selector
+ * U+FE0F stay, because emoji such as family and flag sequences need them.
+ */
+const HIDDEN_CHARACTER = /(?![\u200D\uFE0F])[\p{Cc}\p{Cf}]/u;
+/** At least one letter, number or symbol, so a name is never only marks or punctuation. */
+const VISIBLE_CHARACTER = /[\p{L}\p{N}\p{So}]/u;
+
+/** 1 to 60 characters after trimming, on one line, with at least one visible character. */
 export const identityNameSchema = z
   .string()
   .max(IDENTITY_LIMITS.nameMax * 4) // generous pre-trim bound; the exact limit applies after trimming
@@ -58,7 +67,9 @@ export const identityNameSchema = z
       .string()
       .min(1, 'Enter a name.')
       .max(IDENTITY_LIMITS.nameMax)
-      .refine((v) => !/[\r\n\u2028\u2029\u0085]/.test(v), 'The name must be on one line.'),
+      .refine((v) => !/[\r\n\u2028\u2029\u0085]/.test(v), 'The name must be on one line.')
+      .refine((v) => !HIDDEN_CHARACTER.test(v), "The name has a character that can't be shown.")
+      .refine((v) => VISIBLE_CHARACTER.test(v), 'Use at least one letter, number or symbol.'),
   );
 
 /** Standard base64 (with padding), as `FileReader` or `btoa` produce it. */
