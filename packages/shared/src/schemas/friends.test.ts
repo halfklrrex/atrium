@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   FRIEND_LIMITS,
   cancelFriendRequestRequestSchema,
+  sentFriendRequestSchema,
+  friendRequestJobSchema,
   friendRequestId,
   friendRequestCooldownSchema,
   friendRequestSchema,
@@ -14,6 +16,7 @@ import {
   sendFriendRequestResultSchema,
 } from '../index';
 
+const KEY = 'a'.repeat(64);
 const ts = { seconds: 1, nanoseconds: 0, toDate: () => new Date(1000), toMillis: () => 1000 };
 
 describe('friend limits', () => {
@@ -33,14 +36,14 @@ describe('decline records', () => {
       toUid: 'b',
       fromName: 'Avery',
       fromPhotoURL: null,
-      toEmail: 'b@example.com',
+      outboxKey: KEY,
       createdAt: ts,
       expiresAt: ts,
     };
     expect(friendRequestSchema.safeParse({ ...base, status: 'declined' }).success).toBe(false);
     expect(friendRequestSchema.safeParse({ ...base, status: 'pending' }).success).toBe(true);
     expect(
-      friendRequestSchema.safeParse({ ...base, toEmail: undefined, status: 'pending' }).success,
+      friendRequestSchema.safeParse({ ...base, outboxKey: undefined, status: 'pending' }).success,
     ).toBe(false);
   });
 
@@ -52,7 +55,13 @@ describe('decline records', () => {
       false,
     );
     expect(
-      friendRequestCooldownSchema.safeParse({ fromUid: 'a', toUid: 'b', expiresAt: ts }).success,
+      friendRequestCooldownSchema.safeParse({
+        fromUid: 'a',
+        toUid: 'b',
+        cooldownUntil: ts,
+        lastNotifiedAt: null,
+        expiresAt: ts,
+      }).success,
     ).toBe(true);
   });
 });
@@ -73,7 +82,7 @@ describe('friend documents', () => {
         toUid: 'b',
         fromName: 'Avery Quinn',
         fromPhotoURL: null,
-        toEmail: 'b@example.com',
+        outboxKey: KEY,
         status: 'pending',
         createdAt: ts,
         expiresAt: ts,
@@ -87,7 +96,7 @@ describe('friend documents', () => {
         toUid: 'b',
         fromName: 'Avery',
         fromPhotoURL: null,
-        toEmail: 'b@example.com',
+        outboxKey: KEY,
         status: 'blocked',
         createdAt: ts,
         expiresAt: ts,
@@ -130,5 +139,30 @@ describe('callable schemas', () => {
     expect(
       respondFriendRequestRequestSchema.safeParse({ requestId: 'a/b_c', accept: true }).success,
     ).toBe(false);
+  });
+});
+
+describe('outbox and jobs', () => {
+  it('accepts an outbox row and refuses one that is not pending', () => {
+    const row = { toEmail: 'a@example.com', status: 'pending', createdAt: ts, expiresAt: ts };
+    expect(sentFriendRequestSchema.safeParse(row).success).toBe(true);
+    expect(sentFriendRequestSchema.safeParse({ ...row, status: 'declined' }).success).toBe(false);
+  });
+
+  it('accepts a job', () => {
+    expect(
+      friendRequestJobSchema.safeParse({
+        fromUid: 'a',
+        email: 'b@example.com',
+        createdAt: ts,
+        expiresAt: ts,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('cancels by a sha256 outbox key only', () => {
+    expect(cancelFriendRequestRequestSchema.safeParse({ key: KEY }).success).toBe(true);
+    expect(cancelFriendRequestRequestSchema.safeParse({ key: 'a_b' }).success).toBe(false);
+    expect(cancelFriendRequestRequestSchema.safeParse({ requestId: 'a_b' }).success).toBe(false);
   });
 });

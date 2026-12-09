@@ -238,15 +238,39 @@ export function seedWorld(store: FakeDeletionStore): FakeDeletionStore {
   db.set(`users/${A}/friends/${B}`, { displayName: 'Blake', email: 'blake@example.com' });
   db.set(`users/${B}/friends/${A}`, { displayName: A_NAME, email: A_EMAIL });
   db.set(`users/${B}/friends/${C}`, { displayName: 'Casey', email: 'casey@example.com' });
-  db.set(`friendRequests/${A}_${C}`, { fromUid: A, toUid: C, status: 'pending' });
-  db.set(`friendRequests/${B}_${A}`, { fromUid: B, toUid: A, status: 'pending' });
+  const KEY_AC = 'a'.repeat(64);
+  const KEY_BA = 'b'.repeat(64);
+  const KEY_BC = 'c'.repeat(64);
+  db.set(`friendRequests/${A}_${C}`, {
+    fromUid: A,
+    toUid: C,
+    outboxKey: KEY_AC,
+    status: 'pending',
+  });
+  db.set(`friendRequests/${B}_${A}`, {
+    fromUid: B,
+    toUid: A,
+    outboxKey: KEY_BA,
+    status: 'pending',
+  });
+  // The senders' outboxes (A's row names C's email; B's rows name A and C), and a queued job of A's.
+  db.set(`users/${A}/sentFriendRequests/${KEY_AC}`, { toEmail: 'casey@example.com' });
+  db.set(`users/${B}/sentFriendRequests/${KEY_BA}`, { toEmail: A_EMAIL });
+  db.set(`users/${B}/sentFriendRequests/${KEY_BC}`, { toEmail: 'casey@example.com' });
+  db.set(`friendRequestJobs/jobA`, { fromUid: A, email: 'casey@example.com' });
+  db.set(`friendRequestJobs/jobB`, { fromUid: B, email: 'casey@example.com' });
   // A declined the request from B (their marker), and C declined the one from A (marker + cooldown).
   db.set(`users/${A}/friendRequestStates/${B}_${A}`, { state: 'declined' });
   db.set(`users/${C}/friendRequestStates/${A}_${C}`, { state: 'declined' });
   db.set(`friendRequestCooldowns/${B}_${A}`, { fromUid: B, toUid: A });
   db.set(`friendRequestCooldowns/${A}_${C}`, { fromUid: A, toUid: C });
   db.set(`friendRequestCooldowns/${B}_${C}`, { fromUid: B, toUid: C });
-  db.set(`friendRequests/${B}_${C}`, { fromUid: B, toUid: C, status: 'pending' });
+  db.set(`friendRequests/${B}_${C}`, {
+    fromUid: B,
+    toUid: C,
+    outboxKey: KEY_BC,
+    status: 'pending',
+  });
   db.set(`inbox/th1`, { senderUid: A, subject: 'Help' });
   db.set(`inbox/th1/messages/m1`, { text: 'hi' });
   db.set(`inboxNotes/th1`, { note: 'x' });

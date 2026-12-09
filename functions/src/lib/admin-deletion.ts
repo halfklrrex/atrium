@@ -563,34 +563,35 @@ export function adminDeletionStore(firestore: Firestore): DeletionStore {
       return refs.length;
     },
     async deleteFriendRows(uid, limit) {
-      const own = firestore.collection('users').doc(uid).collection('friends');
+      const userDoc = (id: string) => firestore.collection('users').doc(id);
+      const own = userDoc(uid).collection('friends');
       const friends = await own.select().limit(limit).get();
       const refs: DocumentReference[] = [];
       for (const d of friends.docs) {
         refs.push(own.doc(d.id));
-        refs.push(firestore.collection('users').doc(d.id).collection('friends').doc(uid));
+        refs.push(userDoc(d.id).collection('friends').doc(uid));
       }
       let more = friends.size >= limit;
+      // Requests the person sent (with the recipient's decline marker) and received (with the
+      // sender's outbox row, which holds the person's email).
       for (const field of ['fromUid', 'toUid']) {
         const snap = await firestore
           .collection('friendRequests')
           .where(field, '==', uid)
-          .select('toUid')
+          .select('fromUid', 'toUid', 'outboxKey')
           .limit(limit)
           .get();
         for (const d of snap.docs) {
           refs.push(d.ref);
-          // The recipient's decline marker for a request this person sent.
-          if (field === 'fromUid') {
-            const toUid = d.get('toUid');
-            if (typeof toUid === 'string' && toUid !== '') {
-              refs.push(
-                firestore
-                  .collection('users')
-                  .doc(toUid)
-                  .collection('friendRequestStates')
-                  .doc(d.id),
-              );
+          const toUid = d.get('toUid');
+          const fromUid = d.get('fromUid');
+          const key = d.get('outboxKey');
+          if (field === 'fromUid' && typeof toUid === 'string' && toUid !== '') {
+            refs.push(userDoc(toUid).collection('friendRequestStates').doc(d.id));
+          }
+          if (field === 'toUid' && typeof fromUid === 'string' && typeof key === 'string') {
+            if (fromUid !== '' && key !== '') {
+              refs.push(userDoc(fromUid).collection('sentFriendRequests').doc(key));
             }
           }
         }
@@ -605,16 +606,20 @@ export function adminDeletionStore(firestore: Firestore): DeletionStore {
         for (const d of cooldowns.docs) refs.push(d.ref);
         if (cooldowns.size >= limit) more = true;
       }
-      // The person's own decline markers.
-      const states = await firestore
-        .collection('users')
-        .doc(uid)
-        .collection('friendRequestStates')
+      // The person's own decline markers and outbox rows, and any request still queued for delivery.
+      for (const name of ['friendRequestStates', 'sentFriendRequests']) {
+        const snap = await userDoc(uid).collection(name).select().limit(limit).get();
+        for (const d of snap.docs) refs.push(d.ref);
+        if (snap.size >= limit) more = true;
+      }
+      const queued = await firestore
+        .collection('friendRequestJobs')
+        .where('fromUid', '==', uid)
         .select()
         .limit(limit)
         .get();
-      for (const d of states.docs) refs.push(d.ref);
-      if (states.size >= limit) more = true;
+      for (const d of queued.docs) refs.push(d.ref);
+      if (queued.size >= limit) more = true;
       await deleteRefs(firestore, refs);
       return { removed: refs.length, more };
     },

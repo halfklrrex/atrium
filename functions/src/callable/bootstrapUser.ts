@@ -15,6 +15,8 @@ import { assertAccountNotDeleting } from '../lib/account-deletion';
 import { adminDeletionJobReader } from '../lib/admin-deletion';
 import { adminNotificationStore } from '../lib/admin-notifications';
 import { bootstrapUserInTransaction, type Identity } from '../lib/bootstrap';
+import { adminFriendSyncStore } from '../lib/admin-friends';
+import { syncFriendProfiles } from '../lib/friends';
 import { syncMemberProfiles } from '../lib/membership';
 import { withIdentity } from '../lib/identity-admin';
 import { adminMemberProfileStore } from '../lib/membership-admin';
@@ -110,6 +112,15 @@ export const bootstrapUser = onCall(async (request) => {
       );
     } catch (error) {
       logger.warn('Member profile sync failed', error);
+    }
+    // Friends hold a copy of the same name, picture and email (FRIENDS-1): keep it current too.
+    try {
+      await syncFriendProfiles(
+        adminFriendSyncStore(firestore),
+        await withIdentity(firestore, actor),
+      );
+    } catch (error) {
+      logger.warn('Friend profile sync failed', error);
     }
     // Same for the optional profile fields (title, about, ...): copy to member docs that lack them.
     try {

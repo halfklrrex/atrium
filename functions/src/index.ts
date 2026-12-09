@@ -85,6 +85,7 @@ export { purgeOldNotifications } from './scheduled/purgeOldNotifications';
 export { onActivityCreated } from './triggers/onActivityCreated';
 export { onAutomationWritten } from './triggers/onAutomationWritten';
 export { onDeletionJobWritten } from './triggers/onDeletionJobWritten';
+export { onFriendRequestJobCreated } from './triggers/onFriendRequestJobCreated';
 export { mcp } from './mcp';
 export { api } from './api';
 export { avatar } from './avatar';

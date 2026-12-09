@@ -322,19 +322,22 @@ class FakeStore implements ExportStore {
   async listDeclinedRequestIds(): Promise<string[]> {
     return ['uid-drew_' + UID];
   }
-  async listFriendRequests(): Promise<RawDoc[]> {
+  async listSentFriendRequests(): Promise<RawDoc[]> {
+    // The outbox: one row per email the person asked, whether or not it has an account.
     return [
       {
-        id: `${UID}_uid-casey`,
+        id: 'k'.repeat(64),
         data: {
-          fromUid: UID,
-          toUid: 'uid-casey',
-          fromName: 'Avery Quinn',
+          toEmail: 'someone@example.com',
           status: 'pending',
           createdAt: at(NOW - 800),
           expiresAt: at(NOW + 800),
         },
       },
+    ];
+  }
+  async listFriendRequests(): Promise<RawDoc[]> {
+    return [
       {
         id: `uid-drew_${UID}`,
         data: {
@@ -632,7 +635,7 @@ describe('exportMyData: sections', () => {
       },
     ]);
     const json = JSON.stringify(out.friends) + JSON.stringify(out.friendRequests);
-    for (const secret of [OTHER_EMAIL, 'blake.webp', 'uid-casey']) {
+    for (const secret of [OTHER_EMAIL, 'blake.webp', 'uid-casey', 'someone@example.com']) {
       expect(json).not.toContain(secret);
     }
   });

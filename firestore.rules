@@ -248,7 +248,7 @@ service cloud.firestore {
     // FRIENDS-1 (docs/specs/FRIENDS-1-befriend-people.md). users/{uid}/friends/{friendUid}: one doc per
     // friend (name, picture, email, since), written only by Cloud Functions. Only the approved owner
     // reads them; nobody writes. friendRequests/{id}: one request between two people, written only by
-    // Cloud Functions; the sender and the recipient (and nobody else) read it. Both blocks use
+    // Cloud Functions; only the recipient reads it (see below). The friends and marker blocks use
     // `signedIn()`, which already means signed in AND approved (`authed()` is only for reading one's own
     // `users/{uid}` document), so a pending or blocked account reads nothing here.
     // ---------------------------------------------------------------------
@@ -257,10 +257,23 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // The delivered request exists only when the typed email belongs to an approved account, so the
+    // SENDER must never read it (that would tell them who has an account): only the recipient does.
     match /friendRequests/{requestId} {
-      allow read: if signedIn()
-        && (resource.data.fromUid == uid() || resource.data.toUid == uid());
+      allow read: if signedIn() && resource.data.toUid == uid();
       allow write: if false;
+    }
+
+    // The sender's outbox: one row for EVERY valid email they asked, whatever it belongs to. The
+    // approved owner reads their own; nobody writes.
+    match /users/{userId}/sentFriendRequests/{key} {
+      allow read: if signedIn() && uid() == userId;
+      allow write: if false;
+    }
+
+    // Server-only work queue for delivering requests.
+    match /friendRequestJobs/{jobId} {
+      allow read, write: if false;
     }
 
     // A decline must not be learnable by the sender, so it never changes `friendRequests`. The

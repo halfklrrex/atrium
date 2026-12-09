@@ -101,8 +101,13 @@ export interface ExportStore {
   getBoardNames(boardIds: string[]): Promise<Record<string, string>>;
   /** The caller's own `users/{uid}/friends` (FRIENDS-1). */
   listFriends(uid: string, limit: number): Promise<RawDoc[]>;
-  /** Requests the caller sent or received (`friendRequests` with `fromUid` or `toUid` the caller). */
+  /**
+   * Requests sent TO the caller (`friendRequests` with `toUid` the caller). Never requests the caller
+   * sent: those exist only for real accounts, so listing them would say who has an account.
+   */
   listFriendRequests(uid: string, limit: number): Promise<RawDoc[]>;
+  /** The caller's own outbox (`users/{uid}/sentFriendRequests`): one row per email they asked. */
+  listSentFriendRequests(uid: string, limit: number): Promise<RawDoc[]>;
   /** Ids of the requests the caller declined (`users/{uid}/friendRequestStates`). */
   listDeclinedRequestIds(uid: string, limit: number): Promise<string[]>;
 }
@@ -254,6 +259,7 @@ export async function buildExport(
     calendarFeeds,
     friends,
     friendRequests,
+    sentFriendRequests,
     declinedRequestIds,
   ] = await Promise.all([
     store.getUser(uid),
@@ -276,6 +282,7 @@ export async function buildExport(
     store.listCalendarFeeds(uid, cap),
     store.listFriends(uid, cap),
     store.listFriendRequests(uid, cap),
+    store.listSentFriendRequests(uid, cap),
     store.listDeclinedRequestIds(uid, cap),
   ]);
 
@@ -538,24 +545,32 @@ export async function buildExport(
     since: isoOf(f.data.since),
   }));
 
-  // Friend requests. A decline is stored only on the recipient's side, so a request the person sent
-  // can only read pending or accepted, and a sent request names nobody (the recipient is not stored
-  // on it by name). A received request the person declined reads declined.
+  // Friend requests. Received ones carry the sender's name as the person saw it and read declined
+  // when the person declined them. Sent ones come from the person's own outbox, which has one row
+  // for every email they asked, so the file says nothing about who has an account; it names nobody
+  // (the email the person typed is theirs, but the file stays minimal) and every row reads pending.
   const declinedIds = new Set(declinedRequestIds);
-  const friendRequestRows = friendRequests.flatMap((r) => {
+  const receivedRows = friendRequests.flatMap((r) => {
     const status = parsed(friendRequestStatusSchema, r.data.status);
     if (!status) return [];
-    const sent = r.data.fromUid === uid;
     return [
       {
-        direction: sent ? ('sent' as const) : ('received' as const),
-        status: !sent && declinedIds.has(r.id) ? ('declined' as const) : status,
-        fromName: sent ? null : textOr(r.data.fromName, 200),
+        direction: 'received' as const,
+        status: declinedIds.has(r.id) ? ('declined' as const) : status,
+        fromName: textOr(r.data.fromName, 200),
         createdAt: isoOf(r.data.createdAt),
         expiresAt: isoOf(r.data.expiresAt),
       },
     ];
   });
+  const sentRows = sentFriendRequests.map((r) => ({
+    direction: 'sent' as const,
+    status: 'pending' as const,
+    fromName: null,
+    createdAt: isoOf(r.data.createdAt),
+    expiresAt: isoOf(r.data.expiresAt),
+  }));
+  const friendRequestRows = [...sentRows, ...receivedRows];
 
   // Notifications: newest first, every stored field, times as ISO strings.
   const allNotifications = notifications.map((n) => deepIso(n.data) as Record<string, unknown>);

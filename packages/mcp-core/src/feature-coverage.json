@@ -163,7 +163,8 @@
         "onReplyCreated",
         "onActivityCreated",
         "onAutomationWritten",
-        "onDeletionJobWritten"
+        "onDeletionJobWritten",
+        "onFriendRequestJobCreated"
       ],
       "excluded": "Firestore trigger that fires on the writes the tools already make; nothing for an agent to call."
     },
