@@ -28,6 +28,41 @@ describe('identityNameSchema', () => {
     expect(identityNameSchema.safeParse('Avery\rQuinn').success).toBe(false);
     expect(identityNameSchema.safeParse('Avery\u2028Quinn').success).toBe(false);
   });
+  it('refuses control and format characters, but keeps the emoji joiner and selector', () => {
+    for (const bad of [
+      'Av\u200Bery', // zero-width space
+      'Avery\u202EQuinn', // right-to-left override
+      'Avery\u2066Q', // isolate
+      'Avery\uFEFFQ', // byte order mark
+      'Av\u00ADery', // soft hyphen
+      'Avery\tQuinn',
+      'Avery\u0000',
+      'Avery\u007F',
+      'Avery\u200EQ', // left-to-right mark
+    ]) {
+      expect(identityNameSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+    expect(identityNameSchema.parse('Avery \u{1F468}\u200D\u{1F469}\u200D\u{1F467}')).toContain(
+      '\u200D',
+    );
+    expect(identityNameSchema.safeParse('Sun \u2600\uFE0F').success).toBe(true);
+    expect(identityNameSchema.safeParse('Zo\u00EB Chlo\u00E9').success).toBe(true);
+  });
+  it('needs at least one letter, number or symbol', () => {
+    for (const bad of ['...', '---', '!?', '\u0301', '()', '   .  ']) {
+      expect(identityNameSchema.safeParse(bad).success, bad).toBe(false);
+    }
+    for (const ok of [
+      'A.',
+      '7',
+      '\u{1F431}',
+      '\u5C71\u7530',
+      '\u0645\u0631\u062D\u0628\u0627',
+      '..a..',
+    ]) {
+      expect(identityNameSchema.safeParse(ok).success, ok).toBe(true);
+    }
+  });
   it('counts the length after trimming', () => {
     expect(identityNameSchema.safeParse(` ${'x'.repeat(IDENTITY_LIMITS.nameMax)} `).success).toBe(
       true,
