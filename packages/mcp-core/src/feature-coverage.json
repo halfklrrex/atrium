@@ -202,8 +202,13 @@
       "excluded": "Calendar feed records and their secret-hash index (CAL-1); standing credentials, excluded like API tokens. The feeds are managed in Settings, not through an agent."
     },
     {
-      "names": ["users/friends", "friendRequests"],
-      "excluded": "Friends and friend requests (FRIENDS-1): who may see whom is account-level and sensitive; the person manages them in Settings, and only Functions write them."
+      "names": [
+        "users/friends",
+        "friendRequests",
+        "users/friendRequestStates",
+        "friendRequestCooldowns"
+      ],
+      "excluded": "Friends, friend requests and the records of a decline (FRIENDS-1): who may see whom is account-level and sensitive; the person manages them in Settings, and only Functions write them."
     },
     {
       "names": ["users/apiTokens"],
