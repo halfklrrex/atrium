@@ -161,37 +161,6 @@
   padding: var(--space-8) var(--space-20) var(--space-16);
 }
 
-.identityCard {
-  display: flex;
-  align-items: center;
-  gap: var(--space-16);
-  padding: var(--space-20);
-}
-
-.identityText {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  min-inline-size: 0;
-}
-
-.identityName {
-  overflow-wrap: anywhere;
-  color: var(--primary-text-color);
-  font: var(--font-h3-medium);
-}
-
-.identityEmail {
-  overflow-wrap: anywhere;
-  color: var(--secondary-text-color);
-  font: var(--font-text1-normal);
-}
-
-.identitySource {
-  color: var(--secondary-text-color);
-  font: var(--font-text2-normal);
-}
-
 .select {
   box-sizing: border-box;
   min-inline-size: min(var(--atrium-settings-select-min-width), 100%);

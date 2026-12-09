@@ -4,20 +4,16 @@ import { useNavigate } from 'react-router';
 import { useAuth } from '../../auth/auth-context';
 import { useIsSiteAdmin } from '../../auth/useIsSiteAdmin';
 import { useInboxUnreadCount } from '../../data/inbox';
+import { useMyIdentity } from '../../data/my-identity';
 import { formatInboxCount } from '../../pages/admin/inbox';
 import { THEME_OPTIONS, useThemeStore } from '../../theme/theme';
 import { useUiStore } from './ui-store';
 
-function displayNameOf(user: { displayName: string | null; email: string | null } | null): string {
-  return user?.displayName ?? user?.email ?? 'Account';
-}
-
-/** Profile photo, or initials when the Google account has none. */
+/** Your picture (the one you set, else Google's), or initials when there is none. */
 function AccountAvatar() {
-  const { user } = useAuth();
-  const name = displayNameOf(user);
-  if (user?.photoURL) {
-    return <Avatar type="img" src={user.photoURL} size="small" aria-label={name} />;
+  const { name, photoURL } = useMyIdentity();
+  if (photoURL) {
+    return <Avatar type="img" src={photoURL} size="small" aria-label={name} />;
   }
   const initials = name
     .split(/\s+/)
@@ -43,7 +39,7 @@ export function UserMenu() {
   const preference = useThemeStore((s) => s.preference);
   const setPreference = useThemeStore((s) => s.setPreference);
   const openDialog = useUiStore((s) => s.openDialog);
-  const name = displayNameOf(user);
+  const { name } = useMyIdentity();
   const isSiteAdmin = useIsSiteAdmin();
   const { count: inboxUnread } = useInboxUnreadCount(isSiteAdmin);
   const navigate = useNavigate();
