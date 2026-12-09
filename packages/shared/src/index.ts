@@ -33,6 +33,7 @@ export * from './schemas/dashboard';
 export * from './schemas/team';
 export * from './schemas/profile';
 export * from './schemas/identity';
+export * from './schemas/friends';
 export * from './schemas/doc';
 export * from './schemas/deletion';
 export * from './templates';
