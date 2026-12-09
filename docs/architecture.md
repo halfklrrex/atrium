@@ -374,7 +374,7 @@ Privacy invariants, each covered by tests:
 - **Nothing a sender can read or time depends on whether an email has an account.** `sendFriendRequest` only validates, applies the caller's own limits (10 an hour, 100 friends, 20 outbox rows), writes the outbox row and a job, and returns `{ ok: true }` at once. A row is written for every valid email except the caller's own and an existing friend's (both already known to the sender).
 - **The sender cannot read `friendRequests`**, by id or by query, so neither a request's existence nor a decline is observable. Cancel and resend leaves the same outbox row for every kind of email.
 - **Delivery is a trigger.** `onFriendRequestJobCreated` (`onDocumentCreated` on `friendRequestJobs/{jobId}`, `database: FIRESTORE_DATABASE_ID`) reads the job, looks the email up, applies the cooldown, creates the request, rings the bell at most once per pair per 14 days and auto-accepts a request that goes both ways (including after the recipient declined the other's request). It always deletes the job and fails closed (logs and delivers nothing) on an error, including an unreadable identity.
-- **A decline** touches only the recipient's marker and the server-only cooldown (7-day block on delivery). It never changes anything the sender can read.
+- **A decline** touches only the recipient's marker and the server-only cooldown (a block on delivery until the original request would have expired, up to 14 days). It never changes anything the sender can read.
 - Friend names and photos refresh in `syncMemberProfiles` and in `bootstrapUser`.
 
 ## 9. Local development & testing
