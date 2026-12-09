@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '../auth/auth-context';
 import { ts } from '../test/fixtures';
@@ -13,6 +13,12 @@ import {
 } from './members-store';
 import type { MemberDoc } from './model';
 
+vi.mock('./user-settings', () => ({
+  useMyUserDoc: () => ({
+    data: { displayNameOverride: 'Me Chosen', photoVersion: 5 },
+    loading: false,
+  }),
+}));
 vi.mock('./members-source', () => ({ subscribeToMembers: () => () => undefined }));
 
 const member = (id: string, over: Partial<MemberDoc> = {}): MemberDoc => ({
@@ -27,6 +33,32 @@ const member = (id: string, over: Partial<MemberDoc> = {}): MemberDoc => ({
 });
 
 afterEach(() => resetMembersStore());
+
+describe('useUserLookup own identity', () => {
+  it('falls back to the name and picture chosen in Settings for yourself', () => {
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <AuthContext.Provider
+        value={
+          {
+            user: {
+              uid: 'me',
+              displayName: 'Google Me',
+              email: 'me@example.com',
+              photoURL: 'https://example.com/g.png',
+            },
+          } as unknown as AuthContextValue
+        }
+      >
+        {children}
+      </AuthContext.Provider>
+    );
+    const { result } = renderHook(() => useUserLookup('w1'), { wrapper });
+    expect(result.current('me')).toMatchObject({
+      name: 'Me Chosen',
+      photoURL: 'https://atrium-workboards.web.app/avatar/me?v=5',
+    });
+  });
+});
 
 describe('buildUserLookup', () => {
   it('resolves names and photos from member docs and the signed-in user as a fallback', () => {

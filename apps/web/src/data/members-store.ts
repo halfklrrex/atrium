@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import type { MemberProfile } from '@atrium/shared';
 import { useAuth } from '../auth/auth-context';
+import { useMyIdentity } from './my-identity';
 import { subscribeToMembers } from './members-source';
 import type { MemberDoc } from './model';
 
@@ -159,11 +160,13 @@ export function buildUserLookup(
  */
 export function useUserLookup(workspaceId?: string): (uid: string) => PersonInfo | undefined {
   const { user } = useAuth();
+  const identity = useMyIdentity();
   const { members } = useWorkspaceMembers(workspaceId);
   const uid = user?.uid;
-  const displayName = user?.displayName ?? null;
+  // The signed-in person's own name and picture (the ones chosen in Settings win over Google's).
+  const displayName = user ? identity.name : null;
   const email = user?.email ?? null;
-  const photoURL = user?.photoURL ?? null;
+  const photoURL = user ? identity.photoURL : null;
   return useMemo(
     () => buildUserLookup(members, uid ? { uid, displayName, email, photoURL } : null),
     [members, uid, displayName, email, photoURL],
