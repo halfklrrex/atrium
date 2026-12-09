@@ -446,13 +446,6 @@ export class FakeDeletionStore implements DeletionStore {
         if (field === 'fromUid' && typeof data.toUid === 'string') {
           drop(`users/${data.toUid}/friendRequestStates/${id}`);
         }
-        if (
-          field === 'toUid' &&
-          typeof data.fromUid === 'string' &&
-          typeof data.outboxKey === 'string'
-        ) {
-          drop(`users/${data.fromUid}/sentFriendRequests/${data.outboxKey}`);
-        }
       }
       if (rows.length > limit) more = true;
       const cooldowns = this.db

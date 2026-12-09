@@ -572,27 +572,21 @@ export function adminDeletionStore(firestore: Firestore): DeletionStore {
         refs.push(userDoc(d.id).collection('friends').doc(uid));
       }
       let more = friends.size >= limit;
-      // Requests the person sent (with the recipient's decline marker) and received (with the
-      // sender's outbox row, which holds the person's email).
+      // Requests the person sent (with the recipient's decline marker) and received. Other senders'
+      // outbox rows that name the person are NOT touched: they expire on their own (14 days), and a
+      // row vanishing would show the sender that the email had an account.
       for (const field of ['fromUid', 'toUid']) {
         const snap = await firestore
           .collection('friendRequests')
           .where(field, '==', uid)
-          .select('fromUid', 'toUid', 'outboxKey')
+          .select('toUid')
           .limit(limit)
           .get();
         for (const d of snap.docs) {
           refs.push(d.ref);
           const toUid = d.get('toUid');
-          const fromUid = d.get('fromUid');
-          const key = d.get('outboxKey');
           if (field === 'fromUid' && typeof toUid === 'string' && toUid !== '') {
             refs.push(userDoc(toUid).collection('friendRequestStates').doc(d.id));
-          }
-          if (field === 'toUid' && typeof fromUid === 'string' && typeof key === 'string') {
-            if (fromUid !== '' && key !== '') {
-              refs.push(userDoc(fromUid).collection('sentFriendRequests').doc(key));
-            }
           }
         }
         if (snap.size >= limit) more = true;
