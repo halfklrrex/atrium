@@ -415,7 +415,7 @@ Effect: Cloud Run request logs for those two path prefixes are dropped (the appl
 
 ## Display name and profile picture (PROFILE-1): checks after the first deploy
 
-The callable `updateMyIdentity` and the public HTTP function `avatar` (`europe-west1`) ship with the normal deploy on merge: **no new IAM roles, secrets, schedulers or switches**. Pictures are stored in the files bucket as `avatars/{uid}.webp`; Storage rules stay deny-all, and only the `avatar` function reads them. Hosting rewrites `/avatar/**` to the function and caches it for a year (the URL carries `?v={photoVersion}`, which changes with every new picture). Spec: `docs/specs/PROFILE-1-display-name-and-picture.md`.
+The callable `updateMyIdentity` and the public HTTP function `avatar` (`europe-west1`) ship with the normal deploy on merge: **no new IAM roles, secrets, schedulers or switches**. Pictures are stored in the files bucket as `avatars/{uid}/{photoVersion}.webp` (one object per version); Storage rules stay deny-all, and only the `avatar` function reads them. Hosting rewrites `/avatar/**` to the function, which sets its own `Cache-Control` (a year and immutable for a picture, `no-store` for every error); no Hosting header rule may match `/avatar/**`, and the URL carries `?v={photoVersion}`, which changes with every new picture. Spec: `docs/specs/PROFILE-1-display-name-and-picture.md`.
 
 1. **Invokers.** Both new functions need the public invoker binding (the AGENTS.md deploy gotcha: delete and redeploy one that lacks it). The callable name is `updateMyIdentity`; the Cloud Run services are lower case:
 
@@ -431,5 +431,7 @@ curl -i https://atrium-workboards.web.app/avatar/nobody
 curl -i "https://atrium-workboards.web.app/avatar/nobody?v=1"
 ```
 
-3. **After a picture is set** (Settings, once the UI ships), `curl -I "<the photo URL>"` must return `200`, `content-type: image/webp` and `cache-control: public, max-age=31536000, immutable`. If Hosting replaces the cache header, check the `/avatar/**` header rule in `firebase.json`.
+Check that Hosting leaves the function's cache header alone: `curl -I "https://atrium-workboards.web.app/avatar/nobody?v=1"` must show `cache-control: no-store` (not `no-cache` and not a year). A `no-cache` here means the catch-all header rule in `firebase.json` matches `/avatar/**` again.
+
+3. **After a picture is set** (Settings, once the UI ships), `curl -I "<the photo URL>"` must return `200`, `content-type: image/webp` and `cache-control: public, max-age=31536000, immutable`. If the header is anything else, a Hosting header rule in `firebase.json` is matching `/avatar/**` (the catch-all no-cache rule is a regex that excludes it).
 4. **Emergency stop for pictures.** Remove the public invoker binding of the `avatar` service (the same `remove-iam-policy-binding` command as for `mcp`, with the service name `avatar`); member pictures stop loading until it is added back.
