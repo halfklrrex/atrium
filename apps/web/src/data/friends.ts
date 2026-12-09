@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { queries, refs } from './firestore';
-import type { FriendDoc, FriendRequestDoc, FriendRequestStateDoc } from './model';
+import type {
+  FriendDoc,
+  FriendRequestDoc,
+  FriendRequestStateDoc,
+  SentFriendRequestDoc,
+} from './model';
 import { useQuerySnapshot, type SnapshotState } from './useSnapshot';
 
 /** Friends by name (case-insensitive), then email. */
@@ -15,28 +20,38 @@ export function sortFriends(friends: readonly FriendDoc[]): FriendDoc[] {
 export interface FriendRequestLists {
   /** Pending requests sent to the person that they have not declined and that have not expired. */
   incoming: FriendRequestDoc[];
-  /** Pending requests the person sent that have not expired (a decline looks the same as waiting). */
-  sent: FriendRequestDoc[];
+  /**
+   * What the person asked and is still waiting on: their outbox rows (one per email, whether or not
+   * it has an account), not yet expired. `id` is the cancel key.
+   */
+  sent: SentFriendRequestDoc[];
 }
 
 /**
- * Splits the live request documents into what the person has to answer and what they are waiting
- * on. Accepted requests are left out (they are friends now), expired ones too, and an incoming
- * request the person declined is hidden using their own decline markers.
+ * Splits the live documents into what the person has to answer and what they are waiting on. Expired
+ * ones are left out, an incoming request the person declined is hidden using their own decline
+ * markers, and an outbox row for someone who is now a friend is hidden (the friend appears instead).
  */
 export function splitFriendRequests(
-  sent: readonly FriendRequestDoc[],
+  outbox: readonly SentFriendRequestDoc[],
   received: readonly FriendRequestDoc[],
   declined: readonly FriendRequestStateDoc[],
+  friendEmails: readonly string[],
   nowMs: number,
 ): FriendRequestLists {
   const declinedIds = new Set(declined.map((d) => d.id));
-  const live = (r: FriendRequestDoc) => r.status === 'pending' && r.expiresAt.toMillis() > nowMs;
-  const byNewest = (a: FriendRequestDoc, b: FriendRequestDoc) =>
+  const friends = new Set(friendEmails.map((e) => e.trim().toLowerCase()));
+  const byNewest = <T extends { createdAt: { toMillis(): number } }>(a: T, b: T) =>
     b.createdAt.toMillis() - a.createdAt.toMillis();
   return {
-    incoming: received.filter((r) => live(r) && !declinedIds.has(r.id)).sort(byNewest),
-    sent: sent.filter(live).sort(byNewest),
+    incoming: received
+      .filter(
+        (r) => r.status === 'pending' && r.expiresAt.toMillis() > nowMs && !declinedIds.has(r.id),
+      )
+      .sort(byNewest),
+    sent: outbox
+      .filter((r) => r.expiresAt.toMillis() > nowMs && !friends.has(r.toEmail.toLowerCase()))
+      .sort(byNewest),
   };
 }
 
@@ -48,18 +63,22 @@ export function useFriends(uid: string | null | undefined): SnapshotState<Friend
   return { ...state, data: sorted };
 }
 
-/** The person's live friend requests: what to answer and what they are waiting on. */
+/**
+ * The person's live friend requests: what to answer and what they are waiting on. `friendEmails` are
+ * their friends' emails, so a request that was just accepted drops out of the Sent list.
+ */
 export function useFriendRequests(
   uid: string | null | undefined,
+  friendEmails: readonly string[] = NO_EMAILS,
 ): SnapshotState<FriendRequestLists> {
-  const sentQuery = useMemo(() => (uid ? queries.friendRequestsSent(uid) : null), [uid]);
+  const outboxRef = useMemo(() => (uid ? refs.sentFriendRequests(uid) : null), [uid]);
   const receivedQuery = useMemo(() => (uid ? queries.friendRequestsReceived(uid) : null), [uid]);
   const statesRef = useMemo(() => (uid ? refs.friendRequestStates(uid) : null), [uid]);
-  const sent = useQuerySnapshot(sentQuery);
+  const outbox = useQuerySnapshot(outboxRef);
   const received = useQuerySnapshot(receivedQuery);
   const states = useQuerySnapshot(statesRef);
-  const loading = sent.loading || received.loading || states.loading;
-  const error = sent.error ?? received.error ?? states.error;
+  const loading = outbox.loading || received.loading || states.loading;
+  const error = outbox.error ?? received.error ?? states.error;
   // A request that expires while the page is open drops out within a minute.
   const [nowMs, setNowMs] = useState(Date.now);
   useEffect(() => {
@@ -67,8 +86,10 @@ export function useFriendRequests(
     return () => clearInterval(timer);
   }, []);
   const data = useMemo(
-    () => splitFriendRequests(sent.data, received.data, states.data, nowMs),
-    [sent.data, received.data, states.data, nowMs],
+    () => splitFriendRequests(outbox.data, received.data, states.data, friendEmails, nowMs),
+    [outbox.data, received.data, states.data, friendEmails, nowMs],
   );
   return { data, loading, error };
 }
+
+const NO_EMAILS: readonly string[] = [];

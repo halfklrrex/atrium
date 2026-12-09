@@ -25,6 +25,7 @@ import {
   type Friend,
   type FriendRequest,
   type FriendRequestState,
+  type SentFriendRequest,
   type Folder,
   type FolderInput,
   type Item,
@@ -81,6 +82,7 @@ import type {
   FriendDoc,
   FriendRequestDoc,
   FriendRequestStateDoc,
+  SentFriendRequestDoc,
   ItemDoc,
   InviteDoc,
   ItemUpdateDoc,
@@ -129,6 +131,7 @@ const mcpGrantConverter = converter<McpGrant>();
 const friendConverter = converter<Friend>();
 const friendRequestConverter = converter<FriendRequest>();
 const friendRequestStateConverter = converter<FriendRequestState>();
+const sentFriendRequestConverter = converter<SentFriendRequest>();
 const apiTokenConverter = converter<ApiToken>();
 const calendarFeedConverter = converter<CalendarFeed>();
 const webhookConverter = converter<Webhook>();
@@ -156,6 +159,7 @@ const COLLECTIONS = {
   friends: 'friends',
   friendRequests: 'friendRequests',
   friendRequestStates: 'friendRequestStates',
+  sentFriendRequests: 'sentFriendRequests',
   apiTokens: 'apiTokens',
   calendarFeeds: 'calendarFeeds',
 } as const;
@@ -195,6 +199,12 @@ export const refs = {
   /** Friend requests (FRIENDS-1). Written only by Cloud Functions; the sender and recipient read them. */
   friendRequests: (): CollectionReference<FriendRequestDoc> =>
     collection(db, COLLECTIONS.friendRequests).withConverter(friendRequestConverter),
+
+  /** The person's own outbox: one row per email they asked, whether or not it has an account. */
+  sentFriendRequests: (uid: string): CollectionReference<SentFriendRequestDoc> =>
+    collection(db, COLLECTIONS.users, uid, COLLECTIONS.sentFriendRequests).withConverter(
+      sentFriendRequestConverter,
+    ),
 
   /** The requests the person declined (FRIENDS-1). Written only by Cloud Functions; only they read them. */
   friendRequestStates: (uid: string): CollectionReference<FriendRequestStateDoc> =>
@@ -338,11 +348,7 @@ export const plainRefs = {
 export const MY_WORK_TEAM_QUERY_CAP = 30;
 
 export const queries = {
-  /** Requests the person sent (FRIENDS-1). The query filters on the caller, as the rules require. */
-  friendRequestsSent: (uid: string): Query<FriendRequestDoc> =>
-    query(refs.friendRequests(), where('fromUid', '==', uid)),
-
-  /** Requests sent to the person (FRIENDS-1). */
+  /** Requests sent to the person (FRIENDS-1). The sender can't read these, so this is the only list. */
   friendRequestsReceived: (uid: string): Query<FriendRequestDoc> =>
     query(refs.friendRequests(), where('toUid', '==', uid)),
 

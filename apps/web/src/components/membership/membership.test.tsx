@@ -401,6 +401,13 @@ describe('MembersDialog', () => {
       expect(within(section).queryByRole('button')).toBeNull();
     });
 
+    it('does not list a friend who has no email address', () => {
+      mocks.friends = [friend('riley', 'Riley Park', ''), friend('jules', 'Jules Ng', ' ')];
+      renderDialog('owner', 'invites');
+      expect(screen.queryByRole('region', { name: 'Friends not in this workspace' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Invite (Riley|Jules)/ })).toBeNull();
+    });
+
     it('shows no Friends section when there is nobody to invite', () => {
       renderDialog('owner', 'invites');
       expect(screen.queryByRole('region', { name: 'Friends not in this workspace' })).toBeNull();

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { sortFriends, splitFriendRequests } from './friends';
-import type { FriendDoc, FriendRequestDoc, FriendRequestStateDoc } from './model';
+import type {
+  FriendDoc,
+  FriendRequestDoc,
+  FriendRequestStateDoc,
+  SentFriendRequestDoc,
+} from './model';
 
 const NOW = 1_800_000_000_000;
 const DAY = 24 * 60 * 60 * 1000;
@@ -16,45 +21,67 @@ const request = (
     toUid: id.split('_')[1],
     fromName: 'Someone',
     fromPhotoURL: null,
-    toEmail: 'x@example.com',
+    outboxKey: 'k'.repeat(64),
     status: over.status ?? 'pending',
     createdAt: at(over.createdAt ?? NOW - DAY),
     expiresAt: at(over.expiresAt ?? NOW + DAY),
   }) as unknown as FriendRequestDoc;
 
+const row = (key: string, toEmail: string, over: { createdAt?: number; expiresAt?: number } = {}) =>
+  ({
+    id: key,
+    toEmail,
+    status: 'pending',
+    createdAt: at(over.createdAt ?? NOW - DAY),
+    expiresAt: at(over.expiresAt ?? NOW + DAY),
+  }) as unknown as SentFriendRequestDoc;
+
 const state = (id: string) => ({ id, state: 'declined' }) as unknown as FriendRequestStateDoc;
 
 describe('splitFriendRequests', () => {
-  it('keeps live pending requests, newest first, on each side', () => {
+  it('keeps live incoming requests and outbox rows, newest first', () => {
     const out = splitFriendRequests(
-      [request('me_a', { createdAt: 1 }), request('me_b', { createdAt: 2 })],
+      [row('k1', 'a@example.com', { createdAt: 1 }), row('k2', 'b@example.com', { createdAt: 2 })],
       [request('c_me', { createdAt: 1 }), request('d_me', { createdAt: 3 })],
+      [],
       [],
       NOW,
     );
-    expect(out.sent.map((r) => r.id)).toEqual(['me_b', 'me_a']);
+    expect(out.sent.map((r) => r.id)).toEqual(['k2', 'k1']);
     expect(out.incoming.map((r) => r.id)).toEqual(['d_me', 'c_me']);
   });
 
-  it('hides expired and accepted requests', () => {
+  it('hides expired rows and expired or accepted incoming requests', () => {
     const out = splitFriendRequests(
-      [request('me_a', { expiresAt: NOW - 1 }), request('me_b', { status: 'accepted' })],
+      [row('k1', 'a@example.com', { expiresAt: NOW - 1 })],
       [request('c_me', { expiresAt: NOW }), request('d_me', { status: 'accepted' })],
+      [],
       [],
       NOW,
     );
     expect(out).toEqual({ incoming: [], sent: [] });
   });
 
-  it('hides an incoming request the person declined, but never one they sent', () => {
+  it('hides an incoming request the person declined', () => {
     const out = splitFriendRequests(
-      [request('me_a')],
+      [],
       [request('c_me'), request('d_me')],
-      [state('c_me'), state('me_a')],
+      [state('c_me')],
+      [],
       NOW,
     );
     expect(out.incoming.map((r) => r.id)).toEqual(['d_me']);
-    expect(out.sent.map((r) => r.id)).toEqual(['me_a']);
+  });
+
+  it('hides an outbox row for someone who is now a friend, ignoring case', () => {
+    const out = splitFriendRequests(
+      [row('k1', 'riley@example.com'), row('k2', 'other@example.com')],
+      [],
+      [],
+      ['Riley@Example.com'],
+      NOW,
+    );
+    expect(out.sent.map((r) => r.id)).toEqual(['k2']);
   });
 });
 

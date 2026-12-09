@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FriendDoc, FriendRequestDoc } from '../../data/model';
+import type { FriendDoc, FriendRequestDoc, SentFriendRequestDoc } from '../../data/model';
 import { FriendsCard, REQUEST_SENT_MESSAGE } from './FriendsCard';
 
 const mocks = vi.hoisted(() => ({
@@ -35,6 +35,7 @@ vi.mock('../../lib/callables', () => ({
 }));
 vi.mock('../../components/toast-store', () => ({ showToast: mocks.showToast }));
 
+const KEY = 'f'.repeat(64);
 const at = (ms: number) => ({ toMillis: () => ms });
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -44,19 +45,18 @@ const incoming = {
   toUid: 'me',
   fromName: 'Sam Morgan',
   fromPhotoURL: null,
-  toEmail: 'me@example.com',
+  outboxKey: KEY,
   status: 'pending',
   createdAt: at(Date.now()),
   expiresAt: at(Date.now() + 14 * DAY),
 } as unknown as FriendRequestDoc;
 const outgoing = {
-  ...incoming,
-  id: 'me_jules',
-  fromUid: 'me',
-  toUid: 'jules',
+  id: KEY,
   toEmail: 'jules@example.com',
+  status: 'pending',
+  createdAt: at(Date.now()),
   expiresAt: at(Date.now() + 12 * DAY - 1000),
-} as unknown as FriendRequestDoc;
+} as unknown as SentFriendRequestDoc;
 const riley = {
   id: 'riley',
   displayName: 'Riley Park',
@@ -147,7 +147,7 @@ describe('FriendsCard', () => {
     await userEvent.click(
       within(section).getByRole('button', { name: 'Cancel request to jules@example.com' }),
     );
-    expect(mocks.cancel).toHaveBeenCalledWith({ requestId: 'me_jules' });
+    expect(mocks.cancel).toHaveBeenCalledWith({ key: KEY });
   });
 
   it('lists friends and asks before removing one', async () => {
