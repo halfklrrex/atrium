@@ -5,6 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useThemeStore } from '../../theme/theme';
 import { SettingsIndexRoute } from './SettingsIndex';
 
+vi.mock('../../lib/firebase', () => ({ db: {} }));
+vi.mock('../../lib/callables', () => ({
+  identityCalls: { update: vi.fn() },
+  describeCallableError: (_e: unknown, fallback: string) => fallback,
+}));
+vi.mock('../../data/user-settings', () => ({
+  useMyUserDoc: () => ({ data: null, loading: false }),
+}));
+
 const mocks = vi.hoisted(() => ({ signOut: vi.fn() }));
 
 vi.mock('../../auth/auth-context', () => ({
@@ -50,7 +59,7 @@ describe('SettingsIndex', () => {
     stubPhone(true);
     renderIndex();
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
-    expect(screen.getByText('Avery Quinn')).toBeVisible();
+    expect(screen.getByLabelText('Display name')).toHaveValue('Avery Quinn');
     expect(screen.getByText('avery@example.com')).toBeVisible();
     const you = screen.getByRole('list', { name: 'You' });
     const account = screen.getByRole('list', { name: 'Account' });

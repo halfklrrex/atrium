@@ -22,6 +22,8 @@ vi.mock('../../data/user-settings', () => ({
   userWrites: { setTimezone: (...args: unknown[]) => mocks.setTimezone(...args) },
 }));
 vi.mock('../../lib/callables', () => ({
+  identityCalls: { update: vi.fn() },
+  describeCallableError: (_e: unknown, fallback: string) => fallback,
   profileCalls: { setMyProfile: (...args: unknown[]) => mocks.setMyProfile(...args) },
 }));
 vi.mock('../../components/toast-store', () => ({ showToast: mocks.showToast }));
@@ -37,15 +39,11 @@ describe('ProfileTab', () => {
     } as Intl.ResolvedDateTimeFormatOptions);
   });
 
-  it('shows the Google name and email read-only', () => {
+  it('shows the editable name and the email in the identity card', () => {
     render(<ProfileTab />);
-    expect(screen.getByText('Avery Quinn')).toBeVisible();
-    expect(screen.getByText('avery@example.com')).toBeVisible();
-    expect(screen.getByText('From your Google account')).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Your Google account' })).toBeVisible();
-    expect(
-      within(screen.getByRole('region', { name: 'Your Google account' })).queryByRole('textbox'),
-    ).toBeNull();
+    const card = screen.getByRole('region', { name: 'Your profile' });
+    expect(within(card).getByLabelText('Display name')).toHaveValue('Avery Quinn');
+    expect(within(card).getByText('avery@example.com')).toBeVisible();
   });
 
   it('selects the stored time zone and saves a change straight away', async () => {

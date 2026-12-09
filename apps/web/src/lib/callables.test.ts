@@ -12,6 +12,7 @@ import {
   columnActionCalls,
   describeCallableError,
   fileCalls,
+  identityCalls,
 } from './callables';
 import { functions } from './firebase';
 
@@ -495,5 +496,32 @@ describe('calendarFeedCalls.manage', () => {
     const remote = vi.fn().mockRejectedValue(failure);
     mockHttpsCallable.mockReturnValue(remote as unknown as ReturnType<typeof httpsCallable>);
     await expect(calendarFeedCalls.manage(request)).rejects.toBe(failure);
+  });
+});
+
+describe('identityCalls', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('sends a valid change to updateMyIdentity and parses the result', async () => {
+    const call = vi.fn().mockResolvedValue({
+      data: { displayNameOverride: 'Ave', photoVersion: null, photoURL: null },
+    });
+    mockHttpsCallable.mockReturnValue(call as never);
+    const result = await identityCalls.update({ displayName: '  Ave ' });
+    expect(mockHttpsCallable).toHaveBeenCalledWith(functions, 'updateMyIdentity');
+    expect(call).toHaveBeenCalledWith({ displayName: '  Ave ' });
+    expect(result.displayNameOverride).toBe('Ave');
+  });
+
+  it('refuses an empty request or a bad name before calling the server', async () => {
+    await expect(identityCalls.update({})).rejects.toThrow();
+    await expect(identityCalls.update({ displayName: '   ' })).rejects.toThrow();
+    await expect(identityCalls.update({ displayName: 'a'.repeat(61) })).rejects.toThrow();
+    expect(mockHttpsCallable).not.toHaveBeenCalled();
+  });
+
+  it('rejects a malformed result', async () => {
+    mockHttpsCallable.mockReturnValue(vi.fn().mockResolvedValue({ data: { nope: 1 } }) as never);
+    await expect(identityCalls.update({ picture: null })).rejects.toThrow();
   });
 });

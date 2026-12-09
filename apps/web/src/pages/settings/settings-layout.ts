@@ -54,5 +54,5 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   },
 ];
 
-/** Size in px of the identity card's avatar (a Vibe numeric prop, not a style). Matches the card's 64 px design. */
-export const IDENTITY_AVATAR_SIZE = 64;
+/** Size in px of the identity card's avatar (a Vibe numeric prop, not a style). Matches the card's 96 px design. */
+export const IDENTITY_AVATAR_SIZE = 96;

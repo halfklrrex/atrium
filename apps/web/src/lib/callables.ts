@@ -18,6 +18,11 @@ import {
   exportMyDataRequestSchema,
   personalDataExportSchema,
   type PersonalDataExport,
+  UPDATE_MY_IDENTITY_CALLABLE,
+  updateMyIdentityRequestSchema,
+  updateMyIdentityResultSchema,
+  type UpdateMyIdentityRequestInput,
+  type UpdateMyIdentityResult,
   SET_MY_PROFILE_CALLABLE,
   setMyProfileResultSchema,
   type SetMyProfileRequest,
@@ -294,6 +299,21 @@ function callable<Req, Res>(name: string, parse: (data: unknown) => Res) {
 export const profileCalls = {
   setMyProfile: callable<SetMyProfileRequest, SetMyProfileResult>(SET_MY_PROFILE_CALLABLE, (d) =>
     setMyProfileResultSchema.parse(d),
+  ),
+};
+
+/**
+ * Settings -> Profile -> Identity (PROFILE-1): your own display name and picture, or (Site Admin
+ * only, `targetUid`) the AI account's. The request is checked here too, so a bad one never leaves.
+ */
+export const identityCalls = {
+  update: validatedCallable<UpdateMyIdentityRequestInput, UpdateMyIdentityResult>(
+    UPDATE_MY_IDENTITY_CALLABLE,
+    (r) => {
+      updateMyIdentityRequestSchema.parse(r);
+      return r;
+    },
+    (d) => updateMyIdentityResultSchema.parse(d),
   ),
 };
 
