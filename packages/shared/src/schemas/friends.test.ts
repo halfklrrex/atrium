@@ -3,7 +3,9 @@ import {
   FRIEND_LIMITS,
   cancelFriendRequestRequestSchema,
   friendRequestId,
+  friendRequestCooldownSchema,
   friendRequestSchema,
+  friendRequestStateSchema,
   friendSchema,
   removeFriendRequestSchema,
   respondFriendRequestRequestSchema,
@@ -24,6 +26,37 @@ describe('friend limits', () => {
   });
 });
 
+describe('decline records', () => {
+  it('a stored request can never be declined (the sender would see it)', () => {
+    const base = {
+      fromUid: 'a',
+      toUid: 'b',
+      fromName: 'Avery',
+      fromPhotoURL: null,
+      toEmail: 'b@example.com',
+      createdAt: ts,
+      expiresAt: ts,
+    };
+    expect(friendRequestSchema.safeParse({ ...base, status: 'declined' }).success).toBe(false);
+    expect(friendRequestSchema.safeParse({ ...base, status: 'pending' }).success).toBe(true);
+    expect(
+      friendRequestSchema.safeParse({ ...base, toEmail: undefined, status: 'pending' }).success,
+    ).toBe(false);
+  });
+
+  it('accepts the recipient marker and the server-only cooldown', () => {
+    expect(friendRequestStateSchema.safeParse({ state: 'declined', expiresAt: ts }).success).toBe(
+      true,
+    );
+    expect(friendRequestStateSchema.safeParse({ state: 'accepted', expiresAt: ts }).success).toBe(
+      false,
+    );
+    expect(
+      friendRequestCooldownSchema.safeParse({ fromUid: 'a', toUid: 'b', expiresAt: ts }).success,
+    ).toBe(true);
+  });
+});
+
 describe('friend documents', () => {
   it('accepts a friend and a request', () => {
     expect(
@@ -40,6 +73,7 @@ describe('friend documents', () => {
         toUid: 'b',
         fromName: 'Avery Quinn',
         fromPhotoURL: null,
+        toEmail: 'b@example.com',
         status: 'pending',
         createdAt: ts,
         expiresAt: ts,
@@ -53,6 +87,7 @@ describe('friend documents', () => {
         toUid: 'b',
         fromName: 'Avery',
         fromPhotoURL: null,
+        toEmail: 'b@example.com',
         status: 'blocked',
         createdAt: ts,
         expiresAt: ts,

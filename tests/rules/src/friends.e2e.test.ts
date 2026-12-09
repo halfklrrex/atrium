@@ -220,21 +220,38 @@ describe('friend callables against the emulator', () => {
     expect(await count('users/avery/friends')).toBe(0);
   });
 
-  it('decline is silent and starts the cooldown; the sender cannot cancel it away', async () => {
+  it('decline leaves the request as the sender sees it and records the decline server-side only', async () => {
     await call(send, AUTH.avery, { email: 'blake@example.com' });
+    const before = await read(`friendRequests/${REQUEST}`);
     expect(await call(respond, AUTH.blake, { requestId: REQUEST, accept: false })).toEqual({
       status: 'declined',
     });
     expect(await count('users/avery/friends')).toBe(0);
-    const stored = await read(`friendRequests/${REQUEST}`);
-    expect(stored?.status).toBe('declined');
-    const left = (stored?.expiresAt as Timestamp).toMillis() - Date.now();
+    // Sender-visible data is identical before and after the decline.
+    expect(await read(`friendRequests/${REQUEST}`)).toEqual(before);
+    expect((await read(`friendRequests/${REQUEST}`))?.status).toBe('pending');
+    // The recipient's marker and the server-only cooldown.
+    const marker = await read(`users/blake/friendRequestStates/${REQUEST}`);
+    expect(marker?.state).toBe('declined');
+    expect((marker?.expiresAt as Timestamp).toMillis()).toBe(
+      (before?.expiresAt as Timestamp).toMillis(),
+    );
+    const cooldown = await read(`friendRequestCooldowns/${REQUEST}`);
+    const left = (cooldown?.expiresAt as Timestamp).toMillis() - Date.now();
     expect(left).toBeGreaterThan(FRIEND_LIMITS.resendCooldownMs - 60_000);
+    expect(await read(`users/avery/friendRequestStates/${REQUEST}`)).toBeNull();
+    // Answering again finds it closed.
+    expect(await refuses(call(respond, AUTH.blake, { requestId: REQUEST, accept: true }))).toBe(
+      'not-found',
+    );
+    // Taking it back removes the request and the marker, but not the cooldown.
     expect(await call(cancel, AUTH.avery, { requestId: REQUEST })).toEqual({ ok: true });
-    expect((await read(`friendRequests/${REQUEST}`))?.status).toBe('declined');
+    expect(await read(`friendRequests/${REQUEST}`)).toBeNull();
+    expect(await read(`users/blake/friendRequestStates/${REQUEST}`)).toBeNull();
+    expect(await read(`friendRequestCooldowns/${REQUEST}`)).not.toBeNull();
     // Asking again inside the cooldown answers the same and stores nothing new.
     expect(await call(send, AUTH.avery, { email: 'blake@example.com' })).toEqual({ ok: true });
-    expect((await read(`friendRequests/${REQUEST}`))?.status).toBe('declined');
+    expect(await read(`friendRequests/${REQUEST}`)).toBeNull();
     expect(await count('users/blake/notifications')).toBe(1);
   });
 

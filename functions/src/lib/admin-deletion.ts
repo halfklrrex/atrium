@@ -575,12 +575,46 @@ export function adminDeletionStore(firestore: Firestore): DeletionStore {
         const snap = await firestore
           .collection('friendRequests')
           .where(field, '==', uid)
+          .select('toUid')
+          .limit(limit)
+          .get();
+        for (const d of snap.docs) {
+          refs.push(d.ref);
+          // The recipient's decline marker for a request this person sent.
+          if (field === 'fromUid') {
+            const toUid = d.get('toUid');
+            if (typeof toUid === 'string' && toUid !== '') {
+              refs.push(
+                firestore
+                  .collection('users')
+                  .doc(toUid)
+                  .collection('friendRequestStates')
+                  .doc(d.id),
+              );
+            }
+          }
+        }
+        if (snap.size >= limit) more = true;
+        // The server-only cooldown rows that name this person on that side.
+        const cooldowns = await firestore
+          .collection('friendRequestCooldowns')
+          .where(field, '==', uid)
           .select()
           .limit(limit)
           .get();
-        for (const d of snap.docs) refs.push(d.ref);
-        if (snap.size >= limit) more = true;
+        for (const d of cooldowns.docs) refs.push(d.ref);
+        if (cooldowns.size >= limit) more = true;
       }
+      // The person's own decline markers.
+      const states = await firestore
+        .collection('users')
+        .doc(uid)
+        .collection('friendRequestStates')
+        .select()
+        .limit(limit)
+        .get();
+      for (const d of states.docs) refs.push(d.ref);
+      if (states.size >= limit) more = true;
       await deleteRefs(firestore, refs);
       return { removed: refs.length, more };
     },

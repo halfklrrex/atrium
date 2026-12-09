@@ -437,11 +437,29 @@ export class FakeDeletionStore implements DeletionStore {
     let more = own.length > limit;
     for (const field of ['fromUid', 'toUid']) {
       const rows = this.db.list('collection', 'friendRequests').filter(([, d]) => d[field] === uid);
-      for (const [path] of rows.slice(0, limit)) {
+      for (const [path, data] of rows.slice(0, limit)) {
+        this.db.delete(path);
+        removed += 1;
+        const toUid = data.toUid;
+        if (field === 'fromUid' && typeof toUid === 'string') {
+          this.db.delete(`users/${toUid}/friendRequestStates/${path.split('/').pop() as string}`);
+        }
+      }
+      if (rows.length > limit) more = true;
+      const cooldowns = this.db
+        .list('collection', 'friendRequestCooldowns')
+        .filter(([, d]) => d[field] === uid);
+      for (const [path] of cooldowns.slice(0, limit)) {
         this.db.delete(path);
         removed += 1;
       }
-      if (rows.length > limit) more = true;
+      if (cooldowns.length > limit) more = true;
+    }
+    for (const path of [...this.db.docs.keys()]) {
+      if (path.startsWith(`users/${uid}/friendRequestStates/`)) {
+        this.db.delete(path);
+        removed += 1;
+      }
     }
     return { removed, more };
   }

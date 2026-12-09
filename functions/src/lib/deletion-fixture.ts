@@ -239,7 +239,13 @@ export function seedWorld(store: FakeDeletionStore): FakeDeletionStore {
   db.set(`users/${B}/friends/${A}`, { displayName: A_NAME, email: A_EMAIL });
   db.set(`users/${B}/friends/${C}`, { displayName: 'Casey', email: 'casey@example.com' });
   db.set(`friendRequests/${A}_${C}`, { fromUid: A, toUid: C, status: 'pending' });
-  db.set(`friendRequests/${B}_${A}`, { fromUid: B, toUid: A, status: 'declined' });
+  db.set(`friendRequests/${B}_${A}`, { fromUid: B, toUid: A, status: 'pending' });
+  // A declined the request from B (their marker), and C declined the one from A (marker + cooldown).
+  db.set(`users/${A}/friendRequestStates/${B}_${A}`, { state: 'declined' });
+  db.set(`users/${C}/friendRequestStates/${A}_${C}`, { state: 'declined' });
+  db.set(`friendRequestCooldowns/${B}_${A}`, { fromUid: B, toUid: A });
+  db.set(`friendRequestCooldowns/${A}_${C}`, { fromUid: A, toUid: C });
+  db.set(`friendRequestCooldowns/${B}_${C}`, { fromUid: B, toUid: C });
   db.set(`friendRequests/${B}_${C}`, { fromUid: B, toUid: C, status: 'pending' });
   db.set(`inbox/th1`, { senderUid: A, subject: 'Help' });
   db.set(`inbox/th1/messages/m1`, { text: 'hi' });

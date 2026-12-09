@@ -438,12 +438,14 @@ Check that Hosting leaves the function's cache header alone: `curl -I "https://a
 
 ## Friends (FRIENDS-1): owner steps and checks after the first deploy
 
-Four callables (`sendFriendRequest`, `respondFriendRequest`, `cancelFriendRequest`, `removeFriend`, all `europe-west1`) ship with the normal deploy on merge: **no new IAM roles, secrets, schedulers or switches**. The collections are `users/{uid}/friends/{friendUid}` and `friendRequests/{fromUid}_{toUid}`; rules let the owner read their own friends and the sender or recipient read a request, and **nobody write from a client**. Spec: `docs/specs/FRIENDS-1-befriend-people.md`.
+Four callables (`sendFriendRequest`, `respondFriendRequest`, `cancelFriendRequest`, `removeFriend`, all `europe-west1`) ship with the normal deploy on merge: **no new IAM roles, secrets, schedulers or switches**. The collections are `users/{uid}/friends/{friendUid}`, `friendRequests/{fromUid}_{toUid}`, `users/{toUid}/friendRequestStates/{requestId}` (the recipient's own "I declined" marker) and `friendRequestCooldowns/{requestId}` (server-only: no client can read or write it); rules let the owner read their own friends and markers and the sender or recipient read a request, and **nobody write from a client**. A decline never changes the request document, so the sender cannot learn about it from the data. Spec: `docs/specs/FRIENDS-1-befriend-people.md`.
 
-1. **TTL on `friendRequests`.** Every request carries an `expiresAt` Timestamp (14 days after it was sent while pending, the end of the 7 day resend cooldown once declined, a day after it was accepted). The callables also check the expiry themselves, so this only removes leftovers. `friendRequests` is its own collection group, so it does not clash with the `entries` policy. Run once (single line, `--enable-ttl` is required; deletion lags up to about a day):
+1. **TTL on three collection groups.** Each document carries an `expiresAt` Timestamp. `friendRequests`: 14 days after it was sent (a decline does not change it), or a day after it was accepted. `friendRequestStates`: the request's own expiry. `friendRequestCooldowns`: the end of the 7 day resend cooldown after a decline. The callables also check every expiry themselves, so TTL only removes leftovers. Each is its own collection group, so none clashes with the `entries` policy. Run once (single lines, `--enable-ttl` is required; deletion lags up to about a day):
 
 ```
 gcloud firestore fields ttls update expiresAt --collection-group=friendRequests --enable-ttl --database=atrium-1 --project=atrium-board
+gcloud firestore fields ttls update expiresAt --collection-group=friendRequestStates --enable-ttl --database=atrium-1 --project=atrium-board
+gcloud firestore fields ttls update expiresAt --collection-group=friendRequestCooldowns --enable-ttl --database=atrium-1 --project=atrium-board
 ```
 
 Check with `gcloud firestore fields ttls list --database=atrium-1 --project=atrium-board`. A new database does not bring TTL policies with it (see `docs/runbooks/backup-and-restore.md`).
@@ -458,5 +460,5 @@ gcloud run services get-iam-policy removefriend --region=europe-west1 --project=
 ```
 
 3. **No index is needed.** The request queries use equality filters only (`fromUid` or `toUid`, plus `status`), which Firestore merges from its single-field indexes. If the log ever shows `FAILED_PRECONDITION: The query requires an index`, add the one it names to `firestore.indexes.json`.
-4. **Privacy checks with two test accounts** (one needs an approved account, the other any email): `sendFriendRequest` must answer `{ ok: true }` for an email that has no account, for your own email and for an existing friend, exactly as it does for a real account, and only a real approved account gets a bell notification. Declining must show nothing to the sender in the app.
+4. **Privacy checks with two test accounts** (one needs an approved account, the other any email): `sendFriendRequest` must answer `{ ok: true }` for an email that has no account, for your own email and for an existing friend, exactly as it does for a real account, and only a real approved account gets a bell notification. Declining must show nothing to the sender in the app or in the data: the sender's request stays `pending` with the same `expiresAt`.
 5. **Emergency stop.** Remove the public invoker binding of `sendfriendrequest` (the same `remove-iam-policy-binding` command as for `mcp`, with that service name): nobody can send new requests, and existing friends and requests are untouched.

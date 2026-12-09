@@ -103,6 +103,8 @@ export interface ExportStore {
   listFriends(uid: string, limit: number): Promise<RawDoc[]>;
   /** Requests the caller sent or received (`friendRequests` with `fromUid` or `toUid` the caller). */
   listFriendRequests(uid: string, limit: number): Promise<RawDoc[]>;
+  /** Ids of the requests the caller declined (`users/{uid}/friendRequestStates`). */
+  listDeclinedRequestIds(uid: string, limit: number): Promise<string[]>;
 }
 
 export interface ExportCaller {
@@ -252,6 +254,7 @@ export async function buildExport(
     calendarFeeds,
     friends,
     friendRequests,
+    declinedRequestIds,
   ] = await Promise.all([
     store.getUser(uid),
     store.getAuthRecord(uid),
@@ -273,6 +276,7 @@ export async function buildExport(
     store.listCalendarFeeds(uid, cap),
     store.listFriends(uid, cap),
     store.listFriendRequests(uid, cap),
+    store.listDeclinedRequestIds(uid, cap),
   ]);
 
   const memberDocs = await store.getOwnMemberDocs(
@@ -534,8 +538,10 @@ export async function buildExport(
     since: isoOf(f.data.since),
   }));
 
-  // Friend requests. Declines are silent: a request the person sent that was declined reads as
-  // pending, and a sent request names nobody (the recipient is not stored on it by name).
+  // Friend requests. A decline is stored only on the recipient's side, so a request the person sent
+  // can only read pending or accepted, and a sent request names nobody (the recipient is not stored
+  // on it by name). A received request the person declined reads declined.
+  const declinedIds = new Set(declinedRequestIds);
   const friendRequestRows = friendRequests.flatMap((r) => {
     const status = parsed(friendRequestStatusSchema, r.data.status);
     if (!status) return [];
@@ -543,7 +549,7 @@ export async function buildExport(
     return [
       {
         direction: sent ? ('sent' as const) : ('received' as const),
-        status: sent && status === 'declined' ? ('pending' as const) : status,
+        status: !sent && declinedIds.has(r.id) ? ('declined' as const) : status,
         fromName: sent ? null : textOr(r.data.fromName, 200),
         createdAt: isoOf(r.data.createdAt),
         expiresAt: isoOf(r.data.expiresAt),

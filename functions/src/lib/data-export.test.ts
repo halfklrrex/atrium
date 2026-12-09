@@ -319,6 +319,9 @@ class FakeStore implements ExportStore {
       },
     ];
   }
+  async listDeclinedRequestIds(): Promise<string[]> {
+    return ['uid-drew_' + UID];
+  }
   async listFriendRequests(): Promise<RawDoc[]> {
     return [
       {
@@ -327,7 +330,7 @@ class FakeStore implements ExportStore {
           fromUid: UID,
           toUid: 'uid-casey',
           fromName: 'Avery Quinn',
-          status: 'declined',
+          status: 'pending',
           createdAt: at(NOW - 800),
           expiresAt: at(NOW + 800),
         },
@@ -607,7 +610,7 @@ describe('exportMyData: sections', () => {
     ]);
   });
 
-  it('exports friends by name and date only, and a declined request the person sent reads as pending', async () => {
+  it('exports friends by name and date only; a request the person declined reads declined, one they sent never does', async () => {
     const out = await buildExport(new FakeStore(), caller, NOW);
     expect(out.friends).toEqual([
       { displayName: 'Blake Rivera', since: new Date(NOW - 900).toISOString() },
@@ -622,14 +625,14 @@ describe('exportMyData: sections', () => {
       },
       {
         direction: 'received',
-        status: 'pending',
+        status: 'declined',
         fromName: 'Drew Parker',
         createdAt: new Date(NOW - 700).toISOString(),
         expiresAt: new Date(NOW + 700).toISOString(),
       },
     ]);
     const json = JSON.stringify(out.friends) + JSON.stringify(out.friendRequests);
-    for (const secret of [OTHER_EMAIL, 'blake.webp', 'uid-casey', 'declined']) {
+    for (const secret of [OTHER_EMAIL, 'blake.webp', 'uid-casey']) {
       expect(json).not.toContain(secret);
     }
   });

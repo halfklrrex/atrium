@@ -217,6 +217,10 @@ export function adminExportStore(firestore: Firestore): ExportStore {
       );
       return [...(sent ?? []), ...(received ?? [])].slice(0, limit);
     },
+    async listDeclinedRequestIds(uid, limit) {
+      const snap = await sub(uid, 'friendRequestStates').select().limit(limit).get();
+      return snap.docs.map((d) => d.id);
+    },
     async getBoardNames(boardIds) {
       if (boardIds.length === 0) return {};
       const snaps = await firestore.getAll(

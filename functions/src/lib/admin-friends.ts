@@ -38,6 +38,7 @@ function requestOf(id: string, d: DocumentData): RequestDoc | null {
     toUid: d.toUid,
     fromName: typeof d.fromName === 'string' ? d.fromName : '',
     fromPhotoURL: typeof d.fromPhotoURL === 'string' ? d.fromPhotoURL : null,
+    toEmail: typeof d.toEmail === 'string' ? d.toEmail : '',
     status: status.data,
     createdAtMs: ms(d.createdAt),
     expiresAtMs: ms(d.expiresAt),
@@ -58,6 +59,12 @@ export function adminFriendsStore(firestore: Firestore): FriendsStore {
   const userRef = (uid: string) => firestore.collection('users').doc(uid);
   const friendsCol = (uid: string) => userRef(uid).collection('friends');
   const requests = () => firestore.collection('friendRequests');
+  /** The recipient's own "I declined this" marker (they read it, nobody else does). */
+  const stateRef = (toUid: string, requestId: string) =>
+    userRef(toUid).collection('friendRequestStates').doc(requestId);
+  /** Server-only: the resend cooldown after a decline. */
+  const cooldownRef = (requestId: string) =>
+    firestore.collection('friendRequestCooldowns').doc(requestId);
 
   async function accountOf(user: {
     uid: string;
@@ -141,6 +148,13 @@ export function adminFriendsStore(firestore: Firestore): FriendsStore {
             const snap = await t.get(requests().doc(id));
             return snap.exists ? requestOf(snap.id, snap.data() ?? {}) : null;
           },
+          async isDeclined(toUid, requestId) {
+            return (await t.get(stateRef(toUid, requestId))).exists;
+          },
+          async getCooldownUntil(requestId) {
+            const snap = await t.get(cooldownRef(requestId));
+            return snap.exists ? ms(snap.get('expiresAt')) : null;
+          },
           listOutgoingPending: (uid, limit) => listPending(uid, limit, t),
           async hasFriend(uid, friendUid) {
             return (await t.get(friendsCol(uid).doc(friendUid))).exists;
@@ -152,16 +166,31 @@ export function adminFriendsStore(firestore: Firestore): FriendsStore {
               toUid: r.toUid,
               fromName: r.fromName,
               fromPhotoURL: r.fromPhotoURL,
+              toEmail: r.toEmail,
               status: r.status,
               createdAt: Timestamp.fromMillis(r.createdAtMs),
               expiresAt: Timestamp.fromMillis(r.expiresAtMs),
             });
+            // A new request starts clean: an old decline marker must not hide it.
+            t.delete(stateRef(r.toUid, r.id));
           },
           closeRequest(id, status, expiresAtMs) {
             t.update(requests().doc(id), { status, expiresAt: Timestamp.fromMillis(expiresAtMs) });
           },
-          deleteRequest(id) {
-            t.delete(requests().doc(id));
+          recordDecline(r, cooldownUntilMs) {
+            t.set(stateRef(r.toUid, r.id), {
+              state: 'declined',
+              expiresAt: Timestamp.fromMillis(r.expiresAtMs),
+            });
+            t.set(cooldownRef(r.id), {
+              fromUid: r.fromUid,
+              toUid: r.toUid,
+              expiresAt: Timestamp.fromMillis(cooldownUntilMs),
+            });
+          },
+          deleteRequest(r) {
+            t.delete(requests().doc(r.id));
+            t.delete(stateRef(r.toUid, r.id));
           },
           setFriend(uid, friendUid, profile, sinceMs) {
             t.set(friendsCol(uid).doc(friendUid), {
