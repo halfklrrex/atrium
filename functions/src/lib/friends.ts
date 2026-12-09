@@ -69,6 +69,8 @@ export interface FriendsTx {
   /** The sender's pending requests carrying this outbox key (normally zero or one). */
   findPendingByOutboxKey(fromUid: string, key: string): Promise<RequestDoc[]>;
   hasFriend(uid: string, friendUid: string): Promise<boolean>;
+  /** True when the sender's outbox row exists (a canceled request has none and is not delivered). */
+  hasOutbox(uid: string, key: string): Promise<boolean>;
   /** Number of friends, counted up to `limit`. */
   countFriends(uid: string, limit: number): Promise<number>;
   /** True when the recipient declined this request (`users/{toUid}/friendRequestStates/{id}`). */
@@ -108,7 +110,10 @@ export interface FriendsStore {
   listFriendEmails(uid: string, limit: number): Promise<string[]>;
   /** Live (not expired) outbox rows other than `exceptKey`, counted up to `limit`. */
   countOutbox(uid: string, nowMs: number, exceptKey: string, limit: number): Promise<number>;
-  /** Writes (or refreshes) the sender's outbox row and queues the delivery job, together. */
+  /**
+   * Writes the sender's outbox row and queues the delivery job, together. A row that is still live
+   * keeps its original times (asking again never stretches it), for every kind of email alike.
+   */
   enqueue(
     fromUid: string,
     key: string,
@@ -240,14 +245,17 @@ async function deliver(
   const inId = friendRequestId(target.uid, sender.uid);
 
   // Reads first.
-  const [alreadyFriends, out, incoming, cooldown, myFriends] = await Promise.all([
+  const [alreadyFriends, stillAsked, out, incoming, cooldown, myFriends] = await Promise.all([
     tx.hasFriend(sender.uid, target.uid),
+    tx.hasOutbox(sender.uid, outboxKey),
     tx.getRequest(outId),
     tx.getRequest(inId),
     tx.getCooldown(outId),
     tx.countFriends(sender.uid, FRIEND_LIMITS.maxFriends),
   ]);
   const ignored = { outcome: 'ignored' as const, request: null, notify: false };
+  // The sender canceled before this ran: nothing is delivered and nothing is rung.
+  if (!stillAsked) return ignored;
   if (alreadyFriends || myFriends >= FRIEND_LIMITS.maxFriends) return ignored;
 
   // The other person asked first: this request is an accept, even if the sender had declined theirs
@@ -262,6 +270,10 @@ async function deliver(
     if (out) tx.deleteRequest(out);
     tx.deleteOutbox(sender.uid, outboxKey);
     tx.deleteOutbox(target.uid, incoming.outboxKey);
+    for (const email of [target.profile.email, sender.profile.email]) {
+      tx.deleteOutbox(sender.uid, friendOutboxKey(email));
+      tx.deleteOutbox(target.uid, friendOutboxKey(email));
+    }
     return { outcome: 'accepted', request: null, notify: false };
   }
 
@@ -359,7 +371,10 @@ export async function respondFriendRequest(
     // The sender's Sent row for this request gives way to the new friend doc, and so does the
     // caller's own row for the sender (they may have asked each other at the same time).
     tx.deleteOutbox(request.fromUid, request.outboxKey);
-    tx.deleteOutbox(caller.uid, friendOutboxKey(sender.profile.email));
+    for (const email of [sender.profile.email, callerProfile.email]) {
+      tx.deleteOutbox(caller.uid, friendOutboxKey(email));
+      tx.deleteOutbox(request.fromUid, friendOutboxKey(email));
+    }
     // A request the other way round, if any, is now pointless.
     if (reverse) {
       tx.deleteRequest(reverse);

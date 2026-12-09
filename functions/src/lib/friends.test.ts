@@ -117,7 +117,10 @@ class FakeStore implements FriendsStore {
     return Promise.resolve(Math.min(n, limit));
   }
   enqueue(fromUid: string, key: string, email: string, nowMs: number, expiresAtMs: number) {
-    this.outbox.set(`${fromUid}/${key}`, { toEmail: email, createdAtMs: nowMs, expiresAtMs });
+    const existing = this.outbox.get(`${fromUid}/${key}`);
+    if (!existing || existing.expiresAtMs <= nowMs) {
+      this.outbox.set(`${fromUid}/${key}`, { toEmail: email, createdAtMs: nowMs, expiresAtMs });
+    }
     this.jobSeq += 1;
     this.jobs.set(`job${this.jobSeq}`, { id: `job${this.jobSeq}`, fromUid, email });
     return Promise.resolve();
@@ -155,6 +158,10 @@ class FakeStore implements FriendsStore {
             (r) => r.fromUid === fromUid && r.outboxKey === key && r.status === 'pending',
           ),
         );
+      },
+      hasOutbox: (uid, key) => {
+        readOnly();
+        return Promise.resolve(this.outbox.has(`${uid}/${key}`));
       },
       hasFriend: (uid, friendUid) => {
         readOnly();
@@ -287,14 +294,22 @@ describe('sendFriendRequest (the callable): the same work and the same answer fo
     expect(s.jobs.size).toBe(0);
   });
 
-  it('asking the same email again refreshes the one row and does not count twice', async () => {
+  it('asking the same email again keeps the one row and its original times, for every kind of email', async () => {
     const s = world();
-    await sendFriendRequest(s, avery, 'blake@example.com', NOW);
-    await sendFriendRequest(s, avery, 'blake@example.com', NOW + DAY);
+    for (const email of ['blake@example.com', 'nobody@example.com']) {
+      await sendFriendRequest(s, avery, email, NOW);
+      await sendFriendRequest(s, avery, email, NOW + DAY);
+    }
     const rows = s.outboxOf(AVERY);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.[1].createdAtMs).toBe(NOW + DAY);
-    expect(rows[0]?.[1].expiresAtMs).toBe(NOW + DAY + 14 * DAY);
+    expect(rows).toHaveLength(2);
+    for (const [, row] of rows) {
+      expect(row.createdAtMs).toBe(NOW);
+      expect(row.expiresAtMs).toBe(NOW + 14 * DAY);
+    }
+    // An expired row is replaced by a fresh one.
+    await sendFriendRequest(s, avery, 'blake@example.com', NOW + 15 * DAY);
+    const fresh = s.outboxOf(AVERY).find(([k]) => k === keyOf('blake@example.com'))?.[1];
+    expect(fresh?.expiresAtMs).toBe(NOW + 15 * DAY + 14 * DAY);
   });
 
   it('limits 10 an hour before looking at the email, for any email', async () => {
@@ -458,6 +473,20 @@ describe('processFriendRequestJob (the trigger)', () => {
     await cancelFriendRequest(s, avery, keyOf('blake@example.com'));
     await send(s, avery, 'blake@example.com', NOW + 15 * DAY);
     expect(s.notified).toHaveLength(2);
+  });
+
+  it('a request canceled before the trigger runs is not delivered, and nothing shows', async () => {
+    for (const email of ['blake@example.com', 'nobody@example.com']) {
+      const s = world();
+      await sendFriendRequest(s, avery, email, NOW);
+      await cancelFriendRequest(s, avery, keyOf(email));
+      await deliverAll(s, NOW + 1000);
+      expect(s.requests.size).toBe(0);
+      expect(s.notified).toHaveLength(0);
+      expect(s.cooldowns.size).toBe(0);
+      expect(s.outbox.size).toBe(0);
+      expect(s.jobs.size).toBe(0);
+    }
   });
 
   it('after the first request expired a new one replaces it', async () => {
