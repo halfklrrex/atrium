@@ -268,9 +268,10 @@ const exportFriendSchema = z
   .strict();
 
 /**
- * A friend request the person sent or received (FRIENDS-1). A request they sent that the other person
- * declined shows as `pending` (declines are silent), and it carries no information about the
- * recipient. A received one carries the sender's name as the person saw it.
+ * A friend request the person sent or received (FRIENDS-1). A decline is stored only on the
+ * recipient's side, so a request they sent is only ever `pending` or `accepted` and carries no
+ * information about the recipient. A received one carries the sender's name as the person saw it and
+ * reads `declined` when they declined it.
  */
 const exportFriendRequestSchema = z
   .object({

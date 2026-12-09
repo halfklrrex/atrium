@@ -37,6 +37,8 @@ export interface RequestDoc {
   toUid: string;
   fromName: string;
   fromPhotoURL: string | null;
+  /** The email the sender typed. */
+  toEmail: string;
   status: FriendRequestStatus;
   createdAtMs: number;
   expiresAtMs: number;
@@ -56,9 +58,19 @@ export interface FriendsTx {
   /** Number of friends, counted up to `limit`. */
   countFriends(uid: string, limit: number): Promise<number>;
   setRequest(doc: RequestDoc): void;
-  /** Sets the status and the expiry of an existing request. */
+  /** True when the recipient declined this request (`users/{toUid}/friendRequestStates/{id}`). */
+  isDeclined(toUid: string, requestId: string): Promise<boolean>;
+  /** The end of the resend cooldown the server holds for this request id (a decline), or null. */
+  getCooldownUntil(requestId: string): Promise<number | null>;
+  /** Sets the status and the expiry of an existing request (only ever to `accepted`). */
   closeRequest(id: string, status: FriendRequestStatus, expiresAtMs: number): void;
-  deleteRequest(id: string): void;
+  /**
+   * Records a decline WITHOUT touching the request document (the sender reads it): the recipient's
+   * marker (expires with the request) and the server-only resend cooldown.
+   */
+  recordDecline(request: RequestDoc, cooldownUntilMs: number): void;
+  /** Deletes the request and the recipient's marker for it. The cooldown, if any, stays. */
+  deleteRequest(request: RequestDoc): void;
   setFriend(uid: string, friendUid: string, profile: FriendProfile, sinceMs: number): void;
   deleteFriend(uid: string, friendUid: string): void;
 }
@@ -159,7 +171,9 @@ export async function sendFriendRequest(
   try {
     const target = await store.findApprovedByEmail(email);
     if (target && target.uid !== caller.uid) {
-      const result = await store.transaction((tx) => sendInTransaction(tx, caller, target, nowMs));
+      const result = await store.transaction((tx) =>
+        sendInTransaction(tx, caller, target, email, nowMs),
+      );
       outcome = result.outcome;
       created = result.request;
     }
@@ -182,6 +196,7 @@ async function sendInTransaction(
   tx: FriendsTx,
   caller: FriendCaller,
   target: FriendAccount,
+  email: string,
   nowMs: number,
 ): Promise<{ outcome: SendOutcome; request: RequestDoc | null }> {
   const callerProfile = actorProfile(caller);
@@ -189,33 +204,35 @@ async function sendInTransaction(
   const inId = friendRequestId(target.uid, caller.uid);
 
   // Reads first.
-  const [alreadyFriends, out, incoming, pending, myFriends] = await Promise.all([
-    tx.hasFriend(caller.uid, target.uid),
-    tx.getRequest(outId),
-    tx.getRequest(inId),
-    tx.listOutgoingPending(caller.uid, FRIEND_LIMITS.maxOutgoingPending + 1),
-    tx.countFriends(caller.uid, FRIEND_LIMITS.maxFriends),
-  ]);
+  const [alreadyFriends, out, incoming, incomingDeclined, cooldownUntil, pending, myFriends] =
+    await Promise.all([
+      tx.hasFriend(caller.uid, target.uid),
+      tx.getRequest(outId),
+      tx.getRequest(inId),
+      tx.isDeclined(caller.uid, inId),
+      tx.getCooldownUntil(outId),
+      tx.listOutgoingPending(caller.uid, FRIEND_LIMITS.maxOutgoingPending + 1),
+      tx.countFriends(caller.uid, FRIEND_LIMITS.maxFriends),
+    ]);
   const ignored = { outcome: 'ignored' as const, request: null };
   if (alreadyFriends) return ignored;
   if (myFriends >= FRIEND_LIMITS.maxFriends) return ignored;
 
-  // Both asked each other: the second request is an accept.
-  if (livePending(incoming, nowMs)) {
+  // Both asked each other: the second request is an accept (unless the caller declined it).
+  if (livePending(incoming, nowMs) && !incomingDeclined) {
     const theirFriends = await tx.countFriends(target.uid, FRIEND_LIMITS.maxFriends);
     if (theirFriends >= FRIEND_LIMITS.maxFriends) return ignored;
     tx.setFriend(caller.uid, target.uid, target.profile, nowMs);
     tx.setFriend(target.uid, caller.uid, callerProfile, nowMs);
     tx.closeRequest(inId, 'accepted', nowMs + FRIEND_LIMITS.acceptedKeepMs);
-    if (out) tx.deleteRequest(outId);
+    if (out) tx.deleteRequest(out);
     return { outcome: 'accepted', request: null };
   }
 
-  if (out) {
-    // Already waiting, or declined and still inside the cooldown: nothing is stored.
-    if (out.status === 'pending' && live(out, nowMs)) return ignored;
-    if (out.status === 'declined' && live(out, nowMs)) return ignored;
-  }
+  // Already waiting (a declined one looks the same to the sender), or inside the cooldown after a
+  // decline: nothing is stored.
+  if (out && out.status === 'pending' && live(out, nowMs)) return ignored;
+  if (cooldownUntil !== null && cooldownUntil > nowMs) return ignored;
   const waiting = pending.filter((r) => livePending(r, nowMs) && r.id !== outId).length;
   if (waiting >= FRIEND_LIMITS.maxOutgoingPending) return ignored;
 
@@ -225,6 +242,7 @@ async function sendInTransaction(
     toUid: target.uid,
     fromName: callerProfile.displayName.slice(0, 200),
     fromPhotoURL: callerProfile.photoURL,
+    toEmail: email.slice(0, 320),
     status: 'pending',
     createdAtMs: nowMs,
     expiresAtMs: nowMs + FRIEND_LIMITS.requestExpiryMs,
@@ -240,7 +258,9 @@ async function sendInTransaction(
 /**
  * The recipient answers. An unknown request, someone else's request and an answered one all give the
  * same `not-found`. Accepting creates both friend docs and closes the request in one transaction;
- * declining closes it silently and starts the resend cooldown.
+ * declining leaves the request document untouched (the sender reads it, so a decline must not be
+ * learnable from data) and records the decline in two places only the server and the recipient can
+ * see: the recipient's marker and the sender's resend cooldown.
  */
 export async function respondFriendRequest(
   store: FriendsStore,
@@ -265,8 +285,10 @@ export async function respondFriendRequest(
         reason: 'friend-request-expired',
       });
     }
+    if (await tx.isDeclined(caller.uid, request.id)) throw closed();
     if (!input.accept) {
-      tx.closeRequest(request.id, 'declined', nowMs + FRIEND_LIMITS.resendCooldownMs);
+      // The request document stays exactly as the sender sees it.
+      tx.recordDecline(request, nowMs + FRIEND_LIMITS.resendCooldownMs);
       return { status: 'declined' as const };
     }
     if (!sender || sender.uid !== request.fromUid) throw closed();
@@ -286,7 +308,7 @@ export async function respondFriendRequest(
     tx.setFriend(request.fromUid, caller.uid, callerProfile, nowMs);
     tx.closeRequest(request.id, 'accepted', nowMs + FRIEND_LIMITS.acceptedKeepMs);
     // A request the other way round, if any, is now pointless.
-    if (reverse) tx.deleteRequest(reverseId);
+    if (reverse) tx.deleteRequest(reverse);
     return { status: 'accepted' as const };
   });
 }
@@ -297,8 +319,8 @@ export async function respondFriendRequest(
 
 /**
  * The sender takes back a request that is still pending. Silent and idempotent: a request that is
- * missing, not theirs or already answered changes nothing and answers the same. A declined one is
- * kept (its cooldown must stay).
+ * missing, not theirs or already answered changes nothing and answers the same. After a decline the
+ * resend cooldown stays (it is a separate server-only record), so canceling does not skip it.
  */
 export async function cancelFriendRequest(
   store: FriendsStore,
@@ -308,7 +330,7 @@ export async function cancelFriendRequest(
   await store.transaction(async (tx) => {
     const request = await tx.getRequest(requestId);
     if (request && request.fromUid === caller.uid && request.status === 'pending') {
-      tx.deleteRequest(requestId);
+      tx.deleteRequest(request);
     }
   });
   return { ok: true };

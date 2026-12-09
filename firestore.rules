@@ -248,7 +248,9 @@ service cloud.firestore {
     // FRIENDS-1 (docs/specs/FRIENDS-1-befriend-people.md). users/{uid}/friends/{friendUid}: one doc per
     // friend (name, picture, email, since), written only by Cloud Functions. Only the approved owner
     // reads them; nobody writes. friendRequests/{id}: one request between two people, written only by
-    // Cloud Functions; the sender and the recipient (and nobody else) read it.
+    // Cloud Functions; the sender and the recipient (and nobody else) read it. Both blocks use
+    // `signedIn()`, which already means signed in AND approved (`authed()` is only for reading one's own
+    // `users/{uid}` document), so a pending or blocked account reads nothing here.
     // ---------------------------------------------------------------------
     match /users/{userId}/friends/{friendUid} {
       allow read: if signedIn() && uid() == userId;
@@ -259,6 +261,18 @@ service cloud.firestore {
       allow read: if signedIn()
         && (resource.data.fromUid == uid() || resource.data.toUid == uid());
       allow write: if false;
+    }
+
+    // A decline must not be learnable by the sender, so it never changes `friendRequests`. The
+    // recipient's own marker lives here (the approved recipient reads it, nobody writes), and the
+    // resend cooldown lives in `friendRequestCooldowns`, which no client can read or write.
+    match /users/{userId}/friendRequestStates/{requestId} {
+      allow read: if signedIn() && uid() == userId;
+      allow write: if false;
+    }
+
+    match /friendRequestCooldowns/{requestId} {
+      allow read, write: if false;
     }
 
     match /calendarFeedIndex/{hash} {

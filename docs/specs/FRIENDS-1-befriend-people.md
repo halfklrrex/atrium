@@ -22,7 +22,8 @@ Owner-approved exception to the feature freeze (2026-12-08). Touches who can see
 ## Data
 
 - `users/{uid}/friends/{friendUid}`: `{ displayName, photoURL, email, since }`, written only by Cloud Functions (clients can read their own).
-- `friendRequests/{requestId}`: `{ fromUid, toUid, fromName, fromPhotoURL, status: 'pending' | 'accepted' | 'declined', createdAt, expiresAt }`; each party reads only the requests that include them; **only Functions write**. TTL policy on `expiresAt` (create it and say so in `docs/DEPLOY.md`).
+- `friendRequests/{requestId}`: `{ fromUid, toUid, fromName, fromPhotoURL, status: 'pending' | 'accepted', createdAt, expiresAt }` (never `declined`: the sender reads it, so a decline leaves it untouched); each party reads only the requests that include them; **only Functions write**. TTL policy on `expiresAt` (create it and say so in `docs/DEPLOY.md`).
+- A decline is recorded in `users/{toUid}/friendRequestStates/{requestId}` (`{ state: 'declined', expiresAt }`, readable only by the recipient, whose list hides the request) and in the server-only `friendRequestCooldowns/{requestId}` (7-day resend cooldown). Both have a TTL on `expiresAt`. Canceling a request removes the request and the marker but not the cooldown.
 - Friend names and photos refresh when the friend changes their identity (PROFILE-1 `syncMemberProfiles` also updates the friend docs on both sides, limit 100).
 - Account deletion removes the person's friend docs on both sides and their requests (add to the deletion job; data export lists friends and requests). Privacy notice updated.
 

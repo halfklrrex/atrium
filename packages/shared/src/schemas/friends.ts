@@ -10,6 +10,12 @@ import { inviteEmailSchema } from './membership';
  * Data:
  * - `users/{uid}/friends/{friendUid}`: one doc per friend on each side, written only by Cloud Functions.
  * - `friendRequests/{fromUid}_{toUid}`: one doc per directed pair, written only by Cloud Functions.
+ *   The sender reads it, so it NEVER changes when the recipient declines (a decline must not be
+ *   learnable from data): it stays `pending` until it expires or is canceled.
+ * - `users/{toUid}/friendRequestStates/{requestId}`: the recipient's own marker that they declined
+ *   (readable only by them, written only by Functions).
+ * - `friendRequestCooldowns/{requestId}`: server-only (no client access); starts the resend cooldown
+ *   after a decline.
  */
 
 export const SEND_FRIEND_REQUEST_CALLABLE = 'sendFriendRequest';
@@ -28,7 +34,7 @@ export const FRIEND_LIMITS = {
   requestsPerHour: 10,
   /** A pending request expires after this long. */
   requestExpiryMs: 14 * DAY_MS,
-  /** After a decline the same person cannot be asked again for this long. */
+  /** After a decline the same person cannot be asked again for this long (server-only record). */
   resendCooldownMs: 7 * DAY_MS,
   /** An accepted request document is kept this long (a cleanup aid; the friend docs are what counts). */
   acceptedKeepMs: DAY_MS,
@@ -49,7 +55,8 @@ export const FRIEND_ERROR_REASONS = [
 ] as const;
 export type FriendErrorReason = (typeof FRIEND_ERROR_REASONS)[number];
 
-export const friendRequestStatusSchema = z.enum(['pending', 'accepted', 'declined']);
+/** A stored request is only ever `pending` or `accepted`: a decline is recorded elsewhere. */
+export const friendRequestStatusSchema = z.enum(['pending', 'accepted']);
 export type FriendRequestStatus = z.infer<typeof friendRequestStatusSchema>;
 
 /** `users/{uid}/friends/{friendUid}`: what a person sees about a friend. Written only by Functions. */
@@ -64,20 +71,45 @@ export type FriendWrite = WriteDoc<Friend>;
 
 /**
  * `friendRequests/{id}`. Written only by Functions; the sender and the recipient read it.
- * `expiresAt` is the TTL field: when pending, 14 days after `createdAt`; when declined, the end of the
- * resend cooldown; when accepted, a day after the answer.
+ * `expiresAt` is the TTL field: when pending, 14 days after `createdAt` (also after a decline, which the
+ * sender must not be able to see); when accepted, a day after the answer.
  */
 export const friendRequestSchema = z.object({
   fromUid: uidSchema,
   toUid: uidSchema,
   fromName: z.string().max(200),
   fromPhotoURL: z.string().max(2048).nullable(),
+  /** The email the sender typed (they already know it); lets their Sent list say who it went to. */
+  toEmail: z.string().max(320),
   status: friendRequestStatusSchema,
   createdAt: timestampSchema,
   expiresAt: timestampSchema,
 });
 export type FriendRequest = z.infer<typeof friendRequestSchema>;
 export type FriendRequestWrite = WriteDoc<FriendRequest>;
+
+/**
+ * `users/{toUid}/friendRequestStates/{requestId}`: the recipient declined this request. Readable only
+ * by the recipient; `expiresAt` (TTL) is the request's own expiry.
+ */
+export const friendRequestStateSchema = z.object({
+  state: z.literal('declined'),
+  expiresAt: timestampSchema,
+});
+export type FriendRequestState = z.infer<typeof friendRequestStateSchema>;
+export type FriendRequestStateWrite = WriteDoc<FriendRequestState>;
+
+/**
+ * `friendRequestCooldowns/{requestId}`: server-only. After a decline, the sender cannot ask the
+ * recipient again until `expiresAt` (TTL). Never readable by a client.
+ */
+export const friendRequestCooldownSchema = z.object({
+  fromUid: uidSchema,
+  toUid: uidSchema,
+  expiresAt: timestampSchema,
+});
+export type FriendRequestCooldown = z.infer<typeof friendRequestCooldownSchema>;
+export type FriendRequestCooldownWrite = WriteDoc<FriendRequestCooldown>;
 
 /** The document id of the request from one person to another. */
 export const friendRequestId = (fromUid: string, toUid: string): string => `${fromUid}_${toUid}`;

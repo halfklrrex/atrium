@@ -42,6 +42,7 @@ const requestDoc = {
   toUid: B,
   fromName: 'Avery Quinn',
   fromPhotoURL: null,
+  toEmail: 'blake@example.com',
   status: 'pending',
   createdAt: ts,
   expiresAt: ts,
@@ -63,6 +64,15 @@ beforeEach(async () => {
     await setDoc(doc(db, 'users', A, 'friends', B), friendDoc('Blake'));
     await setDoc(doc(db, 'users', B, 'friends', A), friendDoc('Avery'));
     await setDoc(doc(db, 'friendRequests', REQUEST_ID), requestDoc);
+    await setDoc(doc(db, 'users', B, 'friendRequestStates', REQUEST_ID), {
+      state: 'declined',
+      expiresAt: ts,
+    });
+    await setDoc(doc(db, 'friendRequestCooldowns', REQUEST_ID), {
+      fromUid: A,
+      toUid: B,
+      expiresAt: ts,
+    });
   });
 });
 
@@ -144,5 +154,69 @@ describe('friendRequests/{id}', () => {
       await assertFails(updateDoc(doc(db, 'friendRequests', REQUEST_ID), { status: 'declined' }));
       await assertFails(deleteDoc(doc(db, 'friendRequests', REQUEST_ID)));
     }
+  });
+});
+
+describe('users/{uid}/friendRequestStates/{requestId} (the decline marker kept for the recipient)', () => {
+  const stateDoc = { state: 'declined', expiresAt: ts };
+
+  it('lets only the approved recipient read it, by id or as a list', async () => {
+    await assertSucceeds(getDoc(doc(as(B), 'users', B, 'friendRequestStates', REQUEST_ID)));
+    await assertSucceeds(getDocs(collection(as(B), 'users', B, 'friendRequestStates')));
+  });
+
+  it('refuses the sender, a stranger and a signed-out visitor, so a decline cannot be learned', async () => {
+    for (const uid of [A, STRANGER, USERS.owner, USERS.admin]) {
+      await assertFails(getDoc(doc(as(uid), 'users', B, 'friendRequestStates', REQUEST_ID)));
+      await assertFails(getDocs(collection(as(uid), 'users', B, 'friendRequestStates')));
+    }
+    const anon = env.unauthenticatedContext().firestore();
+    await assertFails(getDoc(doc(anon, 'users', B, 'friendRequestStates', REQUEST_ID)));
+  });
+
+  it('refuses a recipient who is not approved', async () => {
+    const pending = as(B, { acct: 'pending' });
+    const blocked = as(B, { acct: 'blocked' });
+    await assertFails(getDoc(doc(pending, 'users', B, 'friendRequestStates', REQUEST_ID)));
+    await assertFails(getDoc(doc(blocked, 'users', B, 'friendRequestStates', REQUEST_ID)));
+  });
+
+  it('refuses every client write, including the recipient and the sender', async () => {
+    for (const uid of [A, B, STRANGER]) {
+      const db = as(uid);
+      await assertFails(setDoc(doc(db, 'users', B, 'friendRequestStates', 'new'), stateDoc));
+      await assertFails(setDoc(doc(db, 'users', uid, 'friendRequestStates', 'new'), stateDoc));
+      await assertFails(
+        updateDoc(doc(db, 'users', B, 'friendRequestStates', REQUEST_ID), { state: 'pending' }),
+      );
+      await assertFails(deleteDoc(doc(db, 'users', B, 'friendRequestStates', REQUEST_ID)));
+    }
+  });
+});
+
+describe('friendRequestCooldowns/{id} (server-only)', () => {
+  it('can be neither read nor written by anyone from a client', async () => {
+    for (const uid of [A, B, STRANGER, USERS.owner, USERS.admin]) {
+      const db = as(uid);
+      await assertFails(getDoc(doc(db, 'friendRequestCooldowns', REQUEST_ID)));
+      await assertFails(getDocs(collection(db, 'friendRequestCooldowns')));
+      await assertFails(
+        setDoc(doc(db, 'friendRequestCooldowns', 'x'), { fromUid: uid, toUid: B, expiresAt: ts }),
+      );
+      await assertFails(updateDoc(doc(db, 'friendRequestCooldowns', REQUEST_ID), { toUid: uid }));
+      await assertFails(deleteDoc(doc(db, 'friendRequestCooldowns', REQUEST_ID)));
+    }
+    const anon = env.unauthenticatedContext().firestore();
+    await assertFails(getDoc(doc(anon, 'friendRequestCooldowns', REQUEST_ID)));
+  });
+});
+
+describe('users/{uid}.friendRequestTimesMs (the hourly request log)', () => {
+  it('cannot be written by its owner, by itself or with a legal field', async () => {
+    const db = as(A);
+    await assertFails(updateDoc(doc(db, 'users', A), { friendRequestTimesMs: [] }));
+    await assertFails(updateDoc(doc(db, 'users', A), { friendRequestTimesMs: [1, 2, 3] }));
+    await assertFails(updateDoc(doc(db, 'users', A), { theme: 'dark', friendRequestTimesMs: [] }));
+    await assertFails(setDoc(doc(db, 'users', A), { friendRequestTimesMs: [] }, { merge: true }));
   });
 });

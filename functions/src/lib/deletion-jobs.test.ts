@@ -140,11 +140,16 @@ describe('an account deletion on a full fixture', () => {
       `users/${B}/friends/${A}`,
       `friendRequests/${A}_${C}`,
       `friendRequests/${B}_${A}`,
+      `users/${A}/friendRequestStates/${B}_${A}`,
+      `users/${C}/friendRequestStates/${A}_${C}`,
+      `friendRequestCooldowns/${B}_${A}`,
+      `friendRequestCooldowns/${A}_${C}`,
     ]) {
       expect(exists(store, path), path).toBe(false);
     }
     expect(exists(store, `users/${B}/friends/${C}`)).toBe(true);
     expect(exists(store, `friendRequests/${B}_${C}`)).toBe(true);
+    expect(exists(store, `friendRequestCooldowns/${B}_${C}`)).toBe(true);
 
     // Personal rows.
     for (const path of [

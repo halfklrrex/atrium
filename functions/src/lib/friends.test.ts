@@ -47,6 +47,8 @@ class FakeStore implements FriendsStore {
   accounts = new Map<string, FriendAccount>(); // by uid; only approved accounts are listed here
   emails = new Map<string, string>(); // email -> uid (approved only)
   requests = new Map<string, RequestDoc>();
+  declined = new Map<string, number>(); // recipient marker `${toUid}/${requestId}` -> expiry
+  cooldowns = new Map<string, number>(); // server-only: requestId -> end of the cooldown
   friends = new Map<string, { profile: FriendProfile; sinceMs: number }>(); // `${uid}/${friend}`
   claims = new Map<string, number[]>();
   notified: RequestDoc[] = [];
@@ -122,14 +124,35 @@ class FakeStore implements FriendsStore {
         readOnly();
         return Promise.resolve(Math.min(this.friendCount(uid), limit));
       },
-      setRequest: (doc) => write(() => this.requests.set(doc.id, { ...doc })),
+      isDeclined: (toUid, requestId) => {
+        readOnly();
+        return Promise.resolve(this.declined.has(`${toUid}/${requestId}`));
+      },
+      getCooldownUntil: (requestId) => {
+        readOnly();
+        return Promise.resolve(this.cooldowns.get(requestId) ?? null);
+      },
+      setRequest: (doc) =>
+        write(() => {
+          this.requests.set(doc.id, { ...doc });
+          this.declined.delete(`${doc.toUid}/${doc.id}`);
+        }),
+      recordDecline: (r, cooldownUntilMs) =>
+        write(() => {
+          this.declined.set(`${r.toUid}/${r.id}`, r.expiresAtMs);
+          this.cooldowns.set(r.id, cooldownUntilMs);
+        }),
       closeRequest: (id, status, expiresAtMs) =>
         write(() => {
           const r = this.requests.get(id);
           if (!r) throw new Error('closing a request that does not exist');
           this.requests.set(id, { ...r, status, expiresAtMs });
         }),
-      deleteRequest: (id) => write(() => this.requests.delete(id)),
+      deleteRequest: (r) =>
+        write(() => {
+          this.requests.delete(r.id);
+          this.declined.delete(`${r.toUid}/${r.id}`);
+        }),
       setFriend: (uid, friendUid, p, sinceMs) =>
         write(() => this.friends.set(`${uid}/${friendUid}`, { profile: p, sinceMs })),
       deleteFriend: (uid, friendUid) => write(() => this.friends.delete(`${uid}/${friendUid}`)),
@@ -189,6 +212,7 @@ describe('sendFriendRequest: one answer for every email', () => {
       fromUid: AVERY,
       toUid: BLAKE,
       fromName: 'Avery Quinn',
+      toEmail: 'blake@example.com',
       status: 'pending',
       createdAtMs: NOW,
       expiresAtMs: NOW + 14 * DAY,
@@ -267,18 +291,19 @@ describe('sendFriendRequest: one answer for every email', () => {
     expect(s.notified).toHaveLength(1); // no new bell for an accept
   });
 
-  it('keeps a declined request out for 7 days and allows a new one after that', async () => {
+  it('keeps a declined request out for 7 days (cancel does not skip it) and allows a new one after that', async () => {
     const s = world();
     await send(s, avery, 'blake@example.com');
+    const id = friendRequestId(AVERY, BLAKE);
+    const before = { ...s.requests.get(id)! };
     await respondFriendRequest(
       s,
       actor(BLAKE, 'Blake Rivera', 'blake@example.com'),
-      {
-        requestId: friendRequestId(AVERY, BLAKE),
-        accept: false,
-      },
+      { requestId: id, accept: false },
       NOW + DAY,
     );
+    // The sender still sees the very same request.
+    expect(s.requests.get(id)).toEqual(before);
     // Inside the cooldown: nothing new, same answer.
     expect(
       await sendFriendRequest(s, avery, 'blake@example.com', {
@@ -286,17 +311,56 @@ describe('sendFriendRequest: one answer for every email', () => {
         now: () => NOW + 3 * DAY,
       }),
     ).toEqual({ ok: true });
-    expect(s.requests.get(friendRequestId(AVERY, BLAKE))?.status).toBe('declined');
+    expect(s.requests.get(id)).toEqual(before);
     expect(s.notified).toHaveLength(1);
-    // After the cooldown: a fresh pending request and a new bell.
+    // Taking the request back does not shorten the cooldown.
+    await cancelFriendRequest(s, avery, id);
+    await sendFriendRequest(s, avery, 'blake@example.com', {
+      ...clock(),
+      now: () => NOW + 4 * DAY,
+    });
+    expect(s.requests.has(id)).toBe(false);
+    expect(s.notified).toHaveLength(1);
+    // After the cooldown: a fresh pending request, a new bell and no stale decline marker.
     await sendFriendRequest(s, avery, 'blake@example.com', {
       ...clock(),
       now: () => NOW + 9 * DAY,
     });
-    const again = s.requests.get(friendRequestId(AVERY, BLAKE));
+    const again = s.requests.get(id);
     expect(again?.status).toBe('pending');
     expect(again?.createdAtMs).toBe(NOW + 9 * DAY);
+    expect(s.declined.has(`${BLAKE}/${id}`)).toBe(false);
     expect(s.notified).toHaveLength(2);
+  });
+
+  it('a declined request that expired can be asked again once the cooldown is over', async () => {
+    const s = world();
+    await send(s, avery, 'blake@example.com');
+    const id = friendRequestId(AVERY, BLAKE);
+    await respondFriendRequest(s, blake, { requestId: id, accept: false }, NOW + DAY);
+    // Day 8: the cooldown is over but the old request still looks pending to the sender.
+    await sendFriendRequest(s, avery, 'blake@example.com', {
+      ...clock(),
+      now: () => NOW + 8 * DAY,
+    });
+    expect(s.requests.get(id)?.createdAtMs).toBe(NOW);
+    // Day 15: it expired, so a new one is stored and the recipient sees it again.
+    await sendFriendRequest(s, avery, 'blake@example.com', {
+      ...clock(),
+      now: () => NOW + 15 * DAY,
+    });
+    expect(s.requests.get(id)?.createdAtMs).toBe(NOW + 15 * DAY);
+    expect(s.declined.has(`${BLAKE}/${id}`)).toBe(false);
+  });
+
+  it('asking someone whose request you declined is a new request, not an accept', async () => {
+    const s = world();
+    await send(s, blake, 'avery@example.com');
+    const incoming = friendRequestId(BLAKE, AVERY);
+    await respondFriendRequest(s, avery, { requestId: incoming, accept: false }, NOW + 1000);
+    await send(s, avery, 'blake@example.com');
+    expect(s.friends.size).toBe(0);
+    expect(s.requests.get(friendRequestId(AVERY, BLAKE))?.status).toBe('pending');
   });
 
   it('replaces a request that expired without an answer', async () => {
@@ -354,6 +418,7 @@ describe('sendFriendRequest: limits depend on the caller alone', () => {
         toUid: `x${i}`,
         fromName: 'Avery Quinn',
         fromPhotoURL: null,
+        toEmail: 'x@example.com',
         status: 'pending',
         createdAtMs: NOW,
         expiresAtMs: NOW + DAY,
@@ -375,6 +440,7 @@ describe('sendFriendRequest: limits depend on the caller alone', () => {
         toUid: `x${i}`,
         fromName: 'Avery Quinn',
         fromPhotoURL: null,
+        toEmail: 'x@example.com',
         status: 'pending',
         createdAtMs: NOW - 20 * DAY,
         expiresAtMs: NOW - 6 * DAY,
@@ -442,17 +508,31 @@ describe('respondFriendRequest', () => {
     });
   });
 
-  it('decline is silent: no friend docs, a 7 day cooldown, nothing notified', async () => {
+  it('decline is silent: the request stays exactly as the sender sees it, the decline is recorded elsewhere', async () => {
     const s = world();
     const id = await pendingFrom(s);
+    const before = { ...s.requests.get(id)! };
     const out = await respondFriendRequest(s, blake, { requestId: id, accept: false }, NOW + 1000);
     expect(out).toEqual({ status: 'declined' });
     expect(s.friends.size).toBe(0);
-    expect(s.requests.get(id)).toMatchObject({
-      status: 'declined',
-      expiresAtMs: NOW + 1000 + 7 * DAY,
-    });
+    expect(s.requests.get(id)).toEqual(before);
+    expect(s.requests.get(id)?.status).toBe('pending');
+    // The recipient's marker lives until the request expires; the cooldown is 7 days from now.
+    expect(s.declined.get(`${BLAKE}/${id}`)).toBe(before.expiresAtMs);
+    expect(s.cooldowns.get(id)).toBe(NOW + 1000 + 7 * DAY);
     expect(s.notified).toHaveLength(1); // only the original request bell
+  });
+
+  it('a declined request cannot be answered again, either way', async () => {
+    const s = world();
+    const id = await pendingFrom(s);
+    await respondFriendRequest(s, blake, { requestId: id, accept: false }, NOW + 1000);
+    for (const accept of [true, false]) {
+      expect(
+        await code(respondFriendRequest(s, blake, { requestId: id, accept }, NOW + 2000)),
+      ).toEqual({ code: 'not-found', reason: 'friend-request-closed' });
+    }
+    expect(s.friends.size).toBe(0);
   });
 
   it('only the recipient can answer; a stranger and a missing request get the same error', async () => {
@@ -526,7 +606,8 @@ describe('respondFriendRequest', () => {
       toUid: AVERY,
       fromName: 'Blake Rivera',
       fromPhotoURL: null,
-      status: 'declined',
+      toEmail: 'x@example.com',
+      status: 'pending',
       createdAtMs: NOW,
       expiresAtMs: NOW + DAY,
     });
@@ -553,12 +634,14 @@ describe('cancelFriendRequest', () => {
     expect(s.requests.get(id)?.status).toBe('pending');
   });
 
-  it('keeps a declined request, so its cooldown stays', async () => {
+  it('keeps the cooldown after a decline, and drops the recipient marker with the request', async () => {
     const s = world();
     const id = await pendingFrom(s);
     await respondFriendRequest(s, blake, { requestId: id, accept: false }, NOW + 1000);
     expect(await cancelFriendRequest(s, avery, id)).toEqual({ ok: true });
-    expect(s.requests.get(id)?.status).toBe('declined');
+    expect(s.requests.has(id)).toBe(false);
+    expect(s.declined.has(`${BLAKE}/${id}`)).toBe(false);
+    expect(s.cooldowns.get(id)).toBe(NOW + 1000 + 7 * DAY);
   });
 });
 
