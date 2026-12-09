@@ -83,6 +83,8 @@ class FakeStore implements IdentityStore {
   users = new Map<string, IdentityOverride>();
   changeLog = new Map<string, number[]>();
   objects = new Map<string, Uint8Array>();
+  failWrite = false;
+  failCleanup = false;
   synced: Actor[] = [];
   failSync = false;
   log: string[] = [];
@@ -99,27 +101,38 @@ class FakeStore implements IdentityStore {
     this.changeLog.set(uid, [...recent, nowMs]);
     return Promise.resolve(true);
   }
-  putAvatar(uid: string, bytes: Uint8Array) {
-    this.log.push(`put:${uid}`);
-    this.objects.set(uid, bytes);
+  getPhotoVersion(uid: string) {
+    return Promise.resolve(this.users.get(uid)?.photoVersion ?? null);
+  }
+  putAvatar(uid: string, version: number, bytes: Uint8Array) {
+    this.log.push(`put:${uid}/${version}`);
+    this.objects.set(`${uid}/${version}`, bytes);
     return Promise.resolve();
   }
-  deleteAvatar(uid: string) {
-    this.log.push(`delete:${uid}`);
-    this.objects.delete(uid);
+  deleteAvatarVersion(uid: string, version: number) {
+    this.log.push(`delete:${uid}/${version}`);
+    this.objects.delete(`${uid}/${version}`);
+    return Promise.resolve();
+  }
+  deleteAvatarsExcept(uid: string, keepVersion: number | null) {
+    this.log.push(`prune:${uid}:${keepVersion}`);
+    if (this.failCleanup) return Promise.reject(new Error('storage down'));
+    for (const key of [...this.objects.keys()]) {
+      if (key.startsWith(`${uid}/`) && key !== `${uid}/${keepVersion}`) this.objects.delete(key);
+    }
     return Promise.resolve();
   }
   writeIdentity(
     uid: string,
-    change: { name?: string | null; picture?: 'set' | 'remove' },
-    nowMs: number,
+    change: { name?: string | null; picture?: { version: number } | 'remove' },
   ) {
     this.log.push(`write:${uid}`);
+    if (this.failWrite) return Promise.reject(new Error('firestore down'));
     const cur = this.users.get(uid) ?? { displayNameOverride: null, photoVersion: null };
     const next = { ...cur };
     if (change.name !== undefined) next.displayNameOverride = change.name;
-    if (change.picture === 'set') next.photoVersion = Math.max((cur.photoVersion ?? 0) + 1, nowMs);
     if (change.picture === 'remove') next.photoVersion = null;
+    else if (change.picture) next.photoVersion = change.picture.version;
     this.users.set(uid, next);
     return Promise.resolve(next);
   }
@@ -172,10 +185,10 @@ describe('updateIdentity', () => {
   it('stores the picture before moving the version and returns the versioned URL', async () => {
     const store = new FakeStore();
     const out = await updateIdentity(store, caller(), req({ picture: picture() }), NOW);
-    expect(store.log.slice(0, 2)).toEqual(['put:uid-avery', 'write:uid-avery']);
+    expect(store.log.slice(0, 2)).toEqual([`put:uid-avery/${NOW}`, 'write:uid-avery']);
     expect(out.photoVersion).toBe(NOW);
     expect(out.photoURL).toBe(avatarUrl('uid-avery', NOW));
-    expect(store.objects.has('uid-avery')).toBe(true);
+    expect([...store.objects.keys()]).toEqual([`uid-avery/${NOW}`]);
   });
 
   it('a later picture gets a higher version than the earlier one, even after a removal', async () => {
@@ -184,6 +197,42 @@ describe('updateIdentity', () => {
     await updateIdentity(store, caller(), req({ picture: null }), NOW + 1);
     const again = await updateIdentity(store, caller(), req({ picture: picture() }), NOW + 2);
     expect(again.photoVersion).toBeGreaterThan(first.photoVersion ?? 0);
+  });
+
+  it('a new picture is a new object: the old one is deleted only after the version moved', async () => {
+    const store = new FakeStore();
+    await updateIdentity(store, caller(), req({ picture: picture() }), NOW);
+    store.log.length = 0;
+    const out = await updateIdentity(store, caller(), req({ picture: picture() }), NOW + 5);
+    expect(out.photoVersion).toBe(NOW + 5);
+    expect(store.log).toEqual([
+      `put:uid-avery/${NOW + 5}`,
+      'write:uid-avery',
+      `prune:uid-avery:${NOW + 5}`,
+      'sync:uid-avery',
+    ]);
+    expect([...store.objects.keys()]).toEqual([`uid-avery/${NOW + 5}`]);
+  });
+
+  it('deletes the object it just wrote when the Firestore write fails, and rethrows', async () => {
+    const store = new FakeStore();
+    await updateIdentity(store, caller(), req({ picture: picture() }), NOW);
+    store.failWrite = true;
+    await expect(
+      updateIdentity(store, caller(), req({ picture: picture() }), NOW + 9),
+    ).rejects.toThrow('firestore down');
+    // The earlier picture stays; nothing from the failed attempt is left.
+    expect([...store.objects.keys()]).toEqual([`uid-avery/${NOW}`]);
+    expect(store.users.get('uid-avery')?.photoVersion).toBe(NOW);
+  });
+
+  it('succeeds when deleting older objects fails (a leftover is never linked to)', async () => {
+    const store = new FakeStore();
+    store.failCleanup = true;
+    const out = await updateIdentity(store, caller(), req({ picture: picture() }), NOW);
+    expect(out.photoVersion).toBe(NOW);
+    const removed = await updateIdentity(store, caller(), req({ picture: null }), NOW + 1);
+    expect(removed.photoVersion).toBeNull();
   });
 
   it('null name and null picture go back to Google and delete the object', async () => {

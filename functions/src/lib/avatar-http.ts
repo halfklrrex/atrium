@@ -1,4 +1,4 @@
-import { IDENTITY_LIMITS } from '@atrium/shared';
+import { IDENTITY_LIMITS, isSafeUid } from '@atrium/shared';
 import { isValidAvatar } from './identity';
 
 /**
@@ -15,20 +15,22 @@ export interface AvatarRequest {
 }
 
 export interface AvatarResponse {
-  status: 200 | 404 | 405;
+  status: 200 | 404 | 405 | 503;
   headers: Record<string, string>;
   body: Uint8Array | null;
 }
 
 export interface AvatarStore {
-  /** The bytes of `avatars/{uid}.webp`, or null when there is none. */
-  getAvatar(uid: string): Promise<Uint8Array | null>;
+  /**
+   * The bytes of `avatars/{uid}/{version}.webp`, or null when there is no such object. Any other
+   * failure (Storage down, permissions) must throw, so it is not mistaken for "missing".
+   */
+  getAvatar(uid: string, version: string): Promise<Uint8Array | null>;
 }
 
-/** Firebase uids are at most 128 characters of letters, digits, `_` and `-`. */
-const UID = /^[A-Za-z0-9_-]{1,128}$/;
 const PATH = /^\/avatar\/([^/]+)\/?$/;
-const VERSION = /^[0-9]{1,16}$/;
+/** A plain positive integer without leading zeros (`photoVersion` is a millisecond timestamp). */
+const VERSION = /^[1-9][0-9]{0,15}$/;
 
 /** Headers on every answer: the picture is a plain image, never a page. */
 const SAFE_HEADERS = {
@@ -37,7 +39,14 @@ const SAFE_HEADERS = {
   'Cross-Origin-Resource-Policy': 'cross-origin',
 } as const;
 
-const notFound = (status: 404 | 405 = 404): AvatarResponse => ({
+const MESSAGES = {
+  404: 'Not found.',
+  405: 'Method not allowed.',
+  503: 'Temporarily unavailable.',
+} as const;
+
+/** An error answer. It is never cached: a missing or failed picture can be fine a moment later. */
+export const avatarError = (status: 404 | 405 | 503 = 404): AvatarResponse => ({
   status,
   headers: {
     ...SAFE_HEADERS,
@@ -45,7 +54,7 @@ const notFound = (status: 404 | 405 = 404): AvatarResponse => ({
     'Content-Type': 'text/plain; charset=utf-8',
     ...(status === 405 ? { Allow: 'GET, HEAD' } : {}),
   },
-  body: new TextEncoder().encode(status === 405 ? 'Method not allowed.' : 'Not found.'),
+  body: new TextEncoder().encode(MESSAGES[status]),
 });
 
 /** The `v` query parameter when it is a plain non-negative integer; otherwise null. */
@@ -54,17 +63,29 @@ function versionOf(query: string): string | null {
   return values.length === 1 && VERSION.test(values[0] ?? '') ? (values[0] as string) : null;
 }
 
+/**
+ * Serves only the object named by `?v=`. 404 (no-store) for anything invalid or genuinely missing;
+ * 503 (no-store) when Storage fails unexpectedly, so a hiccup is never cached as "no picture".
+ */
 export async function serveAvatar(
   store: AvatarStore,
   request: AvatarRequest,
+  onError: (error: unknown) => void = () => undefined,
 ): Promise<AvatarResponse> {
-  if (request.method !== 'GET' && request.method !== 'HEAD') return notFound(405);
+  if (request.method !== 'GET' && request.method !== 'HEAD') return avatarError(405);
   const uid = PATH.exec(request.path)?.[1];
+  const version = versionOf(request.query);
   // A URL without a version could be cached forever with stale bytes, so it is not served.
-  if (!uid || !UID.test(uid) || versionOf(request.query) === null) return notFound();
-  const bytes = await store.getAvatar(uid);
+  if (!uid || !isSafeUid(uid) || version === null) return avatarError(404);
+  let bytes: Uint8Array | null;
+  try {
+    bytes = await store.getAvatar(uid, version);
+  } catch (error) {
+    onError(error);
+    return avatarError(503);
+  }
   // Never serve anything but a 256 x 256 WebP, even if the object were replaced by something else.
-  if (!bytes || !isValidAvatar(bytes)) return notFound();
+  if (!bytes || !isValidAvatar(bytes)) return avatarError(404);
   return {
     status: 200,
     headers: {

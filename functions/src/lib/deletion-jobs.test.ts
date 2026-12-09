@@ -520,9 +520,9 @@ describe('access cleanup never deletes what another explicit member can still se
     }
   });
 
-  it("deletes the person's picture object before the user tree, and only theirs", async () => {
+  it("deletes the person's picture objects (by prefix) before the user tree, and only theirs", async () => {
     const store = await cleanRun();
-    const avatar = store.log.indexOf(`destroy:storage:avatars/${A}.webp`);
+    const avatar = store.log.indexOf(`destroy:storage:avatars/${A}/`);
     const tree = store.log.indexOf(`destroy:users/${A}`);
     expect(avatar).toBeGreaterThanOrEqual(0);
     expect(avatar).toBeLessThan(tree);

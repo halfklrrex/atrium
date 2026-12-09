@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   IDENTITY_LIMITS,
   avatarStoragePath,
+  avatarStoragePrefix,
+  isSafeUid,
   avatarUrl,
   effectivePhotoUrl,
   identityNameSchema,
@@ -76,7 +78,8 @@ describe('updateMyIdentityRequestSchema', () => {
 
 describe('avatar helpers', () => {
   it('builds the storage path and the versioned public URL', () => {
-    expect(avatarStoragePath('u1')).toBe('avatars/u1.webp');
+    expect(avatarStoragePath('u1', 7)).toBe('avatars/u1/7.webp');
+    expect(avatarStoragePrefix('u1')).toBe('avatars/u1/');
     expect(avatarUrl('u1', 3)).toBe('https://atrium-workboards.web.app/avatar/u1?v=3');
   });
   it('reads the override fields defensively', () => {
@@ -99,5 +102,27 @@ describe('avatar helpers', () => {
     expect(effectivePhotoUrl('u1', { displayNameOverride: null, photoVersion: 0 }, google)).toBe(
       avatarUrl('u1', 0),
     );
+  });
+});
+
+describe('isSafeUid', () => {
+  it('accepts plain uids and refuses anything that could change a Storage path', () => {
+    expect(isSafeUid('abc_DEF-123')).toBe(true);
+    expect(isSafeUid('a'.repeat(128))).toBe(true);
+    for (const bad of [
+      '',
+      'a'.repeat(129),
+      '../x',
+      'a/b',
+      'a b',
+      'a.b',
+      'a\nb',
+      'é',
+      7,
+      null,
+      undefined,
+    ]) {
+      expect(isSafeUid(bad), String(bad)).toBe(false);
+    }
   });
 });
