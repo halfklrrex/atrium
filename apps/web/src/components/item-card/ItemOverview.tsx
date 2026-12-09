@@ -9,6 +9,7 @@ import {
 } from '@vibe/icons';
 import { Suspense, lazy, useCallback, useMemo, useState } from 'react';
 import { useAuth } from '../../auth/auth-context';
+import { useMyIdentity } from '../../data/my-identity';
 import { itemWrites, type BoardDoc, type ItemDoc, type ItemUpdateDoc } from '../../data';
 import { authorLabel } from '../../lib/automation-actor';
 import { formatRelativeShort } from '../../lib/format';
@@ -63,6 +64,7 @@ export function ItemOverview({
   onOpenUpdates,
 }: ItemOverviewProps) {
   const { user } = useAuth();
+  const identity = useMyIdentity();
   const [expanded, setExpanded] = useState(false);
   const subs = useMemo(
     () => subitemSummary(items, item.id, subColumns),
@@ -169,8 +171,8 @@ export function ItemOverview({
           >
             <UserAvatar
               uid={user.uid}
-              name={user.displayName ?? undefined}
-              photoURL={user.photoURL}
+              name={identity.name}
+              photoURL={identity.photoURL}
               size="small"
             />
             <span className={styles.composerStubText}>Write an update…</span>

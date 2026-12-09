@@ -3,6 +3,7 @@ import { Delete, Edit, ThumbsUp } from '@vibe/icons';
 import classNames from 'classnames';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../auth/auth-context';
+import { useMyIdentity } from '../../data/my-identity';
 import {
   createReply,
   deleteReply,
@@ -44,6 +45,7 @@ export function UpdateReplies({
   canManage = false,
 }: UpdateRepliesProps) {
   const { user } = useAuth();
+  const identity = useMyIdentity();
   const uid = user?.uid ?? '';
   const { data: replies, loading } = useUpdateReplies(boardId, itemId, updateId);
   // The editor is only created once the reply box is opened, so a long thread has no stray editors.
@@ -64,8 +66,8 @@ export function UpdateReplies({
       itemId,
       updateId,
       authorId: uid,
-      authorName: user?.displayName ?? user?.email ?? undefined,
-      authorPhotoUrl: user?.photoURL ?? null,
+      authorName: identity.name,
+      authorPhotoUrl: identity.photoURL,
       content: body.content,
       contentDoc: body.contentDoc,
       mentions: body.mentions,

@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { useAuth } from '../../auth/auth-context';
+import { useMyIdentity } from '../../data/my-identity';
 import { createUpdate } from '../../data/updates';
 import type { UpdateBody } from './update-doc';
 
@@ -7,8 +8,10 @@ import type { UpdateBody } from './update-doc';
 export function usePostUpdate(boardId: string, itemId: string) {
   const { user } = useAuth();
   const uid = user?.uid ?? '';
-  const displayName = user?.displayName ?? user?.email ?? undefined;
-  const photoURL = user?.photoURL ?? null;
+  // The name and picture the person chose in Settings, else the Google ones.
+  const identity = useMyIdentity();
+  const displayName = user ? identity.name : undefined;
+  const photoURL = user ? identity.photoURL : null;
   return useCallback(
     async (body: UpdateBody): Promise<string | void> => {
       if (!uid) return;
