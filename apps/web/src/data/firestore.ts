@@ -22,6 +22,9 @@ import {
   type CreateWorkspaceInput,
   type EntityState,
   type Favorite,
+  type Friend,
+  type FriendRequest,
+  type FriendRequestState,
   type Folder,
   type FolderInput,
   type Item,
@@ -75,6 +78,9 @@ import type {
   BoardViewDoc,
   FavoriteDoc,
   FolderDoc,
+  FriendDoc,
+  FriendRequestDoc,
+  FriendRequestStateDoc,
   ItemDoc,
   InviteDoc,
   ItemUpdateDoc,
@@ -120,6 +126,9 @@ const favoriteConverter = converter<Favorite>();
 const recentConverter = converter<Recent>();
 const notificationConverter = converter<Notification>();
 const mcpGrantConverter = converter<McpGrant>();
+const friendConverter = converter<Friend>();
+const friendRequestConverter = converter<FriendRequest>();
+const friendRequestStateConverter = converter<FriendRequestState>();
 const apiTokenConverter = converter<ApiToken>();
 const calendarFeedConverter = converter<CalendarFeed>();
 const webhookConverter = converter<Webhook>();
@@ -144,6 +153,9 @@ const COLLECTIONS = {
   recents: 'recents',
   notifications: 'notifications',
   mcpGrants: 'mcpGrants',
+  friends: 'friends',
+  friendRequests: 'friendRequests',
+  friendRequestStates: 'friendRequestStates',
   apiTokens: 'apiTokens',
   calendarFeeds: 'calendarFeeds',
 } as const;
@@ -175,6 +187,20 @@ export const refs = {
   /** Connected apps (OPS4). Written only by Cloud Functions; the owner reads their own. */
   mcpGrants: (uid: string): CollectionReference<McpGrantDoc> =>
     collection(db, COLLECTIONS.users, uid, COLLECTIONS.mcpGrants).withConverter(mcpGrantConverter),
+
+  /** Friends (FRIENDS-1). Written only by Cloud Functions; the owner reads their own. */
+  friends: (uid: string): CollectionReference<FriendDoc> =>
+    collection(db, COLLECTIONS.users, uid, COLLECTIONS.friends).withConverter(friendConverter),
+
+  /** Friend requests (FRIENDS-1). Written only by Cloud Functions; the sender and recipient read them. */
+  friendRequests: (): CollectionReference<FriendRequestDoc> =>
+    collection(db, COLLECTIONS.friendRequests).withConverter(friendRequestConverter),
+
+  /** The requests the person declined (FRIENDS-1). Written only by Cloud Functions; only they read them. */
+  friendRequestStates: (uid: string): CollectionReference<FriendRequestStateDoc> =>
+    collection(db, COLLECTIONS.users, uid, COLLECTIONS.friendRequestStates).withConverter(
+      friendRequestStateConverter,
+    ),
 
   /** Personal access tokens (P8). Written only by Cloud Functions; the owner reads their own. */
   apiTokens: (uid: string): CollectionReference<ApiTokenDoc> =>
@@ -312,6 +338,14 @@ export const plainRefs = {
 export const MY_WORK_TEAM_QUERY_CAP = 30;
 
 export const queries = {
+  /** Requests the person sent (FRIENDS-1). The query filters on the caller, as the rules require. */
+  friendRequestsSent: (uid: string): Query<FriendRequestDoc> =>
+    query(refs.friendRequests(), where('fromUid', '==', uid)),
+
+  /** Requests sent to the person (FRIENDS-1). */
+  friendRequestsReceived: (uid: string): Query<FriendRequestDoc> =>
+    query(refs.friendRequests(), where('toUid', '==', uid)),
+
   /** The person's connected apps that are still live (OPS4). */
   liveMcpGrants: (uid: string): Query<McpGrantDoc> =>
     query(refs.mcpGrants(uid), where('revokedAt', '==', null)),

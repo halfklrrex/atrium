@@ -5,6 +5,7 @@ import { showToast } from '../../components/toast-store';
 import { useMyUserDoc, userWrites } from '../../data/user-settings';
 import { profileCalls } from '../../lib/callables';
 import { AboutYouCard } from './AboutYouCard';
+import { FriendsCard } from './FriendsCard';
 import { IdentityCard } from './IdentityCard';
 import { writeFromProfile } from './profile-form';
 import styles from './Settings.module.css';
@@ -53,6 +54,8 @@ export function ProfileTab() {
   return (
     <>
       <IdentityCard />
+
+      <FriendsCard />
 
       <AboutYouCard saved={doc?.profile} />
 

@@ -8,6 +8,9 @@ import type {
   DocBody,
   DocMeta,
   Favorite,
+  Friend,
+  FriendRequest,
+  FriendRequestState,
   Folder,
   IncomingHook,
   Item,
@@ -48,6 +51,12 @@ export type FavoriteDoc = WithId<Favorite>;
 export type RecentDoc = WithId<Recent>;
 export type NotificationDoc = WithId<Notification>;
 export type McpGrantDoc = WithId<McpGrant>;
+/** `users/{uid}/friends/{friendUid}`: the friend's uid is the document id (FRIENDS-1). */
+export type FriendDoc = WithId<Friend>;
+/** `friendRequests/{fromUid}_{toUid}` (FRIENDS-1). A decline never changes it. */
+export type FriendRequestDoc = WithId<FriendRequest>;
+/** `users/{uid}/friendRequestStates/{requestId}`: the recipient declined that request. */
+export type FriendRequestStateDoc = WithId<FriendRequestState>;
 /** `users/{uid}/apiTokens/{id}`: a personal access token's metadata (P8). The token itself is never stored. */
 export type ApiTokenDoc = WithId<ApiToken>;
 /** `users/{uid}/calendarFeeds/{id}`: a calendar subscription feed (CAL-1). No secret and no URL. */
