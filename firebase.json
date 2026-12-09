@@ -32,7 +32,7 @@
       ],
       "headers": [
         {
-          "source": "**",
+          "regex": "^/($|[^a].*|a($|[^v].*)|av($|[^a].*)|ava($|[^t].*)|avat($|[^a].*)|avata($|[^r].*)|avatar($|[^/].*))$",
           "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
         },
         {
@@ -50,10 +50,6 @@
         {
           "source": "/api/**",
           "headers": [{ "key": "Cache-Control", "value": "no-store" }]
-        },
-        {
-          "source": "/avatar/**",
-          "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
         },
         {
           "source": "/assets/**",

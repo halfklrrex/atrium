@@ -49,9 +49,14 @@ test('every manifest icon exists with the declared size', () => {
 test('firebase.json serves sw.js and the manifest uncached', () => {
   const config = JSON.parse(readFileSync(resolve(repoRoot, 'firebase.json'), 'utf8'));
   const app = config.hosting.find((h) => h.target === 'app');
+  // The catch-all no-cache rule is a regex (it must leave /avatar/** to the function's own header).
   const headers = (source) =>
     Object.fromEntries(
-      app.headers.find((h) => h.source === source).headers.map((h) => [h.key, h.value]),
+      app.headers
+        .find((h) =>
+          source === '**' ? h.regex && h.regex.startsWith('^/($') : h.source === source,
+        )
+        .headers.map((h) => [h.key, h.value]),
     );
   assert.equal(headers('/sw.js')['Cache-Control'], 'no-cache');
   assert.equal(headers('/sw.js')['Service-Worker-Allowed'], '/');
