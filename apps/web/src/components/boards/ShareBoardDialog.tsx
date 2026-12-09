@@ -23,9 +23,11 @@ import { Close } from '@vibe/icons';
 import { useMemo, useState } from 'react';
 import { useAuth } from '../../auth/auth-context';
 import { useBoard, useWorkspace } from '../../data';
+import { useFriends } from '../../data/friends';
 import { UNKNOWN_PERSON_NAME, useWorkspaceMembers } from '../../data/members-store';
 import { boardSharingCalls, describeCallableError } from '../../lib/callables';
 import { useUiStore } from '../AppShell/ui-store';
+import { FriendPickList } from '../friends/FriendPickList';
 import { ROLE_LABEL } from '../membership/roles';
 import { showToast } from '../toast-store';
 import { UserAvatar } from '../UserAvatar';
@@ -65,6 +67,7 @@ export function ShareBoardDialog({ boardId, onClose }: { boardId: string; onClos
   const { data: board } = useBoard(boardId);
   const { data: workspace } = useWorkspace(board?.workspaceId);
   const { members } = useWorkspaceMembers(board?.workspaceId);
+  const { data: friends } = useFriends(uid);
   const [pendingKind, setPendingKind] = useState<BoardKind | null>(null);
   const [query, setQuery] = useState('');
   const [showImplicit, setShowImplicit] = useState(false);
@@ -141,6 +144,18 @@ export function ShareBoardDialog({ boardId, onClose }: { boardId: string; onClos
         (p.name.toLowerCase().includes(needle) || p.email.toLowerCase().includes(needle)),
     )
     .sort((a, b) => a.name.localeCompare(b.name));
+
+  // Friends who are in this workspace but not on the board: one click adds them as people are added
+  // above. Friends outside the workspace are invited from the workspace's Members dialog.
+  const friendPicks = friends
+    .filter((f) => workspace.memberIds.includes(f.id) && !(f.id in board.access))
+    .map((f) => ({
+      uid: f.id,
+      name: f.displayName,
+      email: f.email,
+      photoURL: f.photoURL,
+      done: false,
+    }));
 
   const losing = membersLosingAccess(board, workspace, uid);
   const pendingLabel = BOARD_KIND_OPTIONS.find((o) => o.value === pendingKind)?.label.toLowerCase();
@@ -248,6 +263,17 @@ export function ShareBoardDialog({ boardId, onClose }: { boardId: string; onClos
                     </p>
                   )
                 ) : null}
+                <FriendPickList
+                  title="Friends not on this board"
+                  friends={friendPicks}
+                  actionLabel="Add"
+                  doneLabel="Added"
+                  busy={busy}
+                  onAction={(friend) => {
+                    const person = personOf(friend.uid);
+                    void setAccess(person, defaultAddRole(person.workspaceRole));
+                  }}
+                />
                 {isWorkspaceAdmin ? (
                   <Button
                     kind="tertiary"

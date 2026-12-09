@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   teamRemove: vi.fn(),
   roles: {} as Record<string, string>,
   invites: [] as unknown[],
+  friends: [] as unknown[],
   calls: {
     createInvite: vi.fn(),
     revokeInvite: vi.fn(),
@@ -34,6 +35,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../lib/firebase', () => ({ db: {} }));
+vi.mock('../../data/friends', () => ({
+  useFriends: () => ({ data: mocks.friends, loading: false, error: null }),
+}));
 vi.mock('../../data/members-source', () => ({ subscribeToMembers: () => () => undefined }));
 vi.mock('../../data/teams-source', () => ({ subscribeToTeams: () => () => undefined }));
 vi.mock('../../data/teams-firestore', () => ({
@@ -135,6 +139,7 @@ function renderDialog(as: string, initialTab?: 'members' | 'invites') {
 beforeEach(() => {
   seedWorkspace();
   mocks.invites = [];
+  mocks.friends = [];
   for (const fn of Object.values(mocks.calls)) fn.mockReset().mockResolvedValue({ ok: true });
 });
 
@@ -339,6 +344,67 @@ describe('MembersDialog', () => {
     await waitFor(() =>
       expect(mocks.calls.revokeInvite).toHaveBeenCalledWith({ workspaceId: 'w1', inviteId: 'i1' }),
     );
+  });
+
+  describe('friends in the Invites tab', () => {
+    const friend = (id: string, name: string, email: string) => ({
+      id,
+      displayName: name,
+      photoURL: null,
+      email,
+      since: ts(),
+    });
+
+    it('lists only friends who are not members yet, and invites one with the normal flow and role', async () => {
+      mocks.calls.createInvite.mockResolvedValue({ inviteId: 'i9', inviteUrl: 'unused' });
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: vi.fn().mockResolvedValue(undefined) },
+        configurable: true,
+      });
+      mocks.friends = [
+        friend('riley', 'Riley Park', 'riley@example.com'),
+        friend('member', 'Sam Rivera', 'member@example.com'), // already a member: hidden
+      ];
+      renderDialog('owner', 'invites');
+      const user = userEvent.setup({ pointerEventsCheck: 0 });
+      const section = screen.getByRole('region', { name: 'Friends not in this workspace' });
+      expect(within(section).getByText('Riley Park')).toBeInTheDocument();
+      expect(within(section).queryByText('Sam Rivera')).toBeNull();
+      await user.click(within(section).getByRole('button', { name: 'Invite Riley Park' }));
+      await waitFor(() =>
+        expect(mocks.calls.createInvite).toHaveBeenCalledWith({
+          workspaceId: 'w1',
+          email: 'riley@example.com',
+          role: 'member',
+        }),
+      );
+    });
+
+    it('shows Invited, not a button, for a friend who already has a pending invite', () => {
+      mocks.friends = [friend('riley', 'Riley Park', 'Riley@example.com')];
+      mocks.invites = [
+        {
+          id: 'i1',
+          email: 'riley@example.com',
+          role: 'viewer',
+          invitedBy: 'owner',
+          invitedByName: 'Avery Quinn',
+          workspaceName: 'Home base',
+          createdAt: ts(),
+          expiresAt: ts(Date.now() + 3 * 24 * 60 * 60 * 1000),
+          status: 'pending',
+        },
+      ];
+      renderDialog('owner', 'invites');
+      const section = screen.getByRole('region', { name: 'Friends not in this workspace' });
+      expect(within(section).getByText('Invited')).toBeInTheDocument();
+      expect(within(section).queryByRole('button')).toBeNull();
+    });
+
+    it('shows no Friends section when there is nobody to invite', () => {
+      renderDialog('owner', 'invites');
+      expect(screen.queryByRole('region', { name: 'Friends not in this workspace' })).toBeNull();
+    });
   });
 
   it('shows the server explanation when a call is refused', async () => {
