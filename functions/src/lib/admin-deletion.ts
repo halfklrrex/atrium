@@ -296,9 +296,9 @@ async function tolerateMissingUser(run: () => Promise<unknown>): Promise<void> {
   }
 }
 
-/** Deletes a Storage prefix (`boards/{id}/`, `docs/{id}/`) after the same guard the trash purge uses. */
+/** Deletes a Storage prefix (`boards/{id}/`, `docs/{id}/`, `avatars/{uid}/`) after a path guard. */
 async function deleteStoragePrefix(prefix: string): Promise<void> {
-  if (!/^(boards|docs)\/[A-Za-z0-9_-]{1,128}\/$/.test(prefix)) {
+  if (!/^(boards|docs|avatars)\/[A-Za-z0-9_-]{1,128}\/$/.test(prefix)) {
     throw new Error('Refusing to delete an unsafe Storage prefix.');
   }
   await getStorage().bucket().deleteFiles({ prefix });
