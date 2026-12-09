@@ -207,7 +207,9 @@
         "users/friends",
         "friendRequests",
         "users/friendRequestStates",
-        "friendRequestCooldowns"
+        "friendRequestCooldowns",
+        "users/sentFriendRequests",
+        "friendRequestJobs"
       ],
       "excluded": "Friends, friend requests and the records of a decline (FRIENDS-1): who may see whom is account-level and sensitive; the person manages them in Settings, and only Functions write them."
     },
