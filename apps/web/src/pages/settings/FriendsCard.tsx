@@ -1,6 +1,6 @@
 import { inviteEmailSchema } from '@atrium/shared';
 import { Button, TextField } from '@vibe/core';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useAuth } from '../../auth/auth-context';
 import { ConfirmDialog } from '../../components/board-table/ConfirmDialog';
 import { describeExpiry } from '../../components/membership/roles';
@@ -25,7 +25,8 @@ export function FriendsCard() {
   const { user } = useAuth();
   const uid = user?.uid;
   const friends = useFriends(uid);
-  const requests = useFriendRequests(uid);
+  const friendEmails = useMemo(() => friends.data.map((f) => f.email), [friends.data]);
+  const requests = useFriendRequests(uid, friendEmails);
 
   const [email, setEmail] = useState('');
   const [sending, setSending] = useState(false);
@@ -194,9 +195,9 @@ export function FriendsCard() {
                   {waiting.map((r) => (
                     <li key={r.id} className={styles.row}>
                       <div className={styles.who}>
-                        <UserAvatar uid={r.toUid} name={r.toEmail || '?'} photoURL={null} />
+                        <UserAvatar uid={r.id} name={r.toEmail} photoURL={null} />
                         <div className={styles.names}>
-                          <span className={styles.name}>{r.toEmail || 'Friend request'}</span>
+                          <span className={styles.name}>{r.toEmail}</span>
                           <span className={styles.meta}>
                             Pending,{' '}
                             {describeExpiry(r.expiresAt.toMillis()).replace(/^Expires/, 'expires')}
@@ -210,11 +211,11 @@ export function FriendsCard() {
                           className={styles.tap}
                           disabled={busyId !== null}
                           loading={busyId === r.id}
-                          aria-label={`Cancel request to ${r.toEmail || 'friend'}`}
+                          aria-label={`Cancel request to ${r.toEmail}`}
                           onClick={() =>
                             void act(
                               r.id,
-                              () => friendCalls.cancel({ requestId: r.id }),
+                              () => friendCalls.cancel({ key: r.id }),
                               'Could not cancel the request.',
                             )
                           }

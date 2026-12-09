@@ -544,8 +544,9 @@ function InvitesTab({
   // Friends who are not in the workspace yet; ones with a pending invite show as "Invited".
   const members = new Set(memberUids);
   const invitedEmails = new Set(invites.map((i) => i.email.toLowerCase()));
+  // A friend with no email address can't be invited by email, so they are not listed at all.
   const friendPicks = friends
-    .filter((f) => !members.has(f.id))
+    .filter((f) => !members.has(f.id) && f.email.trim() !== '')
     .map((f) => ({
       uid: f.id,
       name: f.displayName,

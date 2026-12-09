@@ -11,6 +11,7 @@ import type {
   Friend,
   FriendRequest,
   FriendRequestState,
+  SentFriendRequest,
   Folder,
   IncomingHook,
   Item,
@@ -55,6 +56,8 @@ export type McpGrantDoc = WithId<McpGrant>;
 export type FriendDoc = WithId<Friend>;
 /** `friendRequests/{fromUid}_{toUid}` (FRIENDS-1). A decline never changes it. */
 export type FriendRequestDoc = WithId<FriendRequest>;
+/** `users/{uid}/sentFriendRequests/{sha256(email)}`: the sender's own outbox row; the id is the cancel key. */
+export type SentFriendRequestDoc = WithId<SentFriendRequest>;
 /** `users/{uid}/friendRequestStates/{requestId}`: the recipient declined that request. */
 export type FriendRequestStateDoc = WithId<FriendRequestState>;
 /** `users/{uid}/apiTokens/{id}`: a personal access token's metadata (P8). The token itself is never stored. */
