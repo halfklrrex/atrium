@@ -53,7 +53,7 @@ export const avatarUrl = (uid: string, photoVersion: number): string =>
  * hide text (zero-width spaces, right-to-left overrides). The joiner U+200D and variation selector
  * U+FE0F stay, because emoji such as family and flag sequences need them.
  */
-const HIDDEN_CHARACTER = /(?![\u200D\uFE0F])[\p{Cc}\p{Cf}]/u;
+const HIDDEN_CHARACTER = /(?!\u200D|\uFE0F)[\p{Cc}\p{Cf}]/u;
 /** At least one letter, number or symbol, so a name is never only marks or punctuation. */
 const VISIBLE_CHARACTER = /[\p{L}\p{N}\p{So}]/u;
 
