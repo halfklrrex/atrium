@@ -15,6 +15,7 @@ import {
   LOG_RETENTION_DAYS,
   PRIVACY_ABOUT,
   PRIVACY_CHANGES,
+  PRIVACY_LAST_UPDATED,
   PRIVACY_SECTIONS,
   TRASH_RETENTION_DAYS,
 } from './privacy-content';
@@ -72,6 +73,18 @@ describe('PrivacyPage', () => {
     ]) {
       expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument();
     }
+  });
+
+  it('describes the display name and picture people can set (PROFILE-1)', () => {
+    const text = allText();
+    expect(PRIVACY_LAST_UPDATED).toBe('9 December 2026');
+    expect(text).toContain('The display name and profile picture you set in Settings');
+    expect(text).toContain('can be opened by anyone who has its link, without signing in');
+    expect(text).toContain('can change the name and picture of the AI account only');
+    expect(text).toContain('A picture you set in Atrium is stored with the files in Belgium');
+    expect(text).toContain('Your display name and picture are kept until you reset or remove them');
+    expect(text).toContain('may keep their own copy for up to a year');
+    expect(text).toContain('Google profile photos load from');
   });
 
   it('links to Settings and to the complaint category', () => {
