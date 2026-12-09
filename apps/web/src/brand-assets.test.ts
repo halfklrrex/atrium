@@ -58,8 +58,11 @@ describe('brand icon art', () => {
 describe('firebase.json page caching', () => {
   const config = JSON.parse(readFileSync(resolve(webRoot, '../../firebase.json'), 'utf8'));
   const app = config.hosting.find((h: { target: string }) => h.target === 'app');
-  const rules: { source: string; headers: { key: string; value: string }[] }[] = app.headers;
-  const index = (source: string) => rules.findIndex((r) => r.source === source);
+  const rules: { source?: string; regex?: string; headers: { key: string; value: string }[] }[] =
+    app.headers;
+  // The page rule is a regex (it skips /avatar/, whose function sets its own Cache-Control); '**' names it.
+  const index = (source: string) =>
+    rules.findIndex((r) => (source === '**' ? r.regex?.startsWith('^/($') : r.source === source));
   const cache = (source: string) =>
     rules[index(source)]?.headers.find((h) => h.key === 'Cache-Control')?.value;
 
