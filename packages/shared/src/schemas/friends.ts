@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { idSchema, timestampSchema, uidSchema, type WriteDoc } from './common';
+import { timestampSchema, uidSchema, type WriteDoc } from './common';
+import { isSafeUid } from './identity';
 import { inviteEmailSchema } from './membership';
 
 /**
@@ -81,6 +82,16 @@ export type FriendRequestWrite = WriteDoc<FriendRequest>;
 /** The document id of the request from one person to another. */
 export const friendRequestId = (fromUid: string, toUid: string): string => `${fromUid}_${toUid}`;
 
+/** A uid that is safe as a document id (no `/`), so a crafted id cannot reach another path. */
+export const friendUidSchema = uidSchema.refine(isSafeUid, 'Not a valid account id.');
+
+/** A request id is `{fromUid}_{toUid}`: letters, digits, `_` and `-` only, so it is a safe document id. */
+export const friendRequestIdSchema = z
+  .string()
+  .min(3)
+  .max(257)
+  .regex(/^[A-Za-z0-9_-]+$/, 'Not a valid request id.');
+
 /** `sendFriendRequest({ email })`. */
 export const sendFriendRequestRequestSchema = z.object({ email: inviteEmailSchema }).strict();
 export type SendFriendRequestRequest = z.input<typeof sendFriendRequestRequestSchema>;
@@ -93,7 +104,7 @@ export const sendFriendRequestResultSchema = z.object({ ok: z.literal(true) }).s
 export type SendFriendRequestResult = z.infer<typeof sendFriendRequestResultSchema>;
 
 export const respondFriendRequestRequestSchema = z
-  .object({ requestId: idSchema, accept: z.boolean() })
+  .object({ requestId: friendRequestIdSchema, accept: z.boolean() })
   .strict();
 export type RespondFriendRequestRequest = z.input<typeof respondFriendRequestRequestSchema>;
 
@@ -102,10 +113,12 @@ export const respondFriendRequestResultSchema = z
   .strict();
 export type RespondFriendRequestResult = z.infer<typeof respondFriendRequestResultSchema>;
 
-export const cancelFriendRequestRequestSchema = z.object({ requestId: idSchema }).strict();
+export const cancelFriendRequestRequestSchema = z
+  .object({ requestId: friendRequestIdSchema })
+  .strict();
 export type CancelFriendRequestRequest = z.input<typeof cancelFriendRequestRequestSchema>;
 
-export const removeFriendRequestSchema = z.object({ friendUid: uidSchema }).strict();
+export const removeFriendRequestSchema = z.object({ friendUid: friendUidSchema }).strict();
 export type RemoveFriendRequest = z.input<typeof removeFriendRequestSchema>;
 
 /** Cancel and remove are silent and idempotent: the answer is always this. */

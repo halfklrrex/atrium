@@ -91,5 +91,9 @@ describe('callable schemas', () => {
     expect(cancelFriendRequestRequestSchema.safeParse({ requestId: '' }).success).toBe(false);
     expect(removeFriendRequestSchema.safeParse({ friendUid: 'u1' }).success).toBe(true);
     expect(removeFriendRequestSchema.safeParse({}).success).toBe(false);
+    expect(removeFriendRequestSchema.safeParse({ friendUid: 'a/b' }).success).toBe(false);
+    expect(
+      respondFriendRequestRequestSchema.safeParse({ requestId: 'a/b_c', accept: true }).success,
+    ).toBe(false);
   });
 });

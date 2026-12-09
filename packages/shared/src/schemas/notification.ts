@@ -34,6 +34,8 @@ export const notificationKindSchema = z.enum([
   'inbox_reply',
   /** The board owner: a webhook was switched off after repeated failures (P8). No pref switch. */
   'webhook_disabled',
+  /** The recipient: someone asked to be their friend (FRIENDS-1). Bell only, no pref or push switch. */
+  'friend_request',
 ]);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
 

@@ -7,6 +7,7 @@ import {
   accountStatusSchema,
   apiTokenScopeSchema,
   effectivePhotoUrl,
+  friendRequestStatusSchema,
   identityOverrideOf,
   inboxCategorySchema,
   inboxKindSchema,
@@ -98,6 +99,10 @@ export interface ExportStore {
   listCalendarFeeds(uid: string, limit: number): Promise<RawDoc[]>;
   /** Board names by id (missing boards are absent). */
   getBoardNames(boardIds: string[]): Promise<Record<string, string>>;
+  /** The caller's own `users/{uid}/friends` (FRIENDS-1). */
+  listFriends(uid: string, limit: number): Promise<RawDoc[]>;
+  /** Requests the caller sent or received (`friendRequests` with `fromUid` or `toUid` the caller). */
+  listFriendRequests(uid: string, limit: number): Promise<RawDoc[]>;
 }
 
 export interface ExportCaller {
@@ -245,6 +250,8 @@ export async function buildExport(
     incomingHooks,
     docs,
     calendarFeeds,
+    friends,
+    friendRequests,
   ] = await Promise.all([
     store.getUser(uid),
     store.getAuthRecord(uid),
@@ -264,6 +271,8 @@ export async function buildExport(
     store.listIncomingHooksBy(uid, cap),
     store.listDocsCreatedBy(uid, cap),
     store.listCalendarFeeds(uid, cap),
+    store.listFriends(uid, cap),
+    store.listFriendRequests(uid, cap),
   ]);
 
   const memberDocs = await store.getOwnMemberDocs(
@@ -519,6 +528,29 @@ export async function buildExport(
     ];
   });
 
+  // Friends: the name shown and the date only (never the friend's email or picture).
+  const friendRows = friends.map((f) => ({
+    displayName: textOr(f.data.displayName, 200),
+    since: isoOf(f.data.since),
+  }));
+
+  // Friend requests. Declines are silent: a request the person sent that was declined reads as
+  // pending, and a sent request names nobody (the recipient is not stored on it by name).
+  const friendRequestRows = friendRequests.flatMap((r) => {
+    const status = parsed(friendRequestStatusSchema, r.data.status);
+    if (!status) return [];
+    const sent = r.data.fromUid === uid;
+    return [
+      {
+        direction: sent ? ('sent' as const) : ('received' as const),
+        status: sent && status === 'declined' ? ('pending' as const) : status,
+        fromName: sent ? null : textOr(r.data.fromName, 200),
+        createdAt: isoOf(r.data.createdAt),
+        expiresAt: isoOf(r.data.expiresAt),
+      },
+    ];
+  });
+
   // Notifications: newest first, every stored field, times as ISO strings.
   const allNotifications = notifications.map((n) => deepIso(n.data) as Record<string, unknown>);
   let items = allNotifications.slice(0, maxNotifications);
@@ -546,6 +578,8 @@ export async function buildExport(
     incomingHooks: incomingHookRows,
     docs: docRows,
     calendarFeeds: calendarFeedRows,
+    friends: friendRows,
+    friendRequests: friendRequestRows,
   };
 
   // The 8 MB rule: keep the newest notifications that fit; drop the oldest first.

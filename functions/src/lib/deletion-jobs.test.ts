@@ -134,6 +134,18 @@ describe('an account deletion on a full fixture', () => {
     });
     expect(exists(store, `workspaces/${WS_OTHER}/invites/iToA`)).toBe(false);
 
+    // Friends (FRIENDS-1): both sides of every friendship and every request that names the person
+    // are gone; other people's friendships and requests are untouched.
+    for (const path of [
+      `users/${B}/friends/${A}`,
+      `friendRequests/${A}_${C}`,
+      `friendRequests/${B}_${A}`,
+    ]) {
+      expect(exists(store, path), path).toBe(false);
+    }
+    expect(exists(store, `users/${B}/friends/${C}`)).toBe(true);
+    expect(exists(store, `friendRequests/${B}_${C}`)).toBe(true);
+
     // Personal rows.
     for (const path of [
       'apiTokenIndex/h1',
@@ -537,6 +549,28 @@ describe('access cleanup never deletes what another explicit member can still se
     const docs = store.log.indexOf('destroy:boards/bPrivA');
     expect(storage).toBeGreaterThanOrEqual(0);
     expect(storage).toBeLessThan(docs);
+  });
+});
+
+describe('the friends step', () => {
+  it('removes both sides of more friendships than one page holds, and every request', async () => {
+    const store = fresh({ phase: 'personal' });
+    for (let i = 0; i < 60; i += 1) {
+      const f = `uidFriend${i}`;
+      store.db.set(`users/${A}/friends/${f}`, { displayName: f });
+      store.db.set(`users/${f}/friends/${A}`, { displayName: A_NAME });
+      store.db.set(`users/${f}/friends/${B}`, { displayName: 'Blake' });
+      store.db.set(`friendRequests/${A}_req${i}`, { fromUid: A, toUid: `req${i}` });
+      store.db.set(`friendRequests/req${i}_${A}`, { fromUid: `req${i}`, toUid: A });
+    }
+    const result = await drive(store, ACCOUNT_JOB, depsFor(store));
+    expect(result.outcome).toBe('gone');
+    for (let i = 0; i < 60; i += 1) {
+      expect(exists(store, `users/uidFriend${i}/friends/${A}`)).toBe(false);
+      expect(exists(store, `users/uidFriend${i}/friends/${B}`)).toBe(true);
+      expect(exists(store, `friendRequests/${A}_req${i}`)).toBe(false);
+      expect(exists(store, `friendRequests/req${i}_${A}`)).toBe(false);
+    }
   });
 });
 

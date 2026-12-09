@@ -135,6 +135,8 @@ function actionText(n: PushNotificationData): string {
       return 'replied to your feedback';
     case 'webhook_disabled':
       return n.recipeName ? `turned off webhook "${n.recipeName}"` : 'turned off a webhook';
+    case 'friend_request':
+      return 'sent you a friend request';
   }
 }
 
@@ -142,7 +144,8 @@ const isPlaceholderRef = (kind: NotificationKind): boolean =>
   kind === 'account_request' ||
   kind === 'account_approved' ||
   kind === 'inbox_new' ||
-  kind === 'inbox_reply';
+  kind === 'inbox_reply' ||
+  kind === 'friend_request';
 
 /**
  * The deep link, following the bell's routing (`openNotification` in NotificationsPanel): inbox
@@ -161,6 +164,8 @@ export function pushUrl(n: PushNotificationData): string {
       return `${APP_BASE_URL}/admin`;
     case 'account_approved':
       return `${APP_BASE_URL}/`;
+    case 'friend_request':
+      return `${APP_BASE_URL}/settings`;
     case 'webhook_disabled':
       return `${APP_BASE_URL}/boards/${encodeURIComponent(n.boardId)}`;
     default:

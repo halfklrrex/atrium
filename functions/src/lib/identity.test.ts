@@ -86,7 +86,9 @@ class FakeStore implements IdentityStore {
   failWrite = false;
   failCleanup = false;
   synced: Actor[] = [];
+  friendSynced: Actor[] = [];
   failSync = false;
+  failFriendSync = false;
   log: string[] = [];
 
   getAiUid() {
@@ -140,6 +142,12 @@ class FakeStore implements IdentityStore {
     this.log.push(`sync:${actor.uid}`);
     if (this.failSync) return Promise.reject(new Error('sync down'));
     this.synced.push(actor);
+    return Promise.resolve(1);
+  }
+  syncFriends(actor: Actor) {
+    this.log.push(`friends:${actor.uid}`);
+    if (this.failFriendSync) return Promise.reject(new Error('friend sync down'));
+    this.friendSynced.push(actor);
     return Promise.resolve(1);
   }
 }
@@ -210,6 +218,7 @@ describe('updateIdentity', () => {
       'write:uid-avery',
       `prune:uid-avery:${NOW + 5}`,
       'sync:uid-avery',
+      'friends:uid-avery',
     ]);
     expect([...store.objects.keys()]).toEqual([`uid-avery/${NOW + 5}`]);
   });
@@ -294,6 +303,16 @@ describe('updateIdentity', () => {
     const store = new FakeStore();
     store.failSync = true;
     const out = await updateIdentity(store, caller(), req({ displayName: 'Avery Q' }), NOW);
+    expect(out.displayNameOverride).toBe('Avery Q');
+  });
+
+  it('refreshes the friend docs with the new name, and survives that failing', async () => {
+    const store = new FakeStore();
+    await updateIdentity(store, caller(), req({ displayName: 'Avery Q' }), NOW);
+    expect(store.friendSynced[0]?.identity?.displayNameOverride).toBe('Avery Q');
+    const failing = new FakeStore();
+    failing.failFriendSync = true;
+    const out = await updateIdentity(failing, caller(), req({ displayName: 'Avery Q' }), NOW);
     expect(out.displayNameOverride).toBe('Avery Q');
   });
 });

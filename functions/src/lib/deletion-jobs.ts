@@ -197,6 +197,12 @@ export interface DeletionStore {
   // --- the person's own rows
   /** `apiUsage` (uid, each token id, each incoming hook) and `mcpUsage` counters. */
   deleteUsageRows(uid: string): Promise<number>;
+  /**
+   * FRIENDS-1: removes up to `limit` of the person's friendships from BOTH sides (their own
+   * `users/{uid}/friends/{friend}` and the friend's `users/{friend}/friends/{uid}`) and up to `limit`
+   * `friendRequests` they sent and `limit` they received. `more` is true when a page was full.
+   */
+  deleteFriendRows(uid: string, limit: number): Promise<{ removed: number; more: boolean }>;
   /** Webhook documents (paths `boards/{b}/webhooks/{id}`) with their secret and queued deliveries. */
   deleteWebhooks(paths: ReadonlyArray<string>): Promise<void>;
   /** Incoming hooks (paths `boards/{b}/incomingHooks/{id}`) with their index rows, counters and idempotency rows. */
@@ -686,6 +692,7 @@ async function phaseMemberships(ctx: Ctx, job: JobState): Promise<Outcome> {
 
 const PERSONAL_STEPS = [
   'usage',
+  'friends',
   'api-token-index',
   'calendar-feed-index',
   'mcp-tokens',
@@ -719,6 +726,15 @@ async function personalStep(
     case 'usage':
       ctx.budget.spend(await store.deleteUsageRows(uid));
       return done;
+    case 'friends': {
+      for (;;) {
+        const { removed, more } = await store.deleteFriendRows(uid, SMALL_PAGE);
+        ctx.count('friendRows', removed);
+        ctx.budget.spend(removed + 1);
+        if (!more) return done;
+        if (!ctx.budget.more()) return { done: false, after: null };
+      }
+    }
     case 'api-token-index':
     case 'calendar-feed-index':
     case 'mcp-tokens':

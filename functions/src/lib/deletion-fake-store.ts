@@ -425,6 +425,26 @@ export class FakeDeletionStore implements DeletionStore {
     for (const id of ids) this.db.delete(id);
     return ids.length;
   }
+  async deleteFriendRows(uid: string, limit: number): Promise<{ removed: number; more: boolean }> {
+    const own = [...this.db.docs.keys()].filter((p) => p.startsWith(`users/${uid}/friends/`));
+    let removed = 0;
+    for (const path of own.slice(0, limit)) {
+      const friend = path.split('/').pop() as string;
+      this.db.delete(path);
+      this.db.delete(`users/${friend}/friends/${uid}`);
+      removed += 2;
+    }
+    let more = own.length > limit;
+    for (const field of ['fromUid', 'toUid']) {
+      const rows = this.db.list('collection', 'friendRequests').filter(([, d]) => d[field] === uid);
+      for (const [path] of rows.slice(0, limit)) {
+        this.db.delete(path);
+        removed += 1;
+      }
+      if (rows.length > limit) more = true;
+    }
+    return { removed, more };
+  }
   async deleteWebhooks(paths: ReadonlyArray<string>): Promise<void> {
     for (const path of paths) {
       const [, boardId, , id] = segments(path);

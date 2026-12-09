@@ -113,11 +113,42 @@ const file = {
       pausedAt: null,
     },
   ],
+  friends: [{ displayName: 'Blake Rivera', since: null }],
+  friendRequests: [
+    {
+      direction: 'sent' as const,
+      status: 'pending' as const,
+      fromName: null,
+      createdAt: null,
+      expiresAt: null,
+    },
+    {
+      direction: 'received' as const,
+      status: 'pending' as const,
+      fromName: 'Casey Moreno',
+      createdAt: null,
+      expiresAt: null,
+    },
+  ],
 };
 
 describe('personalDataExportSchema', () => {
   it('accepts a full file', () => {
     expect(personalDataExportSchema.safeParse(file).success).toBe(true);
+  });
+
+  it('lists friends by name and date only, and requests without any email, picture or uid', () => {
+    const bad = (value: unknown) => personalDataExportSchema.safeParse(value).success;
+    expect(bad({ ...file, friends: [{ ...file.friends[0], email: 'blake@example.com' }] })).toBe(
+      false,
+    );
+    expect(bad({ ...file, friends: [{ ...file.friends[0], photoURL: null }] })).toBe(false);
+    expect(bad({ ...file, friendRequests: [{ ...file.friendRequests[0], toUid: 'u2' }] })).toBe(
+      false,
+    );
+    expect(
+      bad({ ...file, friendRequests: [{ ...file.friendRequests[0], status: 'blocked' }] }),
+    ).toBe(false);
   });
 
   it('exports the picture version, the picture people see and the change times', () => {

@@ -178,7 +178,7 @@ Never restore in place. Firestore always restores into a **new** database, so we
    For loss inside the last 7 days with PITR on, clone instead (`databases clone`, as in scenario 2). If only the monthly export exists (no backup, no PITR), import it into a freshly created database: `gcloud firestore import gs://atrium-board-firestore-exports/EXPORT_PREFIX --database=atrium-1 --project=atrium-board`.
 
 3. **Re-create what a new database does not bring with it:**
-   - **TTL policies** (11, each on `expiresAt`): `activity`, `automationRuns`, `presence`, `mcpTokens`, `mcpAuthRequests`, `mcpClients`, `entries`, `apiTokenIndex`, `apiUsage`, `apiIdempotency`, `webhookDeliveries`. For each one:
+   - **TTL policies** (12, each on `expiresAt`): `activity`, `automationRuns`, `presence`, `mcpTokens`, `mcpAuthRequests`, `mcpClients`, `entries`, `apiTokenIndex`, `apiUsage`, `apiIdempotency`, `webhookDeliveries`, `friendRequests`. For each one:
      ```
      gcloud firestore fields ttls update expiresAt --collection-group=activity --enable-ttl --database=atrium-1 --project=atrium-board
      ```

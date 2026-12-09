@@ -562,6 +562,28 @@ export function adminDeletionStore(firestore: Firestore): DeletionStore {
       await deleteRefs(firestore, refs);
       return refs.length;
     },
+    async deleteFriendRows(uid, limit) {
+      const own = firestore.collection('users').doc(uid).collection('friends');
+      const friends = await own.select().limit(limit).get();
+      const refs: DocumentReference[] = [];
+      for (const d of friends.docs) {
+        refs.push(own.doc(d.id));
+        refs.push(firestore.collection('users').doc(d.id).collection('friends').doc(uid));
+      }
+      let more = friends.size >= limit;
+      for (const field of ['fromUid', 'toUid']) {
+        const snap = await firestore
+          .collection('friendRequests')
+          .where(field, '==', uid)
+          .select()
+          .limit(limit)
+          .get();
+        for (const d of snap.docs) refs.push(d.ref);
+        if (snap.size >= limit) more = true;
+      }
+      await deleteRefs(firestore, refs);
+      return { removed: refs.length, more };
+    },
     async deleteWebhooks(paths) {
       for (const path of paths) {
         const [boards, boardId, , hookId] = path.split('/');

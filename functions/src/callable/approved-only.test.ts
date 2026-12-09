@@ -56,15 +56,21 @@ describe('callables are approved-only by default', () => {
     expect(problems, `${problems.join('\n')}\n${SEE}`).toEqual([]);
   });
 
-  it.each(['exportMyData.ts', 'deleteAccount.ts', 'deleteWorkspace.ts', 'updateMyIdentity.ts'])(
-    '%s is approved-only: it calls actorFromRequest(request) with no options',
-    (file) => {
-      const source = stripComments(readFileSync(join(CALLABLE_DIR, file), 'utf8'));
-      expect(source).toMatch(/actorFromRequest\s*\(\s*request\s*\)/);
-      expect(source).not.toMatch(/\ballow\s*:/);
-      expect(MAY_PASS_ALLOW.has(file)).toBe(false);
-    },
-  );
+  it.each([
+    'exportMyData.ts',
+    'deleteAccount.ts',
+    'deleteWorkspace.ts',
+    'updateMyIdentity.ts',
+    'sendFriendRequest.ts',
+    'respondFriendRequest.ts',
+    'cancelFriendRequest.ts',
+    'removeFriend.ts',
+  ])('%s is approved-only: it calls actorFromRequest(request) with no options', (file) => {
+    const source = stripComments(readFileSync(join(CALLABLE_DIR, file), 'utf8'));
+    expect(source).toMatch(/actorFromRequest\s*\(\s*request\s*\)/);
+    expect(source).not.toMatch(/\ballow\s*:/);
+    expect(MAY_PASS_ALLOW.has(file)).toBe(false);
+  });
 
   it.each(['deleteAccount.ts', 'deleteWorkspace.ts'])(
     '%s is behind the ACCOUNT_DELETION_ENABLED kill switch and never takes a uid from the input',

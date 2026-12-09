@@ -200,6 +200,23 @@ export function adminExportStore(firestore: Firestore): ExportStore {
           )
           .limit(limit),
       ),
+    listFriends: (uid, limit) =>
+      many(sub(uid, 'friends').select('displayName', 'since').limit(limit)),
+    async listFriendRequests(uid, limit) {
+      const fields = ['fromUid', 'fromName', 'status', 'createdAt', 'expiresAt'] as const;
+      const [sent, received] = await Promise.all(
+        ['fromUid', 'toUid'].map((field) =>
+          many(
+            firestore
+              .collection('friendRequests')
+              .where(field, '==', uid)
+              .select(...fields)
+              .limit(limit),
+          ),
+        ),
+      );
+      return [...(sent ?? []), ...(received ?? [])].slice(0, limit);
+    },
     async getBoardNames(boardIds) {
       if (boardIds.length === 0) return {};
       const snaps = await firestore.getAll(
