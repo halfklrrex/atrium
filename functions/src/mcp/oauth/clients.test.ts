@@ -8,11 +8,12 @@ import { CLAUDE_REDIRECT, DAY, LOOPBACK_REDIRECT, T0, harness, rejection } from 
 import { authCodeRequestId, hashSecret, newAuthCode, newToken, secretMatchesHash } from './tokens';
 
 describe('the redirect allow-list', () => {
-  it('accepts the Claude and Antigravity callbacks and loopback /callback on any port', () => {
+  it('accepts the Claude, Antigravity and Meta callbacks and loopback /callback on any port', () => {
     for (const uri of [
       'https://claude.ai/api/mcp/auth_callback',
       'https://claude.com/api/mcp/auth_callback',
       'https://antigravity.google/oauth-callback',
+      'https://agent.meta.ai/api/hatch/oauth/callback',
       'http://localhost/callback',
       'http://localhost:3000/callback',
       'http://127.0.0.1:65535/callback',
@@ -43,6 +44,17 @@ describe('the redirect allow-list', () => {
       'https://antigravity.google:8443/oauth-callback',
       'https://user:pw@antigravity.google/oauth-callback',
       'http://antigravity.google/oauth-callback',
+      'https://agent.meta.ai.evil.example.com/api/hatch/oauth/callback',
+      'https://evil.agent.meta.ai/api/hatch/oauth/callback',
+      'https://meta.ai/api/hatch/oauth/callback',
+      'https://agent.meta.ai/api/hatch/oauth/callback/',
+      'https://agent.meta.ai/api/hatch/oauth/callback?x=1',
+      'https://agent.meta.ai/api/hatch/oauth/callback#frag',
+      'https://agent.meta.ai:8443/api/hatch/oauth/callback',
+      'https://user:pw@agent.meta.ai/api/hatch/oauth/callback',
+      'http://agent.meta.ai/api/hatch/oauth/callback',
+      'https://agent.meta.ai/api/hatch/oauth',
+      'https://agent.meta.ai/api/mcp/auth_callback',
       'https://localhost:3000/callback',
       'http://localhost:3000/other',
       'http://localhost:3000/callback?x=1',
@@ -135,6 +147,16 @@ describe('registerClient', () => {
       client_name: 'Antigravity',
     });
     expect(client.redirect_uris).toEqual(['https://antigravity.google/oauth-callback']);
+    expect(client.token_endpoint_auth_method).toBe('none');
+  });
+
+  it('registers a client with the Meta callback', async () => {
+    const h = harness();
+    const client = await h.provider.clientsStore.registerClient({
+      redirect_uris: ['https://agent.meta.ai/api/hatch/oauth/callback'],
+      client_name: 'Meta',
+    });
+    expect(client.redirect_uris).toEqual(['https://agent.meta.ai/api/hatch/oauth/callback']);
     expect(client.token_endpoint_auth_method).toBe('none');
   });
 

@@ -24,6 +24,7 @@ import {
 
 const UID = 'u1';
 const REDIRECT = 'https://claude.ai/api/mcp/auth_callback';
+const META_REDIRECT = 'https://agent.meta.ai/api/hatch/oauth/callback';
 const ORIGIN = 'https://atrium-workboards.web.app';
 
 const servers: Server[] = [];
@@ -118,12 +119,16 @@ async function connect(
   scopes: string[] = ['atrium:read', 'atrium:write'],
   authMethod = 'none',
   resource = MCP_RESOURCE_URL,
+  redirect = REDIRECT,
 ) {
   const reg = await fetch(`${h.base}/register`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      redirect_uris: [REDIRECT],
+      redirect_uris: [redirect],
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+      scope: 'atrium:read atrium:write',
       client_name: 'Claude',
       token_endpoint_auth_method: authMethod,
     }),
@@ -137,7 +142,7 @@ async function connect(
   for (const [key, value] of Object.entries({
     response_type: 'code',
     client_id: client.client_id,
-    redirect_uri: REDIRECT,
+    redirect_uri: redirect,
     code_challenge: challenge,
     code_challenge_method: 'S256',
     state: 'st',
@@ -167,7 +172,7 @@ async function connect(
       code,
       code_verifier: verifier,
       client_id: client.client_id,
-      redirect_uri: REDIRECT,
+      redirect_uri: redirect,
       resource,
     }),
   });
@@ -177,7 +182,7 @@ async function connect(
     scope: string;
     token_type: string;
   };
-  return { status: token.status, body, clientId: client.client_id };
+  return { status: token.status, body, clientId: client.client_id, redirectUrl };
 }
 
 let nextId = 1;
@@ -259,6 +264,22 @@ describe('dynamic client registration', () => {
       expect(body).not.toHaveProperty('client_secret_expires_at');
     },
   );
+
+  it('registers the Meta client exactly as it sends it', async () => {
+    const h = await start();
+    const res = await register(h, {
+      redirect_uris: [META_REDIRECT],
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+      token_endpoint_auth_method: 'none',
+      scope: 'atrium:read atrium:write',
+      client_name: 'Meta',
+    });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { client_id: string; redirect_uris: string[] };
+    expect(body.client_id).toBeTruthy();
+    expect(body.redirect_uris).toEqual([META_REDIRECT]);
+  });
 
   it('still refuses a redirect URI outside the allow-list', async () => {
     const h = await start();
@@ -1031,5 +1052,33 @@ describe('POST /mcp-ai', () => {
     expect((await post(h, '/mcp-ai', ai.body.access_token)).status).toBe(200);
     expect((await post(h, '/mcp', ai.body.access_token)).status).toBe(401);
     expect((await post(h, '/mcp-ai', mine.body.access_token)).status).toBe(401);
+  });
+
+  it('serves a Meta client end to end: authorize, token, refresh, call', async () => {
+    const h = await start();
+    h.store.aiUid = UID;
+    const meta = await connect(h, undefined, 'none', MCP_AI_RESOURCE_URL, META_REDIRECT);
+    expect(meta.status).toBe(200);
+    expect(meta.body.access_token).toMatch(/^atr_/);
+    expect(meta.body.refresh_token).toMatch(/^atr_/);
+    const redirected = new URL(meta.redirectUrl);
+    expect(`${redirected.origin}${redirected.pathname}`).toBe(META_REDIRECT);
+    expect(redirected.searchParams.get('code')).toBeTruthy();
+    expect(redirected.searchParams.get('state')).toBe('st');
+
+    const refreshed = await fetch(`${h.base}/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: meta.body.refresh_token,
+        client_id: meta.clientId,
+        resource: MCP_AI_RESOURCE_URL,
+      }),
+    });
+    expect(refreshed.status).toBe(200);
+    const next = (await refreshed.json()) as { access_token: string };
+    expect(next.access_token).not.toBe(meta.body.access_token);
+    expect((await post(h, '/mcp-ai', next.access_token)).status).toBe(200);
   });
 });

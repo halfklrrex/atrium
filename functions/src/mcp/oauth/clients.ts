@@ -14,6 +14,7 @@ const HTTPS_CALLBACK_PATHS: ReadonlyMap<string, string> = new Map([
   ['claude.ai', '/api/mcp/auth_callback'],
   ['claude.com', '/api/mcp/auth_callback'],
   ['antigravity.google', '/oauth-callback'],
+  ['agent.meta.ai', '/api/hatch/oauth/callback'],
 ]);
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1']);
 const LOOPBACK_CALLBACK_PATH = '/callback';
@@ -23,7 +24,7 @@ export const MCP_RESPONSE_TYPES = ['code'] as const;
 
 /**
  * `https://claude.ai/api/mcp/auth_callback`, the same on `claude.com`,
- * `https://antigravity.google/oauth-callback`, or `http://localhost:<any port>/callback` /
+ * `https://antigravity.google/oauth-callback`, `https://agent.meta.ai/api/hatch/oauth/callback`, or `http://localhost:<any port>/callback` /
  * `http://127.0.0.1:<any port>/callback` (Claude Code picks a free port). No credentials, query or
  * fragment in any of them, and HTTPS callbacks forbid an explicit non-default port.
  */
