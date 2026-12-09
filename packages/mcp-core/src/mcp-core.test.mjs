@@ -746,6 +746,46 @@ test('addUpdate writes the post and bumps updatesCount together', async () => {
   assert.equal(client.docs.get(`boards/${boardId}/items/${itemId}`).data.updatesCount, 2);
 });
 
+test('addUpdate and addReply carry the name and picture chosen in Atrium', async () => {
+  const { service, client } = setup({
+    extra: {
+      [`users/${ME}`]: {
+        displayName: 'Avery Quinn',
+        photoURL: 'https://example.com/google.png',
+        displayNameOverride: 'Ave',
+        photoVersion: 3,
+      },
+    },
+  });
+  const boardId = await boardWithStructure(service);
+  const { created } = await service.createItems({ boardId, items: [{ name: 'A' }] });
+  const itemId = created[0].id;
+  const { id } = await service.addUpdate({ boardId, itemId, text: 'Hello' });
+  const post = client.docs.get(`boards/${boardId}/items/${itemId}/updates/${id}`).data;
+  assert.equal(post.authorName, 'Ave');
+  assert.equal(post.authorPhotoUrl, 'https://atrium-workboards.web.app/avatar/user-me?v=3');
+  const { id: replyId } = await service.addReply({ boardId, itemId, updateId: id, text: 'Re' });
+  const reply = client.docs.get(
+    `boards/${boardId}/items/${itemId}/updates/${id}/replies/${replyId}`,
+  ).data;
+  assert.equal(reply.authorName, 'Ave');
+  assert.equal(reply.authorPhotoUrl, 'https://atrium-workboards.web.app/avatar/user-me?v=3');
+});
+
+test('addUpdate falls back to the Google name and picture without an override', async () => {
+  const { service, client } = setup({
+    extra: {
+      [`users/${ME}`]: { displayName: 'Avery Quinn', photoURL: 'https://example.com/g.png' },
+    },
+  });
+  const boardId = await boardWithStructure(service);
+  const { created } = await service.createItems({ boardId, items: [{ name: 'A' }] });
+  const { id } = await service.addUpdate({ boardId, itemId: created[0].id, text: 'Hi' });
+  const post = client.docs.get(`boards/${boardId}/items/${created[0].id}/updates/${id}`).data;
+  assert.equal(post.authorName, 'Avery Quinn');
+  assert.equal(post.authorPhotoUrl, 'https://example.com/g.png');
+});
+
 test('getBoard returns readable values keyed by column title, with subitems nested', async () => {
   const { service, client } = setup();
   const boardId = await boardWithStructure(service);

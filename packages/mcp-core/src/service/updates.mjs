@@ -1,4 +1,5 @@
 // Service methods: updates. Receives the shared helpers of `createService` (see ../service.mjs).
+import { effectivePhotoUrl, identityOverrideOf } from '@atrium/shared';
 import { buildReplyDoc, buildUpdateDoc, ts, newDocId } from '../builders.mjs';
 import { McpUserError, assertId } from '../errors.mjs';
 import { buildRichBody, memberResolver } from '../updates.mjs';
@@ -10,7 +11,15 @@ export function updatesService(h) {
   let profileCache;
   async function authorProfile() {
     // The actor's own profile (users/{uid} is readable by its owner only).
-    profileCache ??= (await client.getDoc(`users/${uid}`)) ?? {};
+    // Posts carry the name and picture the person chose in Settings (PROFILE-1), else the Google ones.
+    if (!profileCache) {
+      const doc = (await client.getDoc(`users/${uid}`)) ?? {};
+      const override = identityOverrideOf(doc);
+      profileCache = {
+        displayName: override.displayNameOverride ?? doc.displayName,
+        photoURL: effectivePhotoUrl(uid, override, doc.photoURL ?? null),
+      };
+    }
     return profileCache;
   }
 
