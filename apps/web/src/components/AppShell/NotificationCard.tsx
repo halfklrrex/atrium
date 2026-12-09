@@ -21,6 +21,7 @@ const KIND_ICON: Record<NotificationKind, typeof Person> = {
   inbox_new: Email,
   inbox_reply: Email,
   webhook_disabled: Bolt,
+  friend_request: Person,
 };
 
 /** Account and Inbox notifications carry placeholder board and item ids: no board line. */
@@ -28,7 +29,8 @@ const isPlaceholderRef = (kind: NotificationKind) =>
   kind === 'account_request' ||
   kind === 'account_approved' ||
   kind === 'inbox_new' ||
-  kind === 'inbox_reply';
+  kind === 'inbox_reply' ||
+  kind === 'friend_request';
 
 interface NotificationCardProps {
   notification: NotificationDoc;

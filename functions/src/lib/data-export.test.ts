@@ -306,6 +306,45 @@ class FakeStore implements ExportStore {
   async getBoardWorkspaceIds() {
     return { b1: 'ws1' };
   }
+  async listFriends(): Promise<RawDoc[]> {
+    return [
+      {
+        id: OTHER_UID,
+        data: {
+          displayName: 'Blake Rivera',
+          photoURL: 'https://example.com/blake.webp',
+          email: OTHER_EMAIL,
+          since: at(NOW - 900),
+        },
+      },
+    ];
+  }
+  async listFriendRequests(): Promise<RawDoc[]> {
+    return [
+      {
+        id: `${UID}_uid-casey`,
+        data: {
+          fromUid: UID,
+          toUid: 'uid-casey',
+          fromName: 'Avery Quinn',
+          status: 'declined',
+          createdAt: at(NOW - 800),
+          expiresAt: at(NOW + 800),
+        },
+      },
+      {
+        id: `uid-drew_${UID}`,
+        data: {
+          fromUid: 'uid-drew',
+          toUid: UID,
+          fromName: 'Drew Parker',
+          status: 'pending',
+          createdAt: at(NOW - 700),
+          expiresAt: at(NOW + 700),
+        },
+      },
+    ];
+  }
   async listCalendarFeeds(): Promise<RawDoc[]> {
     return [
       {
@@ -428,6 +467,8 @@ describe('exportMyData: sections', () => {
         'exportedAt',
         'favorites',
         'format',
+        'friendRequests',
+        'friends',
         'inbox',
         'incomingHooks',
         'invitationsWaitingForYou',
@@ -564,6 +605,33 @@ describe('exportMyData: sections', () => {
         createdAt: new Date(NOW - 200).toISOString(),
       },
     ]);
+  });
+
+  it('exports friends by name and date only, and a declined request the person sent reads as pending', async () => {
+    const out = await buildExport(new FakeStore(), caller, NOW);
+    expect(out.friends).toEqual([
+      { displayName: 'Blake Rivera', since: new Date(NOW - 900).toISOString() },
+    ]);
+    expect(out.friendRequests).toEqual([
+      {
+        direction: 'sent',
+        status: 'pending',
+        fromName: null,
+        createdAt: new Date(NOW - 800).toISOString(),
+        expiresAt: new Date(NOW + 800).toISOString(),
+      },
+      {
+        direction: 'received',
+        status: 'pending',
+        fromName: 'Drew Parker',
+        createdAt: new Date(NOW - 700).toISOString(),
+        expiresAt: new Date(NOW + 700).toISOString(),
+      },
+    ]);
+    const json = JSON.stringify(out.friends) + JSON.stringify(out.friendRequests);
+    for (const secret of [OTHER_EMAIL, 'blake.webp', 'uid-casey', 'declined']) {
+      expect(json).not.toContain(secret);
+    }
   });
 
   it('exports the calendar feeds with their names and never a secret, prefix, hash or URL', async () => {

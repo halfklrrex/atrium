@@ -159,6 +159,11 @@ export function NotificationsPanel() {
       void navigate('/admin');
       return;
     }
+    // FRIENDS-1: the Friends card in Settings arrives with the web chunk; Settings is the home for now.
+    if (n.kind === 'friend_request') {
+      void navigate('/settings');
+      return;
+    }
     if (n.kind === 'webhook_disabled') {
       void navigate(boardPath({ id: n.boardId, name: n.boardName }));
       return;

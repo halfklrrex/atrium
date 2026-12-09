@@ -234,6 +234,13 @@ export function seedWorld(store: FakeDeletionStore): FakeDeletionStore {
   db.set(`mcpUsage/${A}`, { calls: 1 });
   db.set(`apiIdempotency/${A}_k1`, { state: 'done', body: '{}' });
   db.set(`apiIdempotency/${B}_k1`, { state: 'done', body: '{}' });
+  // FRIENDS-1: A is friends with B (both sides), has asked C, and was asked by B.
+  db.set(`users/${A}/friends/${B}`, { displayName: 'Blake', email: 'blake@example.com' });
+  db.set(`users/${B}/friends/${A}`, { displayName: A_NAME, email: A_EMAIL });
+  db.set(`users/${B}/friends/${C}`, { displayName: 'Casey', email: 'casey@example.com' });
+  db.set(`friendRequests/${A}_${C}`, { fromUid: A, toUid: C, status: 'pending' });
+  db.set(`friendRequests/${B}_${A}`, { fromUid: B, toUid: A, status: 'declined' });
+  db.set(`friendRequests/${B}_${C}`, { fromUid: B, toUid: C, status: 'pending' });
   db.set(`inbox/th1`, { senderUid: A, subject: 'Help' });
   db.set(`inbox/th1/messages/m1`, { text: 'hi' });
   db.set(`inboxNotes/th1`, { note: 'x' });

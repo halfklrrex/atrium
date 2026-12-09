@@ -8,6 +8,8 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
+import { adminFriendSyncStore } from './admin-friends';
+import { syncFriendProfiles } from './friends';
 import { syncMemberProfiles } from './membership';
 import { adminMemberProfileStore } from './membership-admin';
 import type { IdentityStore } from './identity';
@@ -112,6 +114,10 @@ export function adminIdentityStore(firestore: Firestore): IdentityStore {
 
     syncMembers(actor) {
       return syncMemberProfiles(adminMemberProfileStore(firestore), actor);
+    },
+
+    syncFriends(actor) {
+      return syncFriendProfiles(adminFriendSyncStore(firestore), actor);
     },
   };
 }

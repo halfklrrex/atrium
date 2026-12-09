@@ -94,6 +94,10 @@
       "excluded": "Changes how the person appears to others (display name and picture); the person does it in Settings, a Site Admin does it for the AI account in the Accounts tab."
     },
     {
+      "names": ["sendFriendRequest", "respondFriendRequest", "cancelFriendRequest", "removeFriend"],
+      "excluded": "Friends decide who can see whom (FRIENDS-1); account-level and sensitive, so the person manages them in Settings, not an assistant."
+    },
+    {
       "names": ["avatar"],
       "excluded": "Public HTTP function that serves a person's 256 px WebP picture to the web app; not a feature an assistant uses."
     },

@@ -91,5 +91,7 @@ export function actionText(
       return 'replied to your feedback';
     case 'webhook_disabled':
       return n.recipeName ? `Turned off webhook "${n.recipeName}"` : 'Turned off a webhook';
+    case 'friend_request':
+      return 'sent you a friend request';
   }
 }

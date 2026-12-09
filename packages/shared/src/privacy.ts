@@ -257,6 +257,33 @@ const exportInboxThreadSchema = z
   .strict();
 
 /**
+ * A friend (FRIENDS-1): the name shown and the date. Never the friend's email or picture, which are
+ * about them and not about the person downloading.
+ */
+const exportFriendSchema = z
+  .object({
+    displayName: z.string().max(200),
+    since: optionalIsoSchema,
+  })
+  .strict();
+
+/**
+ * A friend request the person sent or received (FRIENDS-1). A request they sent that the other person
+ * declined shows as `pending` (declines are silent), and it carries no information about the
+ * recipient. A received one carries the sender's name as the person saw it.
+ */
+const exportFriendRequestSchema = z
+  .object({
+    direction: z.enum(['sent', 'received']),
+    status: z.enum(['pending', 'accepted', 'declined']),
+    /** The sender's name, for a received request; null for a sent one. */
+    fromName: z.string().max(200).nullable(),
+    createdAt: optionalIsoSchema,
+    expiresAt: optionalIsoSchema,
+  })
+  .strict();
+
+/**
  * The file `exportMyData` returns (GDPR-2 G1). Only the caller's own data. Never present: push token
  * values or their ids, API token secrets or hashes, MCP token values, webhook secrets or signing
  * keys, incoming hook URLs, another member's email, an admin identity.
@@ -290,6 +317,8 @@ export const personalDataExportSchema = z
     incomingHooks: z.array(exportIncomingHookSchema),
     docs: z.array(exportDocSchema),
     calendarFeeds: z.array(exportCalendarFeedSchema),
+    friends: z.array(exportFriendSchema),
+    friendRequests: z.array(exportFriendRequestSchema),
   })
   .strict();
 export type PersonalDataExport = z.infer<typeof personalDataExportSchema>;

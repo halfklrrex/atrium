@@ -138,6 +138,8 @@ export interface IdentityStore {
   ): Promise<IdentityOverride>;
   /** Copies name and picture to the person's member docs (`syncMemberProfiles`). */
   syncMembers(actor: Actor): Promise<number>;
+  /** Copies name and picture to the friend docs each friend holds about the person (FRIENDS-1). */
+  syncFriends(actor: Actor): Promise<number>;
 }
 
 export interface IdentityCaller {
@@ -237,6 +239,12 @@ export async function updateIdentity(
     await store.syncMembers({ ...target, identity: stored });
   } catch (error) {
     logger.warn('Member profile sync after an identity change failed', { uid: target.uid, error });
+  }
+  // The same for the friend docs (FRIENDS-1); a failure here never undoes the change either.
+  try {
+    await store.syncFriends({ ...target, identity: stored });
+  } catch (error) {
+    logger.warn('Friend profile sync after an identity change failed', { uid: target.uid, error });
   }
 
   return {
