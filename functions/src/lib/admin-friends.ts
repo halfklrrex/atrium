@@ -142,21 +142,30 @@ export function adminFriendsStore(firestore: Firestore): FriendsStore {
       return Math.min(snap.docs.filter((d) => d.id !== exceptKey).length, limit);
     },
     async enqueue(fromUid, key, email, nowMs, expiresAtMs) {
-      const batch = firestore.batch();
-      batch.set(outboxCol(fromUid).doc(key), {
-        toEmail: email,
-        status: 'pending',
-        createdAt: Timestamp.fromMillis(nowMs),
-        expiresAt: Timestamp.fromMillis(expiresAtMs),
+      const rowRef = outboxCol(fromUid).doc(key);
+      await firestore.runTransaction(async (t) => {
+        // A row that is still live keeps its original times: asking again never stretches it.
+        const existing = await t.get(rowRef);
+        const liveRow =
+          existing.exists &&
+          (existing.get('expiresAt') as Timestamp | undefined)?.toMillis() !== undefined &&
+          (existing.get('expiresAt') as Timestamp).toMillis() > nowMs;
+        if (!liveRow) {
+          t.set(rowRef, {
+            toEmail: email,
+            status: 'pending',
+            createdAt: Timestamp.fromMillis(nowMs),
+            expiresAt: Timestamp.fromMillis(expiresAtMs),
+          });
+        }
+        t.set(jobs().doc(), {
+          fromUid,
+          email,
+          createdAt: Timestamp.fromMillis(nowMs),
+          // Safety net only: the trigger deletes the job as soon as it has run.
+          expiresAt: Timestamp.fromMillis(nowMs + DAY_MS),
+        });
       });
-      batch.set(jobs().doc(), {
-        fromUid,
-        email,
-        createdAt: Timestamp.fromMillis(nowMs),
-        // Safety net only: the trigger deletes the job as soon as it has run.
-        expiresAt: Timestamp.fromMillis(nowMs + DAY_MS),
-      });
-      await batch.commit();
     },
     async getJob(id): Promise<FriendJob | null> {
       const snap = await jobs().doc(id).get();
@@ -190,6 +199,9 @@ export function adminFriendsStore(firestore: Firestore): FriendsStore {
               const r = requestOf(d.id, d.data());
               return r && r.status === 'pending' ? [r] : [];
             });
+          },
+          async hasOutbox(uid, key) {
+            return (await t.get(outboxCol(uid).doc(key))).exists;
           },
           async isDeclined(toUid, requestId) {
             return (await t.get(stateRef(toUid, requestId))).exists;
