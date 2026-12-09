@@ -365,6 +365,18 @@ Spec: `docs/specs/CAL-1-ics-feed.md`. Owner steps and the flip: `docs/DEPLOY.md`
 - **No secret in logs from the app.** The route never logs or audits the token, the path or the URL (the audit entry has the feed id, status and time). Cloud Run's own request log does record the URL, so the `_Default` sink gets an exclusion for `/api/calendar/` and `/api/hooks/` (an owner step in `docs/DEPLOY.md`, before the flip).
 - **Pause and deletion.** The daily purge (isolated `calendar-feeds` step, `functions/src/calendar/pause.ts`) pauses a feed not fetched (or created, if never fetched) for 180 days, at most 200 a run; a paused feed answers `404` until its owner resumes or resets it. It uses the `calendarFeeds.lastFetchedAt` field override in `firestore.indexes.json` and skips with a warning while that index builds. `lastFetchedAt` is written at most once an hour per feed. Account deletion removes the person's `calendarFeedIndex` rows in the `personal` phase (the feeds have already stopped: the lock marks the account blocked), and `users/{uid}/calendarFeeds` goes with the user tree.
 
+### 8.3 Friends (FRIENDS-1)
+
+Spec: `docs/specs/FRIENDS-1-befriend-people.md`. Collections, all written **only by Cloud Functions** (rules deny every client write): `users/{uid}/friends/{friendUid}` (owner read), `users/{uid}/sentFriendRequests/{sha256(email)}` (the sender's outbox, owner read, TTL), `friendRequests/{fromUid}_{toUid}` (recipient read only, TTL), `users/{uid}/friendRequestStates/{requestId}` (recipient's decline marker, owner read, TTL), `friendRequestCooldowns/{requestId}` and `friendRequestJobs/{id}` (server only, TTL).
+
+Privacy invariants, each covered by tests:
+
+- **Nothing a sender can read or time depends on whether an email has an account.** `sendFriendRequest` only validates, applies the caller's own limits (10 an hour, 100 friends, 20 outbox rows), writes the outbox row and a job, and returns `{ ok: true }` at once. A row is written for every valid email except the caller's own and an existing friend's (both already known to the sender).
+- **The sender cannot read `friendRequests`**, by id or by query, so neither a request's existence nor a decline is observable. Cancel and resend leaves the same outbox row for every kind of email.
+- **Delivery is a trigger.** `onFriendRequestJobCreated` (`onDocumentCreated` on `friendRequestJobs/{jobId}`, `database: FIRESTORE_DATABASE_ID`) reads the job, looks the email up, applies the cooldown, creates the request, rings the bell at most once per pair per 14 days and auto-accepts a request that goes both ways (including after the recipient declined the other's request). It always deletes the job and fails closed (logs and delivers nothing) on an error, including an unreadable identity.
+- **A decline** touches only the recipient's marker and the server-only cooldown (7-day block on delivery). It never changes anything the sender can read.
+- Friend names and photos refresh in `syncMemberProfiles` and in `bootstrapUser`.
+
 ## 9. Local development & testing
 
 - `pnpm dev` runs the Vite dev server and the Firebase Emulator Suite (auth 9099, firestore 8080, functions 5001, storage 9199, UI 4000), with emulator data persisted in `.emulator-data/` (gitignored).
