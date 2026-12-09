@@ -26,6 +26,10 @@ vi.mock('../../lib/callables', () => ({
   describeCallableError: (_e: unknown, fallback: string) => fallback,
   profileCalls: { setMyProfile: (...args: unknown[]) => mocks.setMyProfile(...args) },
 }));
+vi.mock('../../data/friends', () => ({
+  useFriends: () => ({ data: [], loading: false, error: null }),
+  useFriendRequests: () => ({ data: { incoming: [], sent: [] }, loading: false, error: null }),
+}));
 vi.mock('../../components/toast-store', () => ({ showToast: mocks.showToast }));
 
 describe('ProfileTab', () => {

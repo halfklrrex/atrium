@@ -1,5 +1,23 @@
 import { CALENDAR_FEED_RESPONSE_INVALID } from './calendar-feed-errors';
 import {
+  CANCEL_FRIEND_REQUEST_CALLABLE,
+  REMOVE_FRIEND_CALLABLE,
+  RESPOND_FRIEND_REQUEST_CALLABLE,
+  SEND_FRIEND_REQUEST_CALLABLE,
+  cancelFriendRequestRequestSchema,
+  friendOkResultSchema,
+  removeFriendRequestSchema,
+  respondFriendRequestRequestSchema,
+  respondFriendRequestResultSchema,
+  sendFriendRequestRequestSchema,
+  sendFriendRequestResultSchema,
+  type CancelFriendRequestRequest,
+  type FriendOkResult,
+  type RemoveFriendRequest,
+  type RespondFriendRequestRequest,
+  type RespondFriendRequestResult,
+  type SendFriendRequestRequest,
+  type SendFriendRequestResult,
   DELETE_ACCOUNT_CALLABLE,
   DELETE_WORKSPACE_CALLABLE,
   deleteAccountPlanResultSchema,
@@ -314,6 +332,33 @@ export const identityCalls = {
       return r;
     },
     (d) => updateMyIdentityResultSchema.parse(d),
+  ),
+};
+
+/**
+ * Settings -> Profile -> Friends (FRIENDS-1). `send` gives one answer for every email (it never says
+ * whether the person has an account); the lists come from live Firestore listeners, not callables.
+ */
+export const friendCalls = {
+  send: validatedCallable<SendFriendRequestRequest, SendFriendRequestResult>(
+    SEND_FRIEND_REQUEST_CALLABLE,
+    (r) => sendFriendRequestRequestSchema.parse(r),
+    (d) => sendFriendRequestResultSchema.parse(d),
+  ),
+  respond: validatedCallable<RespondFriendRequestRequest, RespondFriendRequestResult>(
+    RESPOND_FRIEND_REQUEST_CALLABLE,
+    (r) => respondFriendRequestRequestSchema.parse(r),
+    (d) => respondFriendRequestResultSchema.parse(d),
+  ),
+  cancel: validatedCallable<CancelFriendRequestRequest, FriendOkResult>(
+    CANCEL_FRIEND_REQUEST_CALLABLE,
+    (r) => cancelFriendRequestRequestSchema.parse(r),
+    (d) => friendOkResultSchema.parse(d),
+  ),
+  remove: validatedCallable<RemoveFriendRequest, FriendOkResult>(
+    REMOVE_FRIEND_CALLABLE,
+    (r) => removeFriendRequestSchema.parse(r),
+    (d) => friendOkResultSchema.parse(d),
   ),
 };
 

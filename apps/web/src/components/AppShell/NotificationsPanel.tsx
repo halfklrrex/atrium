@@ -159,9 +159,9 @@ export function NotificationsPanel() {
       void navigate('/admin');
       return;
     }
-    // FRIENDS-1: the Friends card in Settings arrives with the web chunk; Settings is the home for now.
+    // FRIENDS-1: the Friends card lives in Settings > Profile.
     if (n.kind === 'friend_request') {
-      void navigate('/settings');
+      void navigate('/settings/profile');
       return;
     }
     if (n.kind === 'webhook_disabled') {
