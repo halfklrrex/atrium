@@ -13,23 +13,25 @@ Owner-approved exception to the feature freeze (2026-12-08). Touches who can see
 
 ## Privacy design (the part that matters)
 
-- **No account lookup.** "Add friend" accepts an email and always answers "Request sent if that person has an account" so nobody can probe who uses Atrium. A request to an unknown or non-approved email is dropped: the sender sees the same message and nothing is stored.
+- **No account lookup, by data or by time.** "Add friend" accepts an email and always answers the same neutral text. Nothing the sender can read or time may depend on whether the email has an account: the callable only validates, applies the caller's limits, writes the sender's own outbox row and queues a server-only job, then returns at once (no padding). A trigger does the lookup and delivery later. The delivered `friendRequests` doc is readable only by the recipient, so the sender has no way to see whether one exists. A review found the earlier design (sender-readable requests with `toEmail`, a 1.2 s floor) leaked account existence; this is the fix.
 - What a friend sees about you after accepting: your display name, picture and email (the invite flow needs the email). The privacy notice says so.
-- Declined requests are silent: the sender sees "Pending" for 14 days, then it expires. Re-sending to the same person is limited to once every 7 days after a decline.
+- Declined requests are silent: the sender's Sent list shows "Pending" for 14 days, then it expires. After a decline the same sender is blocked for 7 days (delivery only, the outbox row is still written). The recipient is notified at most once per sender per 14 days, even through cancel and resend. If the person who declined later asks the other one, it is treated as an accept.
 - Limits: 100 friends, 20 outgoing pending requests, 10 new requests per hour per user.
 - No blocking in v1 (declining silently plus the rate limit covers family and friends). Logged as a later item.
 
 ## Data
 
 - `users/{uid}/friends/{friendUid}`: `{ displayName, photoURL, email, since }`, written only by Cloud Functions (clients can read their own).
-- `friendRequests/{requestId}`: `{ fromUid, toUid, fromName, fromPhotoURL, status: 'pending' | 'accepted', createdAt, expiresAt }` (never `declined`: the sender reads it, so a decline leaves it untouched); each party reads only the requests that include them; **only Functions write**. TTL policy on `expiresAt` (create it and say so in `docs/DEPLOY.md`).
-- A decline is recorded in `users/{toUid}/friendRequestStates/{requestId}` (`{ state: 'declined', expiresAt }`, readable only by the recipient, whose list hides the request) and in the server-only `friendRequestCooldowns/{requestId}` (7-day resend cooldown). Both have a TTL on `expiresAt`. Canceling a request removes the request and the marker but not the cooldown.
+- `users/{fromUid}/sentFriendRequests/{sha256(trimmed lower-case email)}`: `{ toEmail, status: 'pending', createdAt, expiresAt }`, the sender's outbox. One row for every valid email except the caller's own and an existing friend's, whether or not it has an account. Owner read only, Functions write, TTL on `expiresAt`. The 20 waiting limit counts these rows. The id is the cancel key.
+- `friendRequestJobs/{autoId}`: `{ fromUid, email, createdAt, expiresAt }`, server-only (rules deny all client access). Created with the outbox row; the Firestore trigger `onFriendRequestJobCreated` (database `atrium-1`) looks the email up, checks the cooldown, creates the request, rings the bell once per pair per 14 days, auto-accepts a request that goes both ways, and deletes the job. TTL on `expiresAt` is only a safety net.
+- `friendRequests/{requestId}`: `{ fromUid, toUid, fromName, fromPhotoURL, outboxKey, status: 'pending' | 'accepted', createdAt, expiresAt }` (never `declined`, never the typed email); **readable only by the recipient**, only Functions write. TTL policy on `expiresAt`.
+- A decline is recorded in `users/{toUid}/friendRequestStates/{requestId}` (`{ state: 'declined', expiresAt }`, readable only by the recipient, whose list hides the request) and in the server-only `friendRequestCooldowns/{requestId}` (`{ fromUid, toUid, cooldownUntil, lastNotifiedAt, expiresAt }`: the 7-day block and the 14-day bell limit). Both have a TTL on `expiresAt`. `cancelFriendRequest({ key })` deletes the outbox row and any pending request and marker for that key, but not the cooldown.
 - Friend names and photos refresh when the friend changes their identity (PROFILE-1 `syncMemberProfiles` also updates the friend docs on both sides, limit 100).
 - Account deletion removes the person's friend docs on both sides and their requests (add to the deletion job; data export lists friends and requests). Privacy notice updated.
 
 ## Callables (approved accounts only)
 
-`sendFriendRequest({ email })`, `respondFriendRequest({ requestId, accept })`, `removeFriend({ friendUid })`, `listFriendSuggestions` is not needed (the web reads `users/{uid}/friends` directly). Inviting a friend reuses the existing invite callable unchanged.
+`sendFriendRequest({ email })` (queues, answers `{ ok: true }` at once), `respondFriendRequest({ requestId, accept })`, `cancelFriendRequest({ key })`, `removeFriend({ friendUid })`, `listFriendSuggestions` is not needed (the web reads `users/{uid}/friends` directly). Inviting a friend reuses the existing invite callable unchanged.
 
 ## Chunks
 
