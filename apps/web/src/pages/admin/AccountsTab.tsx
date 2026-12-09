@@ -3,12 +3,26 @@ import type {
   AccountStatus,
   ListAccountsResult,
   SettableAccountStatus,
+  UpdateMyIdentityResult,
 } from '@atrium/shared';
-import { Avatar, Button, Label, Loader, Search, Tab, TabList } from '@vibe/core';
+import {
+  Avatar,
+  Button,
+  Label,
+  Loader,
+  Modal,
+  ModalBasicLayout,
+  ModalContent,
+  ModalHeader,
+  Search,
+  Tab,
+  TabList,
+} from '@vibe/core';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { showToast } from '../../components/toast-store';
 import { accountAdminCalls, describeCallableError } from '../../lib/callables';
 import { initialsOf } from '../../lib/format';
+import { IdentityEditor } from '../settings/IdentityEditor';
 import {
   STATUS_FILTERS,
   STATUS_LABELS,
@@ -49,6 +63,43 @@ function PersonCell({ row }: { row: AccountListItem }) {
   );
 }
 
+/** A Site Admin changes the AI account's name and picture (PROFILE-1); the server allows only that account. */
+function AiIdentityDialog({
+  row,
+  onSaved,
+  onClose,
+}: {
+  row: AccountListItem;
+  onSaved: (result: UpdateMyIdentityResult) => void;
+  onClose: () => void;
+}) {
+  return (
+    <Modal
+      id="ai-identity-dialog"
+      show
+      size="medium"
+      closeButtonAriaLabel="Close"
+      onClose={onClose}
+    >
+      <ModalBasicLayout>
+        <ModalHeader title="AI account name and picture" />
+        <ModalContent>
+          <IdentityEditor
+            uid={row.uid}
+            targetUid={row.uid}
+            name={accountName(row)}
+            photoURL={row.photoURL}
+            email={row.email}
+            canResetName
+            canRemovePicture
+            onSaved={onSaved}
+          />
+        </ModalContent>
+      </ModalBasicLayout>
+    </Modal>
+  );
+}
+
 /** The Accounts tab (`/admin`): every account with its status, and approve / block actions. */
 export function AccountsTab() {
   const [rows, setRows] = useState<AccountListItem[]>([]);
@@ -58,6 +109,7 @@ export function AccountsTab() {
   const [term, setTerm] = useState('');
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [confirming, setConfirming] = useState<AccountListItem | null>(null);
+  const [editingAi, setEditingAi] = useState<AccountListItem | null>(null);
 
   // `loading` starts true, so the first fetch only has to report its outcome.
   const onPage = useCallback((page: ListAccountsResult) => {
@@ -102,6 +154,39 @@ export function AccountsTab() {
       showToast(describeCallableError(e, `Could not update ${accountName(row)}. Try again.`), {
         type: 'negative',
       });
+    }
+  }, []);
+
+  // Shows a saved AI identity in the list at once. After a reset the Google name is only known to the
+  // server, so the first page is read again for it.
+  const aiSaved = useCallback((row: AccountListItem, result: UpdateMyIdentityResult) => {
+    const patch = (over: Partial<AccountListItem>) =>
+      setRows((prev) => prev.map((r) => (r.uid === row.uid ? { ...r, ...over } : r)));
+    patch({
+      photoURL: result.photoURL,
+      ...(result.displayNameOverride ? { displayName: result.displayNameOverride } : {}),
+    });
+    setEditingAi((current) =>
+      current?.uid === row.uid
+        ? {
+            ...current,
+            photoURL: result.photoURL,
+            ...(result.displayNameOverride ? { displayName: result.displayNameOverride } : {}),
+          }
+        : current,
+    );
+    if (!result.displayNameOverride) {
+      accountAdminCalls.list({}).then(
+        (page) => {
+          const fresh = page.accounts.find((a) => a.uid === row.uid);
+          if (!fresh) return;
+          patch({ displayName: fresh.displayName });
+          setEditingAi((current) =>
+            current?.uid === row.uid ? { ...current, displayName: fresh.displayName } : current,
+          );
+        },
+        () => undefined,
+      );
     }
   }, []);
 
@@ -195,6 +280,16 @@ export function AccountsTab() {
                 <td className={styles.muted}>{formatAccountDate(row.lastSignInAt)}</td>
                 <td>
                   <div className={styles.actions}>
+                    {row.isAi ? (
+                      <Button
+                        size="small"
+                        kind="secondary"
+                        aria-label={`Edit name and picture of ${accountName(row)}`}
+                        onClick={() => setEditingAi(row)}
+                      >
+                        Edit profile
+                      </Button>
+                    ) : null}
                     {row.status === 'pending' ? (
                       <Button
                         size="small"
@@ -241,6 +336,14 @@ export function AccountsTab() {
           </div>
         ) : null}
       </div>
+
+      {editingAi ? (
+        <AiIdentityDialog
+          row={editingAi}
+          onSaved={(result) => aiSaved(editingAi, result)}
+          onClose={() => setEditingAi(null)}
+        />
+      ) : null}
 
       {nextPageToken && !loading ? (
         <div className={styles.more}>

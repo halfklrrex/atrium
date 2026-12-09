@@ -2,10 +2,12 @@ import {
   ACCOUNT_CLAIM,
   LIST_ACCOUNTS_PAGE_SIZE,
   accountStatusFromClaims,
+  effectivePhotoUrl,
   isAdminClaims,
   mergeAccountClaims,
   type AccountListItem,
   type AccountStatus,
+  type IdentityOverride,
   type ListAccountsRequest,
   type ListAccountsResult,
   type SetAccountStatusRequest,
@@ -228,22 +230,39 @@ export async function setAccountStatus(
  * without one is approved only when its `acct` claim says so (blocked likewise), otherwise pending.
  */
 export async function listAccounts(
-  deps: { auth: AccountAuth; store: Pick<AccountStore, 'getAccountStatuses'> },
+  deps: {
+    auth: AccountAuth;
+    store: Pick<AccountStore, 'getAccountStatuses'>;
+    /** The AI account and the name and picture set for it in Atrium (PROFILE-1), when there is one. */
+    ai?: { uid: string; identity: IdentityOverride } | null;
+  },
   input: ListAccountsRequest,
 ): Promise<ListAccountsResult> {
   const pageSize = input.pageSize ?? LIST_ACCOUNTS_PAGE_SIZE.default;
   const { users, nextPageToken } = await deps.auth.listUsers(pageSize, input.pageToken);
   const statuses = await deps.store.getAccountStatuses(users.map((u) => u.uid));
-  const accounts: AccountListItem[] = users.map((u) => ({
-    uid: u.uid,
-    displayName: u.displayName,
-    email: u.email,
-    photoURL: u.photoURL,
-    status:
-      statuses.get(u.uid) ?? accountStatusFromClaims({ [ACCOUNT_CLAIM]: u.claims[ACCOUNT_CLAIM] }),
-    createdAt: u.createdAt,
-    lastSignInAt: u.lastSignInAt,
-  }));
+  const accounts: AccountListItem[] = users
+    .map((u) => ({
+      uid: u.uid,
+      displayName: u.displayName,
+      email: u.email,
+      photoURL: u.photoURL,
+      status:
+        statuses.get(u.uid) ??
+        accountStatusFromClaims({ [ACCOUNT_CLAIM]: u.claims[ACCOUNT_CLAIM] }),
+      createdAt: u.createdAt,
+      lastSignInAt: u.lastSignInAt,
+      ...(deps.ai?.uid === u.uid ? { isAi: true } : {}),
+    }))
+    .map((a) =>
+      a.isAi && deps.ai
+        ? {
+            ...a,
+            displayName: deps.ai.identity.displayNameOverride ?? a.displayName,
+            photoURL: effectivePhotoUrl(a.uid, deps.ai.identity, a.photoURL),
+          }
+        : a,
+    );
   return { accounts, nextPageToken };
 }
 

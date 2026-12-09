@@ -494,6 +494,34 @@ describe('listAccounts', () => {
   });
 });
 
+describe('listAccounts, the AI account', () => {
+  it('marks the AI account and shows the name and picture set for it', async () => {
+    const { deps } = setup(account('ai1', { displayName: 'AI Agent Use' }), account('p1'));
+    const result = await listAccounts(
+      { ...deps, ai: { uid: 'ai1', identity: { displayNameOverride: 'Ada', photoVersion: 3 } } },
+      {},
+    );
+    const ai = result.accounts.find((a) => a.uid === 'ai1')!;
+    expect(ai.isAi).toBe(true);
+    expect(ai.displayName).toBe('Ada');
+    expect(ai.photoURL).toBe('https://atrium-workboards.web.app/avatar/ai1?v=3');
+    const other = result.accounts.find((a) => a.uid === 'p1')!;
+    expect('isAi' in other).toBe(false);
+  });
+
+  it('keeps the Google values when nothing was set for the AI account', async () => {
+    const { deps } = setup(account('ai1', { displayName: 'AI Agent Use' }));
+    const result = await listAccounts(
+      { ...deps, ai: { uid: 'ai1', identity: { displayNameOverride: null, photoVersion: null } } },
+      {},
+    );
+    expect(result.accounts.find((a) => a.uid === 'ai1')).toMatchObject({
+      isAi: true,
+      displayName: 'AI Agent Use',
+    });
+  });
+});
+
 describe('afterUserCreated (bootstrapUser side effects)', () => {
   const identity = {
     uid: 'n1',
