@@ -38,6 +38,8 @@ export const accountListItemSchema = z
     email: z.string().max(320).nullable(),
     photoURL: z.string().max(2048).nullable(),
     status: accountStatusSchema,
+    /** Present (true) only on the AI account, whose name and picture a Site Admin may change. */
+    isAi: z.boolean().optional(),
     /** ISO 8601, or null when Auth has no value. */
     createdAt: z.string().nullable(),
     lastSignInAt: z.string().nullable(),
