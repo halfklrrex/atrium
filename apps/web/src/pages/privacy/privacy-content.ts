@@ -13,7 +13,7 @@ import {
  */
 
 /** Shown at the top of the page; change it whenever the text changes. */
-export const PRIVACY_LAST_UPDATED = '28 November 2026';
+export const PRIVACY_LAST_UPDATED = '9 December 2026';
 
 /** `purgeTrash` (functions/src/lib/purge.ts, `THIRTY_DAYS_MS`) removes deleted boards and items after 30 days. */
 export const TRASH_RETENTION_DAYS = 30;
@@ -45,6 +45,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
       'What you create: workspaces, boards, items, updates, replies, likes, mentions, files and images, automations, dashboards, forms and views.',
       `A record of changes on each board (who changed what, with their name and photo), deleted after ${ACTIVITY_LIMITS.retentionDays} days.`,
       'Who is looking at a board right now (name and photo), gone after an hour.',
+      'The display name and profile picture you set in Settings, only if you set them: the name, a small 256 x 256 picture, and the times of your changes in the last hour (to limit how often they can change). They replace your Google name and photo in Atrium until you reset or remove them.',
       'Your settings: theme, time zone, notification choices, favorite and recently visited boards.',
       'Your profile, only the parts you choose to fill in: a title, a short "about" text, a location, your birthday (day and month, never the year) and whether to show your local time. All of it is optional. Atrium never asks for a phone number.',
       'Teams that the owners and admins of a workspace create: the team name and which members belong to it.',
@@ -60,7 +61,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     id: 'who',
     heading: 'Who can see it',
     paragraphs: [
-      "The members of a workspace see each other's name, photo and email address, the profile details you filled in (title, about, location, birthday day and month, and your local time only if you turned that on), the teams in the workspace and who belongs to them, and the boards they have access to. Your profile is not shown to people who share no workspace with you. The site admins can see the list of accounts (name, email, status) and the messages you send them. Nobody else.",
+      "The members of a workspace see each other's name, photo and email address, the profile details you filled in (title, about, location, birthday day and month, and your local time only if you turned that on), the teams in the workspace and who belongs to them, and the boards they have access to. A profile picture you set in Atrium can be opened by anyone who has its link, without signing in; the link contains only your account id. Your profile is not shown to people who share no workspace with you. The site admins can see the list of accounts (name, email, status), and can change the name and picture of the AI account only. They can also see the messages you send them. Nobody else.",
     ],
   },
   {
@@ -74,7 +75,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     id: 'where',
     heading: 'Where it is kept',
     paragraphs: [
-      "On Google Cloud and Firebase, in Europe: the database in Google's European multi-region (eur3), and files and server code in Belgium (europe-west1). The app's pages are served from Google's worldwide network. Push notifications pass through Firebase Cloud Messaging and your browser's push service (for example Apple's, Google's, Mozilla's or Microsoft's). Signing in happens on Google's own pages, and profile photos load from Google's servers, so your browser contacts Google when it shows a photo. Atrium's fonts are served by Atrium itself, not by Google Fonts.",
+      "On Google Cloud and Firebase, in Europe: the database in Google's European multi-region (eur3), and files and server code in Belgium (europe-west1). The app's pages are served from Google's worldwide network. Push notifications pass through Firebase Cloud Messaging and your browser's push service (for example Apple's, Google's, Mozilla's or Microsoft's). Signing in happens on Google's own pages, and Google profile photos load from Google's servers, so your browser contacts Google when it shows one. A picture you set in Atrium is stored with the files in Belgium and served by Atrium itself. Atrium's fonts are served by Atrium itself, not by Google Fonts.",
     ],
   },
   {
@@ -88,7 +89,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     id: 'long',
     heading: 'How long it is kept',
     paragraphs: [
-      `As long as your account exists, except: deleted items and boards are removed after ${TRASH_RETENTION_DAYS} days, the change record after ${ACTIVITY_LIMITS.retentionDays} days, notifications after ${NOTIFICATION_LIMITS.retentionDays} days, and closed messages to the site admins after ${INBOX_LIMITS.retentionDays} days. Daily backups keep a copy for up to ${BACKUP_RETENTION_DAYS} days, and server logs (which can include your account id and IP address) are kept for about ${LOG_RETENTION_DAYS} days.`,
+      `As long as your account exists, except: deleted items and boards are removed after ${TRASH_RETENTION_DAYS} days, the change record after ${ACTIVITY_LIMITS.retentionDays} days, notifications after ${NOTIFICATION_LIMITS.retentionDays} days, and closed messages to the site admins after ${INBOX_LIMITS.retentionDays} days. Daily backups keep a copy for up to ${BACKUP_RETENTION_DAYS} days, and server logs (which can include your account id and IP address) are kept for about ${LOG_RETENTION_DAYS} days. Your display name and picture are kept until you reset or remove them, or delete your account. A removed picture is deleted from storage at once, but browsers that already showed it may keep their own copy for up to a year.`,
     ],
   },
 ];
