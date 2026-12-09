@@ -6,11 +6,11 @@ import { adminFriendsStore } from '../lib/admin-friends';
 import { cancelFriendRequest as run } from '../lib/friends';
 
 /**
- * Settings -> Friends (FRIENDS-1): the sender takes back a request that is still pending. Silent and
+ * Settings -> Friends (FRIENDS-1): the sender takes back a request by its outbox key. Silent and
  * idempotent. Approved accounts only.
  */
 export const cancelFriendRequest = onCall({ memory: '256MiB' }, async (request) => {
   const actor = actorFromRequest(request);
   const input = parseInput(cancelFriendRequestRequestSchema, request.data, 'cancelFriendRequest');
-  return friendOkResultSchema.parse(await run(adminFriendsStore(db()), actor, input.requestId));
+  return friendOkResultSchema.parse(await run(adminFriendsStore(db()), actor, input.key));
 });

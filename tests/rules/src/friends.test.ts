@@ -37,12 +37,13 @@ const friendDoc = (name: string) => ({
   email: `${name.toLowerCase()}@example.com`,
   since: ts,
 });
+const outboxRow = { toEmail: 'blake@example.com', status: 'pending', createdAt: ts, expiresAt: ts };
 const requestDoc = {
   fromUid: A,
   toUid: B,
   fromName: 'Avery Quinn',
   fromPhotoURL: null,
-  toEmail: 'blake@example.com',
+  outboxKey: 'a'.repeat(64),
   status: 'pending',
   createdAt: ts,
   expiresAt: ts,
@@ -71,8 +72,12 @@ beforeEach(async () => {
     await setDoc(doc(db, 'friendRequestCooldowns', REQUEST_ID), {
       fromUid: A,
       toUid: B,
+      cooldownUntil: ts,
+      lastNotifiedAt: ts,
       expiresAt: ts,
     });
+    await setDoc(doc(db, 'users', A, 'sentFriendRequests', 'a'.repeat(64)), outboxRow);
+    await setDoc(doc(db, 'friendRequestJobs', 'job1'), { fromUid: A, email: 'x@example.com' });
   });
 });
 
@@ -112,16 +117,26 @@ describe('users/{uid}/friends/{friendUid}', () => {
 });
 
 describe('friendRequests/{id}', () => {
-  it('lets the sender and the recipient read the request', async () => {
-    await assertSucceeds(getDoc(doc(as(A), 'friendRequests', REQUEST_ID)));
+  it('lets only the recipient read the request', async () => {
     await assertSucceeds(getDoc(doc(as(B), 'friendRequests', REQUEST_ID)));
   });
 
-  it('lets each party list only the requests that include them', async () => {
+  it('refuses the SENDER, by id and by query, so a request existing cannot tell them who has an account', async () => {
+    await assertFails(getDoc(doc(as(A), 'friendRequests', REQUEST_ID)));
+    await assertFails(
+      getDocs(query(collection(as(A), 'friendRequests'), where('fromUid', '==', A))),
+    );
+    await assertFails(getDocs(query(collection(as(A), 'friendRequests'), where('toUid', '==', B))));
+    await assertFails(getDocs(collection(as(A), 'friendRequests')));
+    // A request that does not exist is refused the same way (no difference to observe).
+    await assertFails(getDoc(doc(as(A), 'friendRequests', `${A}_nobody`)));
+  });
+
+  it('lets the recipient list only the requests sent to them', async () => {
     const col = (uid: string) => collection(as(uid), 'friendRequests');
-    const sent = await assertSucceeds(getDocs(query(col(A), where('fromUid', '==', A))));
     const received = await assertSucceeds(getDocs(query(col(B), where('toUid', '==', B))));
-    if (sent.size !== 1 || received.size !== 1) throw new Error('a party did not see the request');
+    if (received.size !== 1) throw new Error('the recipient did not see the request');
+    await assertFails(getDocs(query(col(B), where('fromUid', '==', A))));
   });
 
   it('refuses a stranger reading the request, by id or by asking for someone else', async () => {
@@ -133,13 +148,12 @@ describe('friendRequests/{id}', () => {
       getDocs(query(collection(as(STRANGER), 'friendRequests'), where('toUid', '==', B))),
     );
     await assertFails(getDocs(collection(as(STRANGER), 'friendRequests')));
-    await assertFails(getDocs(collection(as(A), 'friendRequests')));
     const anon = env.unauthenticatedContext().firestore();
     await assertFails(getDoc(doc(anon, 'friendRequests', REQUEST_ID)));
   });
 
-  it('refuses a party who is not approved', async () => {
-    await assertFails(getDoc(doc(as(A, { acct: 'pending' }), 'friendRequests', REQUEST_ID)));
+  it('refuses a recipient who is not approved', async () => {
+    await assertFails(getDoc(doc(as(B, { acct: 'pending' }), 'friendRequests', REQUEST_ID)));
     await assertFails(getDoc(doc(as(B, { acct: 'blocked' }), 'friendRequests', REQUEST_ID)));
   });
 
@@ -218,5 +232,61 @@ describe('users/{uid}.friendRequestTimesMs (the hourly request log)', () => {
     await assertFails(updateDoc(doc(db, 'users', A), { friendRequestTimesMs: [1, 2, 3] }));
     await assertFails(updateDoc(doc(db, 'users', A), { theme: 'dark', friendRequestTimesMs: [] }));
     await assertFails(setDoc(doc(db, 'users', A), { friendRequestTimesMs: [] }, { merge: true }));
+  });
+});
+
+describe('users/{uid}/sentFriendRequests/{key} (the sender outbox)', () => {
+  const KEY = 'a'.repeat(64);
+
+  it('lets only the approved owner read and list their own rows', async () => {
+    await assertSucceeds(getDoc(doc(as(A), 'users', A, 'sentFriendRequests', KEY)));
+    await assertSucceeds(getDocs(collection(as(A), 'users', A, 'sentFriendRequests')));
+  });
+
+  it('refuses everyone else, including the recipient, a stranger and a signed-out visitor', async () => {
+    for (const uid of [B, STRANGER, USERS.owner, USERS.admin]) {
+      await assertFails(getDoc(doc(as(uid), 'users', A, 'sentFriendRequests', KEY)));
+      await assertFails(getDocs(collection(as(uid), 'users', A, 'sentFriendRequests')));
+    }
+    const anon = env.unauthenticatedContext().firestore();
+    await assertFails(getDoc(doc(anon, 'users', A, 'sentFriendRequests', KEY)));
+  });
+
+  it('refuses an owner who is not approved', async () => {
+    await assertFails(
+      getDoc(doc(as(A, { acct: 'pending' }), 'users', A, 'sentFriendRequests', KEY)),
+    );
+    await assertFails(
+      getDoc(doc(as(A, { acct: 'blocked' }), 'users', A, 'sentFriendRequests', KEY)),
+    );
+  });
+
+  it('refuses every client write, including the owner', async () => {
+    for (const uid of [A, B, STRANGER]) {
+      const db = as(uid);
+      await assertFails(
+        setDoc(doc(db, 'users', A, 'sentFriendRequests', 'b'.repeat(64)), outboxRow),
+      );
+      await assertFails(
+        updateDoc(doc(db, 'users', A, 'sentFriendRequests', KEY), { toEmail: 'x' }),
+      );
+      await assertFails(deleteDoc(doc(db, 'users', A, 'sentFriendRequests', KEY)));
+    }
+  });
+});
+
+describe('friendRequestJobs/{id} (server-only work queue)', () => {
+  it('can be neither read nor written from a client', async () => {
+    for (const uid of [A, B, STRANGER, USERS.owner, USERS.admin]) {
+      const db = as(uid);
+      await assertFails(getDoc(doc(db, 'friendRequestJobs', 'job1')));
+      await assertFails(getDocs(collection(db, 'friendRequestJobs')));
+      await assertFails(
+        setDoc(doc(db, 'friendRequestJobs', 'mine'), { fromUid: uid, email: 'x@example.com' }),
+      );
+      await assertFails(deleteDoc(doc(db, 'friendRequestJobs', 'job1')));
+    }
+    const anon = env.unauthenticatedContext().firestore();
+    await assertFails(getDoc(doc(anon, 'friendRequestJobs', 'job1')));
   });
 });

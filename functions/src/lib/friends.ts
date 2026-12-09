@@ -6,6 +6,7 @@ import {
 } from '@atrium/shared';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError } from 'firebase-functions/v2/https';
+import { friendOutboxKey } from './friend-keys';
 import { actorProfile, type Actor, type MemberProfile } from './membership';
 
 /**
@@ -13,19 +14,19 @@ import { actorProfile, type Actor, type MemberProfile } from './membership';
  * logic over small stores so the rules can be unit tested with an in-memory fake; `admin-friends.ts`
  * adapts Firestore and Auth.
  *
- * Privacy invariants (each is tested in `friends.test.ts`):
- * - `sendFriendRequest` gives ONE answer. An unknown email, an account that is not approved, yourself,
- *   an existing friend, a request already pending, a resend inside the cooldown and a target-side
- *   failure all look exactly like a request that was stored. Every refusal that can differ between
- *   targets is silent; the only errors it throws depend on the caller alone (limits), and they are
- *   checked BEFORE the email is looked up.
- * - The work on a known account is padded to a minimum duration, so the time does not tell either.
- * - A client never writes `friends` or `friendRequests`: only these functions do (rules: no writes).
+ * The invariant (each part is tested in `friends.test.ts` and `friends.e2e.test.ts`): nothing the
+ * SENDER can read or time depends on whether the email they typed belongs to an account.
+ * - `sendFriendRequest` only validates, applies limits that depend on the caller alone, writes the
+ *   sender's outbox row and queues a job, then returns. The work is the same for every email that is
+ *   not the caller's own and not an existing friend (the two cases the sender already knows).
+ * - A trigger (`processFriendRequestJob`) does everything that depends on the target: the account
+ *   lookup, the cooldown, the request document, the bell. Failures there are only logged.
+ * - The delivered request document is readable by the recipient only. A decline changes nothing the
+ *   sender can read.
+ * - A client never writes `friends`, `friendRequests` or the outbox: only these functions do.
  */
 
 export const FRIEND_WINDOW_MS = 60 * 60 * 1000;
-/** `sendFriendRequest` never answers faster than this, whatever the email is. */
-export const MIN_SEND_DURATION_MS = 1200;
 
 /** A person as friends see them: the effective name and picture and the email. */
 export type FriendProfile = MemberProfile;
@@ -37,11 +38,17 @@ export interface RequestDoc {
   toUid: string;
   fromName: string;
   fromPhotoURL: string | null;
-  /** The email the sender typed. */
-  toEmail: string;
+  /** sha256 of the email the sender typed (the id of their outbox row). */
+  outboxKey: string;
   status: FriendRequestStatus;
   createdAtMs: number;
   expiresAtMs: number;
+}
+
+/** The server-only per-pair record: decline cooldown and when the recipient was last notified. */
+export interface CooldownDoc {
+  cooldownUntilMs: number | null;
+  lastNotifiedAtMs: number | null;
 }
 
 /** An account found by email or uid: only an approved, enabled account is ever returned. */
@@ -50,27 +57,37 @@ export interface FriendAccount {
   profile: FriendProfile;
 }
 
+/** A queued request to deliver (`friendRequestJobs/{id}`). */
+export interface FriendJob {
+  id: string;
+  fromUid: string;
+  email: string;
+}
+
 export interface FriendsTx {
   getRequest(id: string): Promise<RequestDoc | null>;
-  /** The caller's outgoing requests with status `pending`, expired ones included (the logic filters). */
-  listOutgoingPending(uid: string, limit: number): Promise<RequestDoc[]>;
+  /** The sender's pending requests carrying this outbox key (normally zero or one). */
+  findPendingByOutboxKey(fromUid: string, key: string): Promise<RequestDoc[]>;
   hasFriend(uid: string, friendUid: string): Promise<boolean>;
   /** Number of friends, counted up to `limit`. */
   countFriends(uid: string, limit: number): Promise<number>;
-  setRequest(doc: RequestDoc): void;
   /** True when the recipient declined this request (`users/{toUid}/friendRequestStates/{id}`). */
   isDeclined(toUid: string, requestId: string): Promise<boolean>;
-  /** The end of the resend cooldown the server holds for this request id (a decline), or null. */
-  getCooldownUntil(requestId: string): Promise<number | null>;
+  /** The server-only record for this request id, or null. */
+  getCooldown(requestId: string): Promise<CooldownDoc | null>;
+  setRequest(doc: RequestDoc): void;
   /** Sets the status and the expiry of an existing request (only ever to `accepted`). */
   closeRequest(id: string, status: FriendRequestStatus, expiresAtMs: number): void;
-  /**
-   * Records a decline WITHOUT touching the request document (the sender reads it): the recipient's
-   * marker (expires with the request) and the server-only resend cooldown.
-   */
-  recordDecline(request: RequestDoc, cooldownUntilMs: number): void;
-  /** Deletes the request and the recipient's marker for it. The cooldown, if any, stays. */
+  /** Writes the server-only record (the adapter derives its TTL from both times). */
+  setCooldown(request: { id: string; fromUid: string; toUid: string }, cd: CooldownDoc): void;
+  /** Writes the recipient's own "declined" marker (expires with the request). */
+  setDeclined(request: RequestDoc): void;
+  /** Removes the recipient's marker for this request id. */
+  clearDeclined(toUid: string, requestId: string): void;
+  /** Deletes the request and the recipient's marker for it. The cooldown record stays. */
   deleteRequest(request: RequestDoc): void;
+  /** Deletes a row of the sender's outbox. */
+  deleteOutbox(uid: string, key: string): void;
   setFriend(uid: string, friendUid: string, profile: FriendProfile, sinceMs: number): void;
   deleteFriend(uid: string, friendUid: string): void;
 }
@@ -78,7 +95,7 @@ export interface FriendsTx {
 export interface FriendsStore {
   /** The approved, enabled account with this email, or null (unknown, pending, blocked, disabled). */
   findApprovedByEmail(email: string): Promise<FriendAccount | null>;
-  /** The approved, enabled account with this uid, or null. */
+  /** The approved, enabled account with this uid, or null. Throws when the identity can't be read. */
   getApproved(uid: string): Promise<FriendAccount | null>;
   /**
    * Counts one new request against the person's hourly limit in a transaction; false when the limit
@@ -87,9 +104,21 @@ export interface FriendsStore {
   claimRequest(uid: string, nowMs: number, limit: number, windowMs: number): Promise<boolean>;
   /** Number of friends, counted up to `limit` (outside a transaction). */
   countFriends(uid: string, limit: number): Promise<number>;
-  /** Live outgoing pending requests (not expired), up to `limit` (outside a transaction). */
-  countOutgoingPending(uid: string, nowMs: number, limit: number): Promise<number>;
+  /** The emails (lower case) of the person's friends, at most `limit`. */
+  listFriendEmails(uid: string, limit: number): Promise<string[]>;
+  /** Live (not expired) outbox rows other than `exceptKey`, counted up to `limit`. */
+  countOutbox(uid: string, nowMs: number, exceptKey: string, limit: number): Promise<number>;
+  /** Writes (or refreshes) the sender's outbox row and queues the delivery job, together. */
+  enqueue(
+    fromUid: string,
+    key: string,
+    email: string,
+    nowMs: number,
+    expiresAtMs: number,
+  ): Promise<void>;
   getRequest(id: string): Promise<RequestDoc | null>;
+  getJob(id: string): Promise<FriendJob | null>;
+  deleteJob(id: string): Promise<void>;
   transaction<T>(fn: (tx: FriendsTx) => Promise<T>): Promise<T>;
   /** The bell notification for the recipient of a new request. Best effort: the caller catches. */
   notifyRequest(request: RequestDoc): Promise<void>;
@@ -108,38 +137,25 @@ const closed = () =>
   });
 
 // ---------------------------------------------------------------------------------------------
-// sendFriendRequest
+// sendFriendRequest (the callable): limits, the outbox row and a job. Nothing else.
 // ---------------------------------------------------------------------------------------------
 
-export interface SendDeps {
-  /** Waits this many ms (tests replace it). */
-  sleep(ms: number): Promise<void>;
-  /** Clock in ms (tests replace it). */
-  now(): number;
-}
-
-export const realSendDeps: SendDeps = {
-  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  now: () => Date.now(),
-};
-
-type SendOutcome = 'created' | 'accepted' | 'ignored';
-
 /**
- * Sends a friend request to the account with this email. ALWAYS resolves with the same value for
- * every email; it throws only for reasons that depend on the caller alone (an hourly limit, 100
- * friends, 20 pending), all checked before the email is looked up.
+ * Asks the person with this email to be friends. ALWAYS resolves with the same value for every valid
+ * email and does the same work for every email except the caller's own and an existing friend's
+ * (which the sender already knows). It throws only for reasons that depend on the caller alone (an
+ * hourly limit, 100 friends, 20 waiting), all checked before the email is looked at.
  */
 export async function sendFriendRequest(
   store: FriendsStore,
   caller: FriendCaller,
   email: string,
-  deps: SendDeps = realSendDeps,
+  nowMs: number = Date.now(),
 ): Promise<{ ok: true }> {
-  const startedMs = deps.now();
-  const nowMs = startedMs;
+  const address = email.trim().toLowerCase();
+  const key = friendOutboxKey(address);
 
-  // 1. Limits that depend on the caller alone. Every call counts, whatever the email.
+  // 1. Limits that depend on the caller alone. Every call counts, whatever the email is.
   if (
     !(await store.claimRequest(caller.uid, nowMs, FRIEND_LIMITS.requestsPerHour, FRIEND_WINDOW_MS))
   ) {
@@ -149,106 +165,134 @@ export async function sendFriendRequest(
       { reason: 'friend-request-rate-limited' },
     );
   }
-  if (
-    (await store.countFriends(caller.uid, FRIEND_LIMITS.maxFriends)) >= FRIEND_LIMITS.maxFriends
-  ) {
+  const [friendEmails, waiting] = await Promise.all([
+    store.listFriendEmails(caller.uid, FRIEND_LIMITS.maxFriends),
+    store.countOutbox(caller.uid, nowMs, key, FRIEND_LIMITS.maxOutgoingPending),
+  ]);
+  if (friendEmails.length >= FRIEND_LIMITS.maxFriends) {
     throw new HttpsError('failed-precondition', 'You have reached the friend limit.', {
       reason: 'friend-limit',
     });
   }
-  if (
-    (await store.countOutgoingPending(caller.uid, nowMs, FRIEND_LIMITS.maxOutgoingPending)) >=
-    FRIEND_LIMITS.maxOutgoingPending
-  ) {
+  if (waiting >= FRIEND_LIMITS.maxOutgoingPending) {
     throw new HttpsError('failed-precondition', 'You have too many requests waiting.', {
       reason: 'friend-pending-limit',
     });
   }
 
-  // 2. Everything that depends on who the email belongs to is silent: a failure is logged, never shown.
-  let outcome: SendOutcome = 'ignored';
-  let created: RequestDoc | null = null;
+  // 2. Your own address and an existing friend's are the only cases the sender already knows.
+  const own = new Set(
+    [caller.email, actorProfile(caller).email].map((e) => (e ?? '').trim().toLowerCase()),
+  );
+  if (own.has(address) || friendEmails.includes(address)) return { ok: true };
+
+  // 3. Everything else looks the same: an outbox row and a job, whatever the email belongs to.
+  await store.enqueue(caller.uid, key, address, nowMs, nowMs + FRIEND_LIMITS.requestExpiryMs);
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------------------------
+// processFriendRequestJob (the trigger): everything that depends on who the email belongs to
+// ---------------------------------------------------------------------------------------------
+
+type DeliveryOutcome = 'created' | 'accepted' | 'ignored';
+
+/**
+ * Delivers one queued request. Unknown and non-approved emails, a cooldown, an existing request and
+ * every failure end the same way: the job is deleted and nothing the sender can read changes.
+ */
+export async function processFriendRequestJob(
+  store: FriendsStore,
+  jobId: string,
+  nowMs: number = Date.now(),
+): Promise<void> {
   try {
-    const target = await store.findApprovedByEmail(email);
-    if (target && target.uid !== caller.uid) {
-      const result = await store.transaction((tx) =>
-        sendInTransaction(tx, caller, target, email, nowMs),
-      );
-      outcome = result.outcome;
-      created = result.request;
-    }
-    if (outcome === 'created' && created) {
-      await store.notifyRequest(created).catch((error: unknown) => {
+    const job = await store.getJob(jobId);
+    if (!job) return;
+    const sender = await store.getApproved(job.fromUid);
+    const target = sender ? await store.findApprovedByEmail(job.email) : null;
+    if (!sender || !target || target.uid === sender.uid) return;
+    const key = friendOutboxKey(job.email);
+    const result = await store.transaction((tx) => deliver(tx, sender, target, key, nowMs));
+    if (result.outcome === 'created' && result.request && result.notify) {
+      await store.notifyRequest(result.request).catch((error: unknown) => {
         logger.warn('Could not notify the recipient of a friend request', { error });
       });
     }
   } catch (error) {
-    logger.warn('A friend request could not be stored', { error });
+    // Fail closed: skip the delivery rather than guess (for example from Google values).
+    logger.warn('A friend request could not be delivered', { jobId, error });
+  } finally {
+    await store.deleteJob(jobId).catch((error: unknown) => {
+      logger.warn('Could not delete a friend request job', { jobId, error });
+    });
   }
-
-  // 3. The same duration whether or not an account was found.
-  const remaining = MIN_SEND_DURATION_MS - (deps.now() - startedMs);
-  if (remaining > 0) await deps.sleep(remaining);
-  return { ok: true };
 }
 
-async function sendInTransaction(
+async function deliver(
   tx: FriendsTx,
-  caller: FriendCaller,
+  sender: FriendAccount,
   target: FriendAccount,
-  email: string,
+  outboxKey: string,
   nowMs: number,
-): Promise<{ outcome: SendOutcome; request: RequestDoc | null }> {
-  const callerProfile = actorProfile(caller);
-  const outId = friendRequestId(caller.uid, target.uid);
-  const inId = friendRequestId(target.uid, caller.uid);
+): Promise<{ outcome: DeliveryOutcome; request: RequestDoc | null; notify: boolean }> {
+  const outId = friendRequestId(sender.uid, target.uid);
+  const inId = friendRequestId(target.uid, sender.uid);
 
   // Reads first.
-  const [alreadyFriends, out, incoming, incomingDeclined, cooldownUntil, pending, myFriends] =
-    await Promise.all([
-      tx.hasFriend(caller.uid, target.uid),
-      tx.getRequest(outId),
-      tx.getRequest(inId),
-      tx.isDeclined(caller.uid, inId),
-      tx.getCooldownUntil(outId),
-      tx.listOutgoingPending(caller.uid, FRIEND_LIMITS.maxOutgoingPending + 1),
-      tx.countFriends(caller.uid, FRIEND_LIMITS.maxFriends),
-    ]);
-  const ignored = { outcome: 'ignored' as const, request: null };
-  if (alreadyFriends) return ignored;
-  if (myFriends >= FRIEND_LIMITS.maxFriends) return ignored;
+  const [alreadyFriends, out, incoming, cooldown, myFriends] = await Promise.all([
+    tx.hasFriend(sender.uid, target.uid),
+    tx.getRequest(outId),
+    tx.getRequest(inId),
+    tx.getCooldown(outId),
+    tx.countFriends(sender.uid, FRIEND_LIMITS.maxFriends),
+  ]);
+  const ignored = { outcome: 'ignored' as const, request: null, notify: false };
+  if (alreadyFriends || myFriends >= FRIEND_LIMITS.maxFriends) return ignored;
 
-  // Both asked each other: the second request is an accept (unless the caller declined it).
-  if (livePending(incoming, nowMs) && !incomingDeclined) {
+  // The other person asked first: this request is an accept, even if the sender had declined theirs
+  // (asking them yourself is changing your mind).
+  if (livePending(incoming, nowMs)) {
     const theirFriends = await tx.countFriends(target.uid, FRIEND_LIMITS.maxFriends);
     if (theirFriends >= FRIEND_LIMITS.maxFriends) return ignored;
-    tx.setFriend(caller.uid, target.uid, target.profile, nowMs);
-    tx.setFriend(target.uid, caller.uid, callerProfile, nowMs);
+    tx.setFriend(sender.uid, target.uid, target.profile, nowMs);
+    tx.setFriend(target.uid, sender.uid, sender.profile, nowMs);
     tx.closeRequest(inId, 'accepted', nowMs + FRIEND_LIMITS.acceptedKeepMs);
+    tx.clearDeclined(sender.uid, inId);
     if (out) tx.deleteRequest(out);
-    return { outcome: 'accepted', request: null };
+    tx.deleteOutbox(sender.uid, outboxKey);
+    tx.deleteOutbox(target.uid, incoming.outboxKey);
+    return { outcome: 'accepted', request: null, notify: false };
   }
 
-  // Already waiting (a declined one looks the same to the sender), or inside the cooldown after a
-  // decline: nothing is stored.
+  // Already waiting, or inside the cooldown after a decline: nothing is delivered. (The sender's
+  // outbox row was written by the callable either way.)
   if (out && out.status === 'pending' && live(out, nowMs)) return ignored;
-  if (cooldownUntil !== null && cooldownUntil > nowMs) return ignored;
-  const waiting = pending.filter((r) => livePending(r, nowMs) && r.id !== outId).length;
-  if (waiting >= FRIEND_LIMITS.maxOutgoingPending) return ignored;
+  if (cooldown?.cooldownUntilMs != null && cooldown.cooldownUntilMs > nowMs) return ignored;
 
   const request: RequestDoc = {
     id: outId,
-    fromUid: caller.uid,
+    fromUid: sender.uid,
     toUid: target.uid,
-    fromName: callerProfile.displayName.slice(0, 200),
-    fromPhotoURL: callerProfile.photoURL,
-    toEmail: email.slice(0, 320),
+    fromName: sender.profile.displayName.slice(0, 200),
+    fromPhotoURL: sender.profile.photoURL,
+    outboxKey,
     status: 'pending',
     createdAtMs: nowMs,
     expiresAtMs: nowMs + FRIEND_LIMITS.requestExpiryMs,
   };
   tx.setRequest(request);
-  return { outcome: 'created', request };
+  tx.clearDeclined(target.uid, outId);
+  // At most one bell per pair per 14 days, even when the sender cancels and asks again.
+  const last = cooldown?.lastNotifiedAtMs ?? null;
+  const notify = last === null || nowMs - last >= FRIEND_LIMITS.notifyIntervalMs;
+  if (notify) {
+    tx.setCooldown(request, {
+      cooldownUntilMs: cooldown?.cooldownUntilMs ?? null,
+      lastNotifiedAtMs: nowMs,
+    });
+  }
+  return { outcome: 'created', request, notify };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -257,10 +301,10 @@ async function sendInTransaction(
 
 /**
  * The recipient answers. An unknown request, someone else's request and an answered one all give the
- * same `not-found`. Accepting creates both friend docs and closes the request in one transaction;
- * declining leaves the request document untouched (the sender reads it, so a decline must not be
- * learnable from data) and records the decline in two places only the server and the recipient can
- * see: the recipient's marker and the sender's resend cooldown.
+ * same `not-found`. Accepting creates both friend docs, closes the request and clears both people's
+ * outbox rows in one transaction. Declining leaves the request document untouched (the sender must
+ * not learn of it) and records the decline in two places only the server and the recipient can see:
+ * the recipient's marker and the per-pair cooldown.
  */
 export async function respondFriendRequest(
   store: FriendsStore,
@@ -286,9 +330,14 @@ export async function respondFriendRequest(
       });
     }
     if (await tx.isDeclined(caller.uid, request.id)) throw closed();
+    const cooldown = await tx.getCooldown(request.id);
     if (!input.accept) {
-      // The request document stays exactly as the sender sees it.
-      tx.recordDecline(request, nowMs + FRIEND_LIMITS.resendCooldownMs);
+      // The request document stays exactly as the sender would see it; only server-side records move.
+      tx.setDeclined(request);
+      tx.setCooldown(request, {
+        cooldownUntilMs: nowMs + FRIEND_LIMITS.resendCooldownMs,
+        lastNotifiedAtMs: cooldown?.lastNotifiedAtMs ?? null,
+      });
       return { status: 'declined' as const };
     }
     if (!sender || sender.uid !== request.fromUid) throw closed();
@@ -307,8 +356,15 @@ export async function respondFriendRequest(
     tx.setFriend(caller.uid, request.fromUid, sender.profile, nowMs);
     tx.setFriend(request.fromUid, caller.uid, callerProfile, nowMs);
     tx.closeRequest(request.id, 'accepted', nowMs + FRIEND_LIMITS.acceptedKeepMs);
+    // The sender's Sent row for this request gives way to the new friend doc, and so does the
+    // caller's own row for the sender (they may have asked each other at the same time).
+    tx.deleteOutbox(request.fromUid, request.outboxKey);
+    tx.deleteOutbox(caller.uid, friendOutboxKey(sender.profile.email));
     // A request the other way round, if any, is now pointless.
-    if (reverse) tx.deleteRequest(reverse);
+    if (reverse) {
+      tx.deleteRequest(reverse);
+      tx.deleteOutbox(caller.uid, reverse.outboxKey);
+    }
     return { status: 'accepted' as const };
   });
 }
@@ -318,20 +374,19 @@ export async function respondFriendRequest(
 // ---------------------------------------------------------------------------------------------
 
 /**
- * The sender takes back a request that is still pending. Silent and idempotent: a request that is
- * missing, not theirs or already answered changes nothing and answers the same. After a decline the
- * resend cooldown stays (it is a separate server-only record), so canceling does not skip it.
+ * The sender takes back a request by its outbox key. Silent and idempotent whatever exists behind
+ * the key: the outbox row always goes, and so does a real pending request carrying the key (with the
+ * recipient's marker). The cooldown record stays, so canceling never skips it or re-arms the bell.
  */
 export async function cancelFriendRequest(
   store: FriendsStore,
   caller: FriendCaller,
-  requestId: string,
+  key: string,
 ): Promise<{ ok: true }> {
   await store.transaction(async (tx) => {
-    const request = await tx.getRequest(requestId);
-    if (request && request.fromUid === caller.uid && request.status === 'pending') {
-      tx.deleteRequest(request);
-    }
+    const pending = await tx.findPendingByOutboxKey(caller.uid, key);
+    for (const request of pending) tx.deleteRequest(request);
+    tx.deleteOutbox(caller.uid, key);
   });
   return { ok: true };
 }

@@ -428,38 +428,51 @@ export class FakeDeletionStore implements DeletionStore {
   async deleteFriendRows(uid: string, limit: number): Promise<{ removed: number; more: boolean }> {
     const own = [...this.db.docs.keys()].filter((p) => p.startsWith(`users/${uid}/friends/`));
     let removed = 0;
+    const drop = (path: string) => {
+      removed += 1;
+      this.db.delete(path);
+    };
     for (const path of own.slice(0, limit)) {
       const friend = path.split('/').pop() as string;
-      this.db.delete(path);
-      this.db.delete(`users/${friend}/friends/${uid}`);
-      removed += 2;
+      drop(path);
+      drop(`users/${friend}/friends/${uid}`);
     }
     let more = own.length > limit;
     for (const field of ['fromUid', 'toUid']) {
       const rows = this.db.list('collection', 'friendRequests').filter(([, d]) => d[field] === uid);
       for (const [path, data] of rows.slice(0, limit)) {
-        this.db.delete(path);
-        removed += 1;
-        const toUid = data.toUid;
-        if (field === 'fromUid' && typeof toUid === 'string') {
-          this.db.delete(`users/${toUid}/friendRequestStates/${path.split('/').pop() as string}`);
+        const id = path.split('/').pop() as string;
+        drop(path);
+        if (field === 'fromUid' && typeof data.toUid === 'string') {
+          drop(`users/${data.toUid}/friendRequestStates/${id}`);
+        }
+        if (
+          field === 'toUid' &&
+          typeof data.fromUid === 'string' &&
+          typeof data.outboxKey === 'string'
+        ) {
+          drop(`users/${data.fromUid}/sentFriendRequests/${data.outboxKey}`);
         }
       }
       if (rows.length > limit) more = true;
       const cooldowns = this.db
         .list('collection', 'friendRequestCooldowns')
         .filter(([, d]) => d[field] === uid);
-      for (const [path] of cooldowns.slice(0, limit)) {
-        this.db.delete(path);
-        removed += 1;
-      }
+      for (const [path] of cooldowns.slice(0, limit)) drop(path);
       if (cooldowns.length > limit) more = true;
     }
     for (const path of [...this.db.docs.keys()]) {
-      if (path.startsWith(`users/${uid}/friendRequestStates/`)) {
-        this.db.delete(path);
-        removed += 1;
+      if (
+        path.startsWith(`users/${uid}/friendRequestStates/`) ||
+        path.startsWith(`users/${uid}/sentFriendRequests/`)
+      ) {
+        drop(path);
       }
+    }
+    for (const [path] of this.db
+      .list('collection', 'friendRequestJobs')
+      .filter(([, d]) => d.fromUid === uid)) {
+      drop(path);
     }
     return { removed, more };
   }

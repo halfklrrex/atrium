@@ -1,4 +1,4 @@
-import { accountStatusFromClaims, friendRequestStatusSchema } from '@atrium/shared';
+import { FRIEND_LIMITS, accountStatusFromClaims, friendRequestStatusSchema } from '@atrium/shared';
 import { getAuth } from 'firebase-admin/auth';
 import {
   Timestamp,
@@ -9,7 +9,9 @@ import {
 import { adminNotificationStore } from './admin-notifications';
 import { ACCOUNT_NOTIFICATION_REF } from './account-admin';
 import {
+  type CooldownDoc,
   type FriendAccount,
+  type FriendJob,
   type FriendProfile,
   type FriendSyncStore,
   type FriendsStore,
@@ -26,6 +28,8 @@ const NOT_FOUND = 5;
 /** Field of `users/{uid}`, written only here: the times (ms) of the friend requests sent in the last hour. */
 const REQUEST_LOG_FIELD = 'friendRequestTimesMs';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const ms = (value: unknown): number =>
   value instanceof Timestamp ? value.toMillis() : typeof value === 'number' ? value : 0;
 
@@ -38,7 +42,7 @@ function requestOf(id: string, d: DocumentData): RequestDoc | null {
     toUid: d.toUid,
     fromName: typeof d.fromName === 'string' ? d.fromName : '',
     fromPhotoURL: typeof d.fromPhotoURL === 'string' ? d.fromPhotoURL : null,
-    toEmail: typeof d.toEmail === 'string' ? d.toEmail : '',
+    outboxKey: typeof d.outboxKey === 'string' ? d.outboxKey : '',
     status: status.data,
     createdAtMs: ms(d.createdAt),
     expiresAtMs: ms(d.expiresAt),
@@ -62,9 +66,12 @@ export function adminFriendsStore(firestore: Firestore): FriendsStore {
   /** The recipient's own "I declined this" marker (they read it, nobody else does). */
   const stateRef = (toUid: string, requestId: string) =>
     userRef(toUid).collection('friendRequestStates').doc(requestId);
-  /** Server-only: the resend cooldown after a decline. */
+  /** Server-only: the decline cooldown and the last-notified time of a pair. */
   const cooldownRef = (requestId: string) =>
     firestore.collection('friendRequestCooldowns').doc(requestId);
+  /** The sender's outbox (one row per email they asked). */
+  const outboxCol = (uid: string) => userRef(uid).collection('sentFriendRequests');
+  const jobs = () => firestore.collection('friendRequestJobs');
 
   async function accountOf(user: {
     uid: string;
@@ -95,18 +102,6 @@ export function adminFriendsStore(firestore: Firestore): FriendsStore {
     }
   };
 
-  const listPending = async (uid: string, limit: number, tx?: Transaction) => {
-    const query = requests()
-      .where('fromUid', '==', uid)
-      .where('status', '==', 'pending')
-      .limit(limit);
-    const snap = await (tx ? tx.get(query) : query.get());
-    return snap.docs.flatMap((d) => {
-      const r = requestOf(d.id, d.data());
-      return r ? [r] : [];
-    });
-  };
-
   const countFriendDocs = async (uid: string, limit: number, tx?: Transaction) => {
     const query = friendsCol(uid).select().limit(limit);
     const snap = await (tx ? tx.get(query) : query.get());
@@ -131,9 +126,48 @@ export function adminFriendsStore(firestore: Firestore): FriendsStore {
     },
 
     countFriends: (uid, limit) => countFriendDocs(uid, limit),
-    async countOutgoingPending(uid, nowMs, limit) {
-      const all = await listPending(uid, limit + 30);
-      return all.filter((r) => r.expiresAtMs > nowMs).length;
+    async listFriendEmails(uid, limit) {
+      const snap = await friendsCol(uid).select('email').limit(limit).get();
+      return snap.docs.map((d) => {
+        const email: unknown = d.get('email');
+        return typeof email === 'string' ? email.trim().toLowerCase() : '';
+      });
+    },
+    async countOutbox(uid, nowMs, exceptKey, limit) {
+      const snap = await outboxCol(uid)
+        .where('expiresAt', '>', Timestamp.fromMillis(nowMs))
+        .select()
+        .limit(limit + 1)
+        .get();
+      return Math.min(snap.docs.filter((d) => d.id !== exceptKey).length, limit);
+    },
+    async enqueue(fromUid, key, email, nowMs, expiresAtMs) {
+      const batch = firestore.batch();
+      batch.set(outboxCol(fromUid).doc(key), {
+        toEmail: email,
+        status: 'pending',
+        createdAt: Timestamp.fromMillis(nowMs),
+        expiresAt: Timestamp.fromMillis(expiresAtMs),
+      });
+      batch.set(jobs().doc(), {
+        fromUid,
+        email,
+        createdAt: Timestamp.fromMillis(nowMs),
+        // Safety net only: the trigger deletes the job as soon as it has run.
+        expiresAt: Timestamp.fromMillis(nowMs + DAY_MS),
+      });
+      await batch.commit();
+    },
+    async getJob(id): Promise<FriendJob | null> {
+      const snap = await jobs().doc(id).get();
+      const d = snap.data();
+      if (!snap.exists || !d || typeof d.fromUid !== 'string' || typeof d.email !== 'string') {
+        return null;
+      }
+      return { id, fromUid: d.fromUid, email: d.email };
+    },
+    async deleteJob(id) {
+      await jobs().doc(id).delete();
     },
 
     async getRequest(id) {
@@ -148,14 +182,28 @@ export function adminFriendsStore(firestore: Firestore): FriendsStore {
             const snap = await t.get(requests().doc(id));
             return snap.exists ? requestOf(snap.id, snap.data() ?? {}) : null;
           },
+          async findPendingByOutboxKey(fromUid, key) {
+            const snap = await t.get(
+              requests().where('fromUid', '==', fromUid).where('outboxKey', '==', key).limit(10),
+            );
+            return snap.docs.flatMap((d) => {
+              const r = requestOf(d.id, d.data());
+              return r && r.status === 'pending' ? [r] : [];
+            });
+          },
           async isDeclined(toUid, requestId) {
             return (await t.get(stateRef(toUid, requestId))).exists;
           },
-          async getCooldownUntil(requestId) {
+          async getCooldown(requestId): Promise<CooldownDoc | null> {
             const snap = await t.get(cooldownRef(requestId));
-            return snap.exists ? ms(snap.get('expiresAt')) : null;
+            if (!snap.exists) return null;
+            const until = snap.get('cooldownUntil');
+            const last = snap.get('lastNotifiedAt');
+            return {
+              cooldownUntilMs: until instanceof Timestamp ? until.toMillis() : null,
+              lastNotifiedAtMs: last instanceof Timestamp ? last.toMillis() : null,
+            };
           },
-          listOutgoingPending: (uid, limit) => listPending(uid, limit, t),
           async hasFriend(uid, friendUid) {
             return (await t.get(friendsCol(uid).doc(friendUid))).exists;
           },
@@ -166,27 +214,41 @@ export function adminFriendsStore(firestore: Firestore): FriendsStore {
               toUid: r.toUid,
               fromName: r.fromName,
               fromPhotoURL: r.fromPhotoURL,
-              toEmail: r.toEmail,
+              outboxKey: r.outboxKey,
               status: r.status,
               createdAt: Timestamp.fromMillis(r.createdAtMs),
               expiresAt: Timestamp.fromMillis(r.expiresAtMs),
             });
-            // A new request starts clean: an old decline marker must not hide it.
-            t.delete(stateRef(r.toUid, r.id));
           },
           closeRequest(id, status, expiresAtMs) {
             t.update(requests().doc(id), { status, expiresAt: Timestamp.fromMillis(expiresAtMs) });
           },
-          recordDecline(r, cooldownUntilMs) {
+          setDeclined(r) {
             t.set(stateRef(r.toUid, r.id), {
               state: 'declined',
               expiresAt: Timestamp.fromMillis(r.expiresAtMs),
             });
+          },
+          clearDeclined(toUid, requestId) {
+            t.delete(stateRef(toUid, requestId));
+          },
+          setCooldown(r, cd) {
+            const ends = [cd.cooldownUntilMs ?? 0];
+            if (cd.lastNotifiedAtMs !== null) {
+              ends.push(cd.lastNotifiedAtMs + FRIEND_LIMITS.notifyIntervalMs);
+            }
             t.set(cooldownRef(r.id), {
               fromUid: r.fromUid,
               toUid: r.toUid,
-              expiresAt: Timestamp.fromMillis(cooldownUntilMs),
+              cooldownUntil:
+                cd.cooldownUntilMs === null ? null : Timestamp.fromMillis(cd.cooldownUntilMs),
+              lastNotifiedAt:
+                cd.lastNotifiedAtMs === null ? null : Timestamp.fromMillis(cd.lastNotifiedAtMs),
+              expiresAt: Timestamp.fromMillis(Math.max(...ends)),
             });
+          },
+          deleteOutbox(uid, key) {
+            t.delete(outboxCol(uid).doc(key));
           },
           deleteRequest(r) {
             t.delete(requests().doc(r.id));
