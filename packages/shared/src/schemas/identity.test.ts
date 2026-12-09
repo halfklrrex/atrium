@@ -34,7 +34,7 @@ describe('identityNameSchema', () => {
 });
 
 describe('updateMyIdentityRequestSchema', () => {
-  const b64 = Buffer.from('RIFFxxxxWEBPVP8 ').toString('base64');
+  const b64 = 'UklGRnh4eHhXRUJQVlA4IA==';
   it('accepts a name, a picture, a reset and a targetUid', () => {
     expect(updateMyIdentityRequestSchema.safeParse({ displayName: 'Avery' }).success).toBe(true);
     expect(updateMyIdentityRequestSchema.safeParse({ displayName: null }).success).toBe(true);

@@ -520,6 +520,17 @@ describe('access cleanup never deletes what another explicit member can still se
     }
   });
 
+  it("deletes the person's picture object before the user tree, and only theirs", async () => {
+    const store = await cleanRun();
+    const avatar = store.log.indexOf(`destroy:storage:avatars/${A}.webp`);
+    const tree = store.log.indexOf(`destroy:users/${A}`);
+    expect(avatar).toBeGreaterThanOrEqual(0);
+    expect(avatar).toBeLessThan(tree);
+    expect(store.log.some((l) => l.startsWith('destroy:storage:avatars/') && !l.includes(A))).toBe(
+      false,
+    );
+  });
+
   it('deletes the Storage prefix of an orphan board before its documents', async () => {
     const store = await cleanRun();
     const storage = store.log.indexOf('destroy:storage:boards/bPrivA/');

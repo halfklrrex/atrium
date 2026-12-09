@@ -412,3 +412,24 @@ Effect: Cloud Run request logs for those two path prefixes are dropped (the appl
 - **Callable.** `manageCalendarFeed` takes `action: create | reset | update | delete`; while the flag is off it answers `failed-precondition` (`details.reason = 'kill-switch'`), and the settings card shows its "not switched on" state.
 - **Flip steps.** 1. Run the Cloud Logging exclusion above. 2. Check the invoker binding and that the `calendarFeeds` index is built. 3. Smoke test (below). 4. Merge the PR that sets `CALENDAR_FEEDS_ENABLED=true`. The owner checks are in `docs/plans/owner-check-list.md`.
 - **Enable and stop.** The enable PR sets `CALENDAR_FEEDS_ENABLED=true` after the smoke test (a scratch board with fictional items, subscribe in a calendar app, Reset, confirm the old URL stops). To stop, a PR setting it to `false` (the route answers `503` after the deploy), or remove the `allUsers` invoker binding of the `api` service to stop the whole API.
+
+## Display name and profile picture (PROFILE-1): checks after the first deploy
+
+The callable `updateMyIdentity` and the public HTTP function `avatar` (`europe-west1`) ship with the normal deploy on merge: **no new IAM roles, secrets, schedulers or switches**. Pictures are stored in the files bucket as `avatars/{uid}.webp`; Storage rules stay deny-all, and only the `avatar` function reads them. Hosting rewrites `/avatar/**` to the function and caches it for a year (the URL carries `?v={photoVersion}`, which changes with every new picture). Spec: `docs/specs/PROFILE-1-display-name-and-picture.md`.
+
+1. **Invokers.** Both new functions need the public invoker binding (the AGENTS.md deploy gotcha: delete and redeploy one that lacks it). The callable name is `updateMyIdentity`; the Cloud Run services are lower case:
+
+```
+gcloud run services get-iam-policy updatemyidentity --region=europe-west1 --project=atrium-board
+gcloud run services get-iam-policy avatar --region=europe-west1 --project=atrium-board
+```
+
+2. **The function refuses anything else.** Both of these must answer `404`, never a picture or an error page:
+
+```
+curl -i https://atrium-workboards.web.app/avatar/nobody
+curl -i "https://atrium-workboards.web.app/avatar/nobody?v=1"
+```
+
+3. **After a picture is set** (Settings, once the UI ships), `curl -I "<the photo URL>"` must return `200`, `content-type: image/webp` and `cache-control: public, max-age=31536000, immutable`. If Hosting replaces the cache header, check the `/avatar/**` header rule in `firebase.json`.
+4. **Emergency stop for pictures.** Remove the public invoker binding of the `avatar` service (the same `remove-iam-policy-binding` command as for `mcp`, with the service name `avatar`); member pictures stop loading until it is added back.

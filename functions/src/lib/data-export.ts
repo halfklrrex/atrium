@@ -294,8 +294,8 @@ export async function buildExport(
   const account = {
     uid,
     googleName: text(userData.displayName, 200),
-    // Atrium has no separate display-name override today: the name is the Google name.
-    displayNameOverride: null,
+    // The name the person set in Settings (PROFILE-1); null means the Google name is shown.
+    displayNameOverride: text(userData.displayNameOverride, 200),
     email: text(userData.email, 320) ?? caller.email,
     photoURL: text(userData.photoURL, 2048),
     timezone: text(userData.timezone, 64),

@@ -90,6 +90,14 @@
       "excluded": "Changes how the person appears to others; judged low value (spec MCP-gap-batch-2 line 48)."
     },
     {
+      "names": ["updateMyIdentity"],
+      "excluded": "Changes how the person appears to others (display name and picture); the person does it in Settings, a Site Admin does it for the AI account in the Accounts tab."
+    },
+    {
+      "names": ["avatar"],
+      "excluded": "Public HTTP function that serves a person's 256 px WebP picture to the web app; not a feature an assistant uses."
+    },
+    {
       "names": ["exportMyData"],
       "excluded": "Account-level GDPR export of everything about the person; the person downloads it in Settings."
     },
