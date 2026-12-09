@@ -52,6 +52,8 @@ class FakeStore implements ExportStore {
     return {
       displayName: 'Avery Quinn',
       displayNameOverride: 'Avery Q',
+      photoVersion: 1765281600000,
+      identityChangeTimesMs: [1765281600000, 'x', -1, 1.5],
       email: 'avery@example.com',
       photoURL: 'https://example.com/avery.png',
       timezone: 'Europe/Paris',
@@ -369,6 +371,30 @@ const notification = (i: number, snippet = 'x') => ({
     createdAt: at(NOW - i * 1000),
     readAt: i % 2 ? at(NOW) : null,
   },
+});
+
+describe('exportMyData: picture and change times', () => {
+  it('exports the picture version, the effective picture and the valid change times', async () => {
+    const out = await exportMyData(new FakeStore(), caller, NOW);
+    expect(out.account.photoVersion).toBe(1765281600000);
+    expect(out.account.effectivePhotoURL).toBe(
+      `https://atrium-workboards.web.app/avatar/${UID}?v=1765281600000`,
+    );
+    expect(out.account.identityChangeTimesMs).toEqual([1765281600000]);
+  });
+
+  it('falls back to the Google picture and an empty list when nothing was set', async () => {
+    const store = new FakeStore();
+    const getUser = store.getUser.bind(store);
+    store.getUser = async () => {
+      const { photoVersion: _v, identityChangeTimesMs: _t, ...rest } = (await getUser()) ?? {};
+      return rest;
+    };
+    const out = await exportMyData(store, caller, NOW);
+    expect(out.account.photoVersion).toBeNull();
+    expect(out.account.effectivePhotoURL).toBe('https://example.com/avery.png');
+    expect(out.account.identityChangeTimesMs).toEqual([]);
+  });
 });
 
 describe('exportMyData: display name override', () => {

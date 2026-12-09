@@ -6,6 +6,8 @@ import {
   PERSONAL_DATA_EXPORT_VERSION,
   accountStatusSchema,
   apiTokenScopeSchema,
+  effectivePhotoUrl,
+  identityOverrideOf,
   inboxCategorySchema,
   inboxKindSchema,
   inboxStatusSchema,
@@ -290,12 +292,21 @@ export async function buildExport(
   for (const w of workspaces) wsNames[w.id] = textOr(w.data.name, 80);
 
   const userData = user ?? {};
+  const override = identityOverrideOf(userData);
+  const changeTimes = (
+    Array.isArray(userData.identityChangeTimesMs) ? userData.identityChangeTimesMs : []
+  )
+    .filter((t): t is number => typeof t === 'number' && Number.isInteger(t) && t >= 0)
+    .slice(0, 100);
 
   const account = {
     uid,
     googleName: text(userData.displayName, 200),
     // The name the person set in Settings (PROFILE-1); null means the Google name is shown.
     displayNameOverride: text(userData.displayNameOverride, 200),
+    photoVersion: override.photoVersion,
+    effectivePhotoURL: effectivePhotoUrl(uid, override, text(userData.photoURL, 2048)),
+    identityChangeTimesMs: changeTimes,
     email: text(userData.email, 320) ?? caller.email,
     photoURL: text(userData.photoURL, 2048),
     timezone: text(userData.timezone, 64),
