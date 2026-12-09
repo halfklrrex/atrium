@@ -144,9 +144,8 @@ describe('an account deletion on a full fixture', () => {
       `users/${C}/friendRequestStates/${A}_${C}`,
       `friendRequestCooldowns/${B}_${A}`,
       `friendRequestCooldowns/${A}_${C}`,
-      // A's outbox, B's outbox row naming A (A's email), and A's queued job.
+      // A's own outbox and A's queued job.
       `users/${A}/sentFriendRequests/${'a'.repeat(64)}`,
-      `users/${B}/sentFriendRequests/${'b'.repeat(64)}`,
       `friendRequestJobs/jobA`,
     ]) {
       expect(exists(store, path), path).toBe(false);
@@ -155,6 +154,8 @@ describe('an account deletion on a full fixture', () => {
     expect(exists(store, `friendRequests/${B}_${C}`)).toBe(true);
     expect(exists(store, `friendRequestCooldowns/${B}_${C}`)).toBe(true);
     expect(exists(store, `users/${B}/sentFriendRequests/${'c'.repeat(64)}`)).toBe(true);
+    // Other senders' rows that name A stay (they expire alone); a vanishing row would reveal an account.
+    expect(exists(store, `users/${B}/sentFriendRequests/${'b'.repeat(64)}`)).toBe(true);
     expect(exists(store, `friendRequestJobs/jobB`)).toBe(true);
 
     // Personal rows.
