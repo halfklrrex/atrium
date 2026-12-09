@@ -1,9 +1,10 @@
 import { Avatar, AvatarGroup, Tooltip } from '@vibe/core';
 import { useAuth } from '../../auth/auth-context';
+import { useUserLookup } from '../../data/members-store';
 import { useBoardPresence, useDocPresence } from '../../data/presence';
 import { initialsOf } from '../../lib/format';
 import { ProfileLink } from '../profile';
-import { formatViewingNow } from './formatPresence';
+import { formatViewingNow, resolveViewers } from './formatPresence';
 import styles from './PresenceAvatars.module.css';
 
 export interface PresenceAvatarsProps {
@@ -19,7 +20,9 @@ export function PresenceAvatars({ boardId, docId, max = 3, size = 'small' }: Pre
   const { user } = useAuth();
   const board = useBoardPresence(boardId, user);
   const docPresence = useDocPresence(docId, user);
-  const { activeViewers } = docId ? docPresence : board;
+  const lookup = useUserLookup();
+  const { activeViewers: rawViewers } = docId ? docPresence : board;
+  const activeViewers = resolveViewers(rawViewers, lookup);
 
   // Hide avatar group when there are no viewers, or when you are the only viewer (as monday does)
   if (
