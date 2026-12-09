@@ -1,11 +1,12 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+import type * as UserSettings from '../data/user-settings';
 
 // `useMyIdentity` (own name and picture) subscribes to `users/{uid}`. Tests that mock the auth user
 // but not Firestore get an empty document; a test that cares mocks `data/user-settings` itself.
 vi.mock('../data/user-settings', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../data/user-settings')>()),
+  ...(await importOriginal<typeof UserSettings>()),
   useMyUserDoc: () => ({ data: null, loading: false, error: null }),
 }));
 
