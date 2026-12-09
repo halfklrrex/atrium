@@ -1,7 +1,8 @@
 import {
-  avatarStoragePath,
+  avatarStoragePrefix,
   deletionJobKindSchema,
   deletionJobStatusSchema,
+  isSafeUid,
   type WorkspaceRole,
 } from '@atrium/shared';
 import { getAuth } from 'firebase-admin/auth';
@@ -15,6 +16,7 @@ import {
   type Query,
 } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
+import { logger } from 'firebase-functions/v2';
 import { adminApiTokenStore } from '../api/admin-token-store';
 import { revokeAllApiTokens } from '../api/tokens';
 import { adminMcpStore } from '../mcp/oauth/admin-store';
@@ -302,12 +304,17 @@ async function deleteStoragePrefix(prefix: string): Promise<void> {
   await getStorage().bucket().deleteFiles({ prefix });
 }
 
-/** Deletes `avatars/{uid}.webp` (a missing object is fine); the path comes from the shared helper only. */
-async function deleteAvatarObject(uid: string): Promise<void> {
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid)) {
-    throw new Error('Refusing to delete an avatar for an unsafe uid.');
+/**
+ * Deletes everything under `avatars/{uid}/` (every picture version; nothing there is fine). An unsafe
+ * uid is skipped, never thrown on, so one odd record can't stop an account deletion; the prefix
+ * comes from the shared helper only.
+ */
+async function deleteAvatarObjects(uid: string): Promise<void> {
+  if (!isSafeUid(uid)) {
+    logger.warn('Skipping the avatar delete for an unsafe uid');
+    return;
   }
-  await getStorage().bucket().file(avatarStoragePath(uid)).delete({ ignoreNotFound: true });
+  await deleteStoragePrefix(avatarStoragePrefix(uid));
 }
 
 /** Admin SDK adapter for the deletion worker. */
@@ -592,7 +599,7 @@ export function adminDeletionStore(firestore: Firestore): DeletionStore {
     deleteIdempotencyRows,
     async deleteUserTree(uid) {
       // PROFILE-1: the picture object first, so a failure retries with the user document still there.
-      await deleteAvatarObject(uid);
+      await deleteAvatarObjects(uid);
       // favorites, recents, push tokens, notifications, connected apps, API tokens and the document.
       await firestore.recursiveDelete(firestore.collection('users').doc(uid));
     },

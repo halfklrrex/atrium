@@ -27,8 +27,22 @@ const PICTURE_BASE64_MAX = Math.ceil(IDENTITY_LIMITS.pictureMaxBytes / 3) * 4;
 export const AVATAR_BASE_URL = 'https://atrium-workboards.web.app/avatar/';
 export const AVATAR_STORAGE_PREFIX = 'avatars/';
 
-/** Cloud Storage object of a person's picture. */
-export const avatarStoragePath = (uid: string): string => `${AVATAR_STORAGE_PREFIX}${uid}.webp`;
+/** Firebase uids are at most 128 characters of letters, digits, `_` and `-`. */
+const SAFE_UID = /^[A-Za-z0-9_-]{1,128}$/;
+
+/** True for a plain uid that is safe to put in a Storage path (upload, serve and delete all use it). */
+export const isSafeUid = (uid: unknown): uid is string =>
+  typeof uid === 'string' && SAFE_UID.test(uid);
+
+/** Folder of all of a person's picture objects; removal and account deletion delete by this prefix. */
+export const avatarStoragePrefix = (uid: string): string => `${AVATAR_STORAGE_PREFIX}${uid}/`;
+
+/**
+ * Cloud Storage object of one version of a person's picture. The name carries `photoVersion`, so a
+ * new picture never overwrites the object an older URL points at.
+ */
+export const avatarStoragePath = (uid: string, photoVersion: number | string): string =>
+  `${avatarStoragePrefix(uid)}${photoVersion}.webp`;
 
 /** The stable public URL stored in member docs and shown as the person's photo. */
 export const avatarUrl = (uid: string, photoVersion: number): string =>

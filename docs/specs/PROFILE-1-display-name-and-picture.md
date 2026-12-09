@@ -16,7 +16,7 @@ In Settings, the Identity card becomes editable:
 ## Data
 
 - `users/{uid}`: new fields `displayNameOverride: string | null` and `photoVersion: number | null` (null means "use Google"). **Clients never write them** (rules unchanged: the `affectedKeys` list stays as it is); only the callable does. This matches `displayNameOverride`, which the data export already reserves (always `null` today).
-- Picture bytes: Cloud Storage `avatars/{uid}.webp` (Storage rules stay deny-all).
+- Picture bytes: Cloud Storage `avatars/{uid}/{photoVersion}.webp`, one object per version (Storage rules stay deny-all).
 - **Stable public URL:** member docs and `photoURL` fields need a URL that doesn't expire, and signed URLs do. New Hosting rewrite `/avatar/{uid}` to a small `avatar` HTTP function that streams the object with `Cache-Control: public, max-age=31536000, immutable`, so the stored `photoURL` is `https://atrium-workboards.web.app/avatar/{uid}?v={photoVersion}` (the `v` bumps on every change, so caches never go stale). It serves only a 256 px WebP, nothing else.
 - Member docs (`workspaces/{id}/members/{uid}`) carry `displayName` and `photoURL` copies today, filled from the Google token by `syncMemberProfiles` at sign-in. Change: `actorProfile` takes the override first, then Google. The new callable runs the same sync immediately (limit 20 workspaces, as today), so a rename shows up without signing in again. Display-name strings already stored in old updates, activity and notifications keep the name they were written with (accepted; a name change is not retroactive in history).
 
@@ -24,7 +24,7 @@ In Settings, the Identity card becomes editable:
 
 - `updateMyIdentity({ displayName?: string | null, picture?: { dataBase64 } | null })`:
   - validates with zod (`packages/shared`), the name length, and for a picture: base64 decodes to at most 64 KB, magic bytes are WebP, dimensions 256 x 256 (parsed from the header; no image library on the server);
-  - writes `users/{uid}` fields, uploads `avatars/{uid}.webp`, bumps `photoVersion`, runs `syncMemberProfiles`;
+  - writes `users/{uid}` fields, uploads `avatars/{uid}/{photoVersion}.webp` first, then commits `photoVersion` in Firestore, then deletes older objects (best effort) and runs `syncMemberProfiles`;
   - rate limit: 10 changes per hour per user.
 - `updateAiIdentity` is not a new callable: the same one with `targetUid`, allowed only for a Site Admin and only when the target is the AI account.
 - Why the browser shrinks the picture: no server image library, small payload, and the result is predictable. The server still refuses anything that isn't a 256 x 256 WebP, so a hand-made request can't store something else.
@@ -34,7 +34,7 @@ In Settings, the Identity card becomes editable:
 - No Firestore or Storage rules loosened. Rules tests: a client can't write `displayNameOverride` or `photoVersion` (extend `tests/rules`).
 - The name is plain text everywhere it renders (React escapes it); check the places that build HTML or CSV (export, ICS feed, email text) still treat it as data.
 - Impersonation: a name may equal another member's name. Accepted for a family-and-friends app; the member list always shows the email next to the name.
-- Privacy notice (`privacy-content.ts`) gets a line: the name and picture you set are shown to people you share workspaces with, and stored until you remove them; data export fills `displayNameOverride` and the picture; account deletion removes `avatars/{uid}.webp` (add to the deletion job and its test).
+- Privacy notice (`privacy-content.ts`) gets a line: the name and picture you set are shown to people you share workspaces with, and stored until you remove them; data export fills `displayNameOverride` and the picture; removing the picture and account deletion delete everything under `avatars/{uid}/` (add to the deletion job and its test).
 
 ## Chunks
 

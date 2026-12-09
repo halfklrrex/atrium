@@ -115,18 +115,26 @@ export interface IdentityStore {
    * is already used up (nothing is counted then).
    */
   claimChange(uid: string, nowMs: number, limit: number, windowMs: number): Promise<boolean>;
-  putAvatar(uid: string, bytes: Uint8Array): Promise<void>;
-  deleteAvatar(uid: string): Promise<void>;
+  /** The stored `photoVersion` of `users/{uid}`, or null when there is none. */
+  getPhotoVersion(uid: string): Promise<number | null>;
+  /** Writes `avatars/{uid}/{version}.webp`. The name carries the version, so nothing is overwritten. */
+  putAvatar(uid: string, version: number, bytes: Uint8Array): Promise<void>;
+  /** Deletes one version's object (a missing one is fine). */
+  deleteAvatarVersion(uid: string, version: number): Promise<void>;
+  /**
+   * Deletes every object under `avatars/{uid}/` except the one named `keepVersion` (none are kept
+   * when it is null).
+   */
+  deleteAvatarsExcept(uid: string, keepVersion: number | null): Promise<void>;
   /**
    * Transaction on `users/{uid}`: writes the name (when `name` is not undefined) and, for a picture
-   * change, moves `photoVersion` forward (set) or clears it (remove). The new version is always
-   * greater than any earlier one, so a URL cached for an old picture is never reused. Returns the
-   * stored values.
+   * change, sets `photoVersion` to the given version (set) or clears it (remove). A version that is
+   * not greater than the stored one is refused (`aborted`), so a URL cached for an old picture is
+   * never reused. Returns the stored values.
    */
   writeIdentity(
     uid: string,
-    change: { name?: string | null; picture?: 'set' | 'remove' },
-    nowMs: number,
+    change: { name?: string | null; picture?: { version: number } | 'remove' },
   ): Promise<IdentityOverride>;
   /** Copies name and picture to the person's member docs (`syncMemberProfiles`). */
   syncMembers(actor: Actor): Promise<number>;
@@ -193,17 +201,36 @@ export async function updateIdentity(
     );
   }
 
-  // The object first: until `photoVersion` moves, nobody links to the new bytes.
-  if (picture?.kind === 'set') await store.putAvatar(target.uid, picture.bytes);
-  const stored = await store.writeIdentity(
-    target.uid,
-    {
+  // The object first, under a new version-named path: until `photoVersion` moves, nobody links to the
+  // new bytes, and the object the old URL points at is not touched.
+  let version: number | null = null;
+  if (picture?.kind === 'set') {
+    version = Math.max(((await store.getPhotoVersion(target.uid)) ?? 0) + 1, nowMs);
+    await store.putAvatar(target.uid, version, picture.bytes);
+  }
+  let stored: IdentityOverride;
+  try {
+    stored = await store.writeIdentity(target.uid, {
       ...(input.displayName !== undefined ? { name: input.displayName } : {}),
-      ...(picture ? { picture: picture.kind } : {}),
-    },
-    nowMs,
-  );
-  if (picture?.kind === 'remove') await store.deleteAvatar(target.uid);
+      ...(picture ? { picture: version !== null ? { version } : ('remove' as const) } : {}),
+    });
+  } catch (error) {
+    // Nothing links to the object just written, so do not leave it behind.
+    if (version !== null) {
+      await store.deleteAvatarVersion(target.uid, version).catch((e: unknown) => {
+        logger.warn('Could not delete an unused avatar object', { uid: target.uid, version, e });
+      });
+    }
+    throw error;
+  }
+  // The change is saved. Cleaning up older objects is best effort: a leftover is never linked to.
+  if (picture) {
+    try {
+      await store.deleteAvatarsExcept(target.uid, version);
+    } catch (error) {
+      logger.warn('Could not delete older avatar objects', { uid: target.uid, error });
+    }
+  }
 
   // The change is saved; a failed copy to the member docs is repaired by the next sign-in.
   try {

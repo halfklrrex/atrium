@@ -458,8 +458,8 @@ export class FakeDeletionStore implements DeletionStore {
   }
   async deleteUserTree(uid: string): Promise<void> {
     this.step('deleteUserTree');
-    // PROFILE-1: the person's picture object goes first; a retry finds the user tree and runs again.
-    this.destroy(`storage:avatars/${uid}.webp`);
+    // PROFILE-1: the person's picture objects (every version, by prefix) go first; a retry finds the user tree and runs again.
+    this.destroy(`storage:avatars/${uid}/`);
     this.destroy(`users/${uid}`);
     this.db.deleteTree(`users/${uid}`);
   }

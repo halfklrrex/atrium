@@ -1,4 +1,10 @@
-import { avatarStoragePath, identityOverrideOf } from '@atrium/shared';
+import {
+  avatarStoragePath,
+  avatarStoragePrefix,
+  identityOverrideOf,
+  isSafeUid,
+} from '@atrium/shared';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
@@ -10,10 +16,17 @@ import { adminMcpStore } from '../mcp/oauth/admin-store';
 /** Field of `users/{uid}`, written only here: the times (ms) of the changes in the last hour. */
 const CHANGE_LOG_FIELD = 'identityChangeTimesMs';
 
-/** Admin SDK adapter for `updateMyIdentity`. The avatar object is `avatars/{uid}.webp`. */
+/** Admin SDK adapter for `updateMyIdentity`. The avatar object is `avatars/{uid}/{photoVersion}.webp`. */
 export function adminIdentityStore(firestore: Firestore): IdentityStore {
   const userRef = (uid: string) => firestore.collection('users').doc(uid);
-  const file = (uid: string) => getStorage().bucket().file(avatarStoragePath(uid));
+  const safe = (uid: string): string => {
+    if (!isSafeUid(uid)) throw new HttpsError('invalid-argument', 'Not a valid account id.');
+    return uid;
+  };
+  const file = (uid: string, version: number) =>
+    getStorage()
+      .bucket()
+      .file(avatarStoragePath(safe(uid), version));
 
   return {
     getAiUid: () => adminMcpStore(firestore).getAiUid(),
@@ -46,19 +59,33 @@ export function adminIdentityStore(firestore: Firestore): IdentityStore {
       });
     },
 
-    async putAvatar(uid, bytes) {
-      await file(uid).save(Buffer.from(bytes), {
+    async getPhotoVersion(uid) {
+      const snap = await userRef(uid).get();
+      return identityOverrideOf(snap.exists ? snap.data() : null).photoVersion;
+    },
+
+    async putAvatar(uid, version, bytes) {
+      await file(uid, version).save(Buffer.from(bytes), {
         resumable: false,
         contentType: 'image/webp',
         metadata: { cacheControl: 'public, max-age=31536000, immutable' },
       });
     },
 
-    async deleteAvatar(uid) {
-      await file(uid).delete({ ignoreNotFound: true });
+    async deleteAvatarVersion(uid, version) {
+      await file(uid, version).delete({ ignoreNotFound: true });
     },
 
-    writeIdentity(uid, change, nowMs) {
+    async deleteAvatarsExcept(uid, keepVersion) {
+      const bucket = getStorage().bucket();
+      const keep = keepVersion === null ? null : avatarStoragePath(safe(uid), keepVersion);
+      const [files] = await bucket.getFiles({ prefix: avatarStoragePrefix(safe(uid)) });
+      await Promise.all(
+        files.filter((f) => f.name !== keep).map((f) => f.delete({ ignoreNotFound: true })),
+      );
+    },
+
+    writeIdentity(uid, change) {
       return firestore.runTransaction(async (tx) => {
         const snap = await tx.get(userRef(uid));
         const current = identityOverrideOf(snap.exists ? snap.data() : null);
@@ -68,8 +95,11 @@ export function adminIdentityStore(firestore: Firestore): IdentityStore {
           displayNameOverride = change.name;
           update.displayNameOverride = change.name;
         }
-        if (change.picture === 'set') {
-          photoVersion = Math.max((current.photoVersion ?? 0) + 1, nowMs);
+        if (change.picture && change.picture !== 'remove') {
+          if (current.photoVersion !== null && change.picture.version <= current.photoVersion) {
+            throw new HttpsError('aborted', 'Your picture changed at the same time. Try again.');
+          }
+          photoVersion = change.picture.version;
           update.photoVersion = photoVersion;
         } else if (change.picture === 'remove') {
           photoVersion = null;
