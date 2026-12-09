@@ -30,6 +30,11 @@ vi.mock('../lib/admin-deletion', () => ({ adminDeletionJobReader: () => ({ accou
 vi.mock('../lib/admin-notifications', () => ({ adminNotificationStore: vi.fn() }));
 vi.mock('../lib/bootstrap', () => ({ bootstrapUserInTransaction: vi.fn() }));
 vi.mock('../lib/membership', () => ({ syncMemberProfiles }));
+vi.mock('../lib/identity-admin', () => ({
+  withIdentity: vi.fn((_firestore: unknown, actor: object) =>
+    Promise.resolve({ ...actor, identity: { displayNameOverride: 'Avery', photoVersion: 1 } }),
+  ),
+}));
 vi.mock('../lib/membership-admin', () => ({ adminMemberProfileStore: vi.fn() }));
 
 import type { CallableRequest } from 'firebase-functions/v2/https';
@@ -55,6 +60,12 @@ describe('bootstrapUser', () => {
   it('syncs member profiles for an approved caller', async () => {
     await handler(request({ acct: 'approved' }));
     expect(syncMemberProfiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('syncs with the caller own name and picture loaded', async () => {
+    await handler(request({ acct: 'approved' }));
+    const actor = syncMemberProfiles.mock.calls[0]?.[1] as { identity?: unknown };
+    expect(actor.identity).toEqual({ displayNameOverride: 'Avery', photoVersion: 1 });
   });
 
   it.each([

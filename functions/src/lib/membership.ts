@@ -2,6 +2,7 @@ import {
   INVITE_TTL_MS,
   MAX_PENDING_INVITES,
   assignableRoles,
+  effectivePhotoUrl,
   canRemoveMember,
   invitableRoles,
   normalizeEmail,
@@ -12,6 +13,7 @@ import {
   type DeclineInviteRequest,
   type GetInviteStatusRequest,
   type GetInviteStatusResult,
+  type IdentityOverride,
   type InviteRole,
   type InviteStatus,
   type ListMyInvitesResult,
@@ -28,6 +30,11 @@ export interface Actor {
   emailVerified: boolean;
   displayName: string | null;
   photoURL: string | null;
+  /**
+   * The person's own name and picture (`users/{uid}.displayNameOverride` and `.photoVersion`),
+   * loaded by the callable; absent means "use the Google values". PROFILE-1.
+   */
+  identity?: IdentityOverride | null;
 }
 
 export interface MemberProfile {
@@ -96,10 +103,15 @@ export interface MembershipTx {
 const denied = (message: string, reason?: string) =>
   new HttpsError('permission-denied', message, reason ? { reason } : undefined);
 
-function actorProfile(actor: Actor): MemberProfile {
+/** The name other members see: the person's own name first, then the Google name, then the email. */
+export function actorDisplayName(actor: Actor): string {
+  return actor.identity?.displayNameOverride ?? actor.displayName ?? actor.email ?? '';
+}
+
+export function actorProfile(actor: Actor): MemberProfile {
   return {
-    displayName: actor.displayName ?? actor.email ?? '',
-    photoURL: actor.photoURL,
+    displayName: actorDisplayName(actor),
+    photoURL: effectivePhotoUrl(actor.uid, actor.identity, actor.photoURL),
     email: actor.email ? normalizeEmail(actor.email) : '',
   };
 }
@@ -173,7 +185,7 @@ export async function createInviteInTransaction(
     tx.ensureMemberDoc(req.workspaceId, actor.uid, actorRole, actorProfile(actor));
   }
 
-  const invitedByName = actor.displayName ?? actor.email ?? '';
+  const invitedByName = actorDisplayName(actor);
   const expiresAtMs = nowMs + INVITE_TTL_MS;
   let inviteId: string;
   if (existing) {
