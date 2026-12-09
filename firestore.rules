@@ -244,6 +244,23 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ---------------------------------------------------------------------
+    // FRIENDS-1 (docs/specs/FRIENDS-1-befriend-people.md). users/{uid}/friends/{friendUid}: one doc per
+    // friend (name, picture, email, since), written only by Cloud Functions. Only the approved owner
+    // reads them; nobody writes. friendRequests/{id}: one request between two people, written only by
+    // Cloud Functions; the sender and the recipient (and nobody else) read it.
+    // ---------------------------------------------------------------------
+    match /users/{userId}/friends/{friendUid} {
+      allow read: if signedIn() && uid() == userId;
+      allow write: if false;
+    }
+
+    match /friendRequests/{requestId} {
+      allow read: if signedIn()
+        && (resource.data.fromUid == uid() || resource.data.toUid == uid());
+      allow write: if false;
+    }
+
     match /calendarFeedIndex/{hash} {
       allow read, write: if false;
     }
