@@ -1,11 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   PICTURE_ENCODE_MESSAGE,
+  PICTURE_MAX_PIXELS,
   PICTURE_MAX_UPLOAD_BYTES,
+  PICTURE_PIXELS_MESSAGE,
+  PictureError,
   PICTURE_SIZE_MESSAGE,
   PICTURE_TYPE_MESSAGE,
   centerCrop,
+  checkPictureDimensions,
   checkPictureFile,
+  loadPicture,
   encodeAvatar,
 } from './identity-picture';
 
@@ -23,6 +28,34 @@ describe('checkPictureFile', () => {
 
   it.each(['image/gif', 'image/heic', 'application/pdf', ''])('refuses %j', (type) => {
     expect(checkPictureFile({ type, size: 10 })).toBe(PICTURE_TYPE_MESSAGE);
+  });
+});
+
+describe('checkPictureDimensions and loadPicture', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('accepts up to 50 megapixels and refuses more', () => {
+    expect(checkPictureDimensions(10_000, 5_000)).toBeNull();
+    expect(PICTURE_MAX_PIXELS).toBe(50_000_000);
+    expect(checkPictureDimensions(10_001, 5_000)).toBe(PICTURE_PIXELS_MESSAGE);
+    expect(checkPictureDimensions(20_000, 20_000)).toBe(PICTURE_PIXELS_MESSAGE);
+  });
+
+  it('rejects a huge image with a clear message and frees it before anything is drawn', async () => {
+    const close = vi.fn();
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 9000, height: 9000, close }));
+    const error = await loadPicture(new Blob(['x'])).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PictureError);
+    expect((error as Error).message).toBe(PICTURE_PIXELS_MESSAGE);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns a normal picture', async () => {
+    const close = vi.fn();
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 4000, height: 3000, close }));
+    const source = await loadPicture(new Blob(['x']));
+    expect(source).toMatchObject({ width: 4000, height: 3000 });
+    expect(close).not.toHaveBeenCalled();
   });
 });
 
