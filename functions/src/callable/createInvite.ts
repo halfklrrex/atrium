@@ -11,6 +11,7 @@ import { actorFromRequest, parseInput } from '../lib/actor';
 import { db } from '../lib/admin';
 import { autoAcceptAiInvite } from '../lib/ai-invite';
 import { acceptInviteInTransaction, createInviteInTransaction } from '../lib/membership';
+import { withIdentityBestEffort } from '../lib/identity-admin';
 import { adminMembershipTx } from '../lib/membership-admin';
 import { adminProfileStore } from '../lib/admin-profile';
 import { syncProfileToWorkspaces } from '../lib/profile';
@@ -18,9 +19,12 @@ import { adminMcpStore } from '../mcp/oauth/admin-store';
 
 /** Owner or admin invites an email address to a workspace; returns the link to send them. */
 export const createInvite = onCall(async (request) => {
-  const actor = actorFromRequest(request);
+  const caller = actorFromRequest(request);
   const input = parseInput(createInviteRequestSchema, request.data, 'createInvite');
   const firestore = db();
+  const actor = await withIdentityBestEffort(firestore, caller, (error) =>
+    logger.warn('Could not load the caller identity for createInvite', error),
+  );
   const result = await firestore.runTransaction((tx) =>
     createInviteInTransaction(
       adminMembershipTx(firestore, tx),
@@ -47,8 +51,16 @@ export const createInvite = onCall(async (request) => {
           };
         },
         accept: async (ai, invite) => {
+          const aiActor = await withIdentityBestEffort(firestore, ai, (error) =>
+            logger.warn('Could not load the AI identity for the auto-accept', error),
+          );
           await firestore.runTransaction((tx) =>
-            acceptInviteInTransaction(adminMembershipTx(firestore, tx), ai, invite, Date.now()),
+            acceptInviteInTransaction(
+              adminMembershipTx(firestore, tx),
+              aiActor,
+              invite,
+              Date.now(),
+            ),
           );
           await syncProfileToWorkspaces(adminProfileStore(firestore), ai.uid, [invite.workspaceId]);
         },

@@ -4,15 +4,19 @@ import { onCall } from 'firebase-functions/v2/https';
 import { actorFromRequest, parseInput } from '../lib/actor';
 import { db } from '../lib/admin';
 import { acceptInviteInTransaction } from '../lib/membership';
+import { withIdentityBestEffort } from '../lib/identity-admin';
 import { adminMembershipTx } from '../lib/membership-admin';
 import { adminProfileStore } from '../lib/admin-profile';
 import { syncProfileToWorkspaces } from '../lib/profile';
 
 /** The invitee (matched by verified email) joins the workspace. */
 export const acceptInvite = onCall(async (request) => {
-  const actor = actorFromRequest(request);
+  const caller = actorFromRequest(request);
   const input = parseInput(acceptInviteRequestSchema, request.data, 'acceptInvite');
   const firestore = db();
+  const actor = await withIdentityBestEffort(firestore, caller, (error) =>
+    logger.warn('Could not load the caller identity for acceptInvite', error),
+  );
   const result = await firestore.runTransaction((tx) =>
     acceptInviteInTransaction(adminMembershipTx(firestore, tx), actor, input, Date.now()),
   );

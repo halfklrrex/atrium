@@ -791,6 +791,60 @@ describe('syncMemberProfiles', () => {
     expect(store.updated).toEqual(['b']);
   });
 
+  it('uses the own name and picture before the Google ones', async () => {
+    const store = new FakeProfiles([{ workspaceId: 'a', role: 'owner' }]);
+    await syncMemberProfiles(
+      store,
+      actor('avery', {
+        email: 'avery@example.com',
+        displayName: 'Avery Google',
+        photoURL: 'https://example.com/g.png',
+        identity: { displayNameOverride: 'Avery Q', photoVersion: 4 },
+      }),
+    );
+    expect(store.docs.get('a')).toEqual({
+      displayName: 'Avery Q',
+      photoURL: 'https://atrium-workboards.web.app/avatar/avery?v=4',
+      email: 'avery@example.com',
+    });
+  });
+
+  it('falls back to Google for each part that is not set', async () => {
+    const store = new FakeProfiles([{ workspaceId: 'a', role: 'owner' }]);
+    await syncMemberProfiles(
+      store,
+      actor('avery', {
+        email: 'avery@example.com',
+        displayName: 'Avery Google',
+        photoURL: 'https://example.com/g.png',
+        identity: { displayNameOverride: null, photoVersion: null },
+      }),
+    );
+    expect(store.docs.get('a')).toMatchObject({
+      displayName: 'Avery Google',
+      photoURL: 'https://example.com/g.png',
+    });
+  });
+
+  it('refreshes a member doc that still shows the Google values after a rename', async () => {
+    const store = new FakeProfiles([{ workspaceId: 'a', role: 'member' }]);
+    store.docs.set('a', {
+      displayName: 'Avery Google',
+      photoURL: null,
+      email: 'avery@example.com',
+    });
+    const written = await syncMemberProfiles(
+      store,
+      actor('avery', {
+        email: 'avery@example.com',
+        displayName: 'Avery Google',
+        identity: { displayNameOverride: 'Avery Q', photoVersion: null },
+      }),
+    );
+    expect(written).toBe(1);
+    expect(store.updated).toEqual(['a']);
+  });
+
   it('looks at no more than 20 workspaces', async () => {
     const store = new FakeProfiles(
       Array.from({ length: 30 }, (_, i) => ({ workspaceId: `w${i}`, role: 'member' as const })),

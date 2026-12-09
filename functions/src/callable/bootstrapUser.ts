@@ -16,6 +16,7 @@ import { adminDeletionJobReader } from '../lib/admin-deletion';
 import { adminNotificationStore } from '../lib/admin-notifications';
 import { bootstrapUserInTransaction, type Identity } from '../lib/bootstrap';
 import { syncMemberProfiles } from '../lib/membership';
+import { withIdentity } from '../lib/identity-admin';
 import { adminMemberProfileStore } from '../lib/membership-admin';
 import { adminProfileStore } from '../lib/admin-profile';
 import { syncProfileOnSignIn } from '../lib/profile';
@@ -101,7 +102,12 @@ export const bootstrapUser = onCall(async (request) => {
   // before an approval skips one sync, which the next sign-in repeats.
   if (actor.accountStatus === 'approved') {
     try {
-      await syncMemberProfiles(adminMemberProfileStore(firestore), actor);
+      // Their own name and picture (PROFILE-1) win over the Google values; if they can't be read,
+      // the sync is skipped rather than overwriting them.
+      await syncMemberProfiles(
+        adminMemberProfileStore(firestore),
+        await withIdentity(firestore, actor),
+      );
     } catch (error) {
       logger.warn('Member profile sync failed', error);
     }
