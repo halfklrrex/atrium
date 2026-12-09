@@ -51,6 +51,7 @@ class FakeStore implements ExportStore {
   async getUser(): Promise<Record<string, unknown> | null> {
     return {
       displayName: 'Avery Quinn',
+      displayNameOverride: 'Avery Q',
       email: 'avery@example.com',
       photoURL: 'https://example.com/avery.png',
       timezone: 'Europe/Paris',
@@ -370,6 +371,20 @@ const notification = (i: number, snippet = 'x') => ({
   },
 });
 
+describe('exportMyData: display name override', () => {
+  it('is null when the person never set a name', async () => {
+    const store = new FakeStore();
+    const getUser = store.getUser.bind(store);
+    store.getUser = async () => {
+      const { displayNameOverride: _omit, ...rest } = (await getUser()) ?? {};
+      return rest;
+    };
+    const out = await exportMyData(store, caller, NOW);
+    expect(out.account.displayNameOverride).toBeNull();
+    expect(out.account.googleName).toBe('Avery Quinn');
+  });
+});
+
 describe('exportMyData: sections', () => {
   it('returns every section and validates against the shared schema', async () => {
     const store = new FakeStore();
@@ -405,7 +420,7 @@ describe('exportMyData: sections', () => {
     expect(out.account).toMatchObject({
       uid: UID,
       googleName: 'Avery Quinn',
-      displayNameOverride: null,
+      displayNameOverride: 'Avery Q',
       email: 'avery@example.com',
       theme: 'dark',
       accountStatus: 'approved',

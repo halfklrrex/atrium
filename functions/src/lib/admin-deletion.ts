@@ -1,4 +1,9 @@
-import { deletionJobKindSchema, deletionJobStatusSchema, type WorkspaceRole } from '@atrium/shared';
+import {
+  avatarStoragePath,
+  deletionJobKindSchema,
+  deletionJobStatusSchema,
+  type WorkspaceRole,
+} from '@atrium/shared';
 import { getAuth } from 'firebase-admin/auth';
 import {
   FieldPath,
@@ -297,6 +302,14 @@ async function deleteStoragePrefix(prefix: string): Promise<void> {
   await getStorage().bucket().deleteFiles({ prefix });
 }
 
+/** Deletes `avatars/{uid}.webp` (a missing object is fine); the path comes from the shared helper only. */
+async function deleteAvatarObject(uid: string): Promise<void> {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid)) {
+    throw new Error('Refusing to delete an avatar for an unsafe uid.');
+  }
+  await getStorage().bucket().file(avatarStoragePath(uid)).delete({ ignoreNotFound: true });
+}
+
 /** Admin SDK adapter for the deletion worker. */
 export function adminDeletionStore(firestore: Firestore): DeletionStore {
   const workspaces = firestore.collection('workspaces');
@@ -578,6 +591,8 @@ export function adminDeletionStore(firestore: Firestore): DeletionStore {
     },
     deleteIdempotencyRows,
     async deleteUserTree(uid) {
+      // PROFILE-1: the picture object first, so a failure retries with the user document still there.
+      await deleteAvatarObject(uid);
       // favorites, recents, push tokens, notifications, connected apps, API tokens and the document.
       await firestore.recursiveDelete(firestore.collection('users').doc(uid));
     },

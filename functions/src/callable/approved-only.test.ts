@@ -56,7 +56,7 @@ describe('callables are approved-only by default', () => {
     expect(problems, `${problems.join('\n')}\n${SEE}`).toEqual([]);
   });
 
-  it.each(['exportMyData.ts', 'deleteAccount.ts', 'deleteWorkspace.ts'])(
+  it.each(['exportMyData.ts', 'deleteAccount.ts', 'deleteWorkspace.ts', 'updateMyIdentity.ts'])(
     '%s is approved-only: it calls actorFromRequest(request) with no options',
     (file) => {
       const source = stripComments(readFileSync(join(CALLABLE_DIR, file), 'utf8'));
