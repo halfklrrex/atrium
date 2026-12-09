@@ -6,7 +6,9 @@ import {
   PICTURE_ENCODE_MESSAGE,
   PICTURE_SIZE_MESSAGE,
   PICTURE_TYPE_MESSAGE,
+  PICTURE_PIXELS_MESSAGE,
   PICTURE_UNREADABLE_MESSAGE,
+  PictureError,
   PICTURE_MAX_UPLOAD_BYTES,
 } from './identity-picture';
 
@@ -215,6 +217,13 @@ describe('IdentityEditor', () => {
     renderEditor();
     await upload.upload(screen.getByLabelText('Choose a picture file'), png());
     expect(await screen.findByRole('alert')).toHaveTextContent(PICTURE_UNREADABLE_MESSAGE);
+  });
+
+  it('shows the megapixel message for a picture with too many pixels', async () => {
+    mocks.loadPicture.mockRejectedValue(new PictureError(PICTURE_PIXELS_MESSAGE));
+    renderEditor();
+    await upload.upload(screen.getByLabelText('Choose a picture file'), png());
+    expect(await screen.findByRole('alert')).toHaveTextContent(PICTURE_PIXELS_MESSAGE);
   });
 
   it('crop: opens the cropper, redraws on zoom, and sends the shrunk picture', async () => {

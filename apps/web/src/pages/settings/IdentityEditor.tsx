@@ -15,6 +15,7 @@ import {
   PICTURE_ENCODE_MESSAGE,
   PICTURE_UNREADABLE_MESSAGE,
   PICTURE_ZOOM,
+  PictureError,
   checkPictureFile,
   drawAvatar,
   encodeAvatar,
@@ -148,8 +149,8 @@ export function IdentityEditor({
     try {
       setSource(await loadPicture(file));
       setZoom(PICTURE_ZOOM.min);
-    } catch {
-      setError(PICTURE_UNREADABLE_MESSAGE);
+    } catch (e) {
+      setError(e instanceof PictureError ? e.message : PICTURE_UNREADABLE_MESSAGE);
     }
   };
 

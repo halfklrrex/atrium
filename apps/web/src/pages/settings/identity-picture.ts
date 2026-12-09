@@ -11,6 +11,8 @@ export const PICTURE_ZOOM = { min: 1, max: 3, step: 0.05 } as const;
 export const PICTURE_TYPE_MESSAGE = 'Choose a JPEG, PNG or WebP picture.';
 export const PICTURE_SIZE_MESSAGE = 'That picture is larger than 5 MB. Choose a smaller one.';
 export const PICTURE_UNREADABLE_MESSAGE = "Couldn't read that picture. Choose another one.";
+export const PICTURE_PIXELS_MESSAGE =
+  'That picture has too many pixels (over 50 megapixels). Choose a smaller one.';
 export const PICTURE_ENCODE_MESSAGE =
   "This browser can't prepare the picture. Try another browser.";
 
@@ -19,6 +21,17 @@ export function checkPictureFile(file: { type: string; size: number }): string |
   if (!ACCEPTED_TYPES.includes(file.type)) return PICTURE_TYPE_MESSAGE;
   if (file.size > PICTURE_MAX_UPLOAD_BYTES) return PICTURE_SIZE_MESSAGE;
   return null;
+}
+
+/** Largest picture, in pixels, that is drawn: a huge decoded image can exhaust a phone's memory. */
+export const PICTURE_MAX_PIXELS = 50_000_000;
+
+/** An error whose message is meant to be shown to the person as it is. */
+export class PictureError extends Error {}
+
+/** An error message for an image that has too many pixels to draw, or null when it is fine. */
+export function checkPictureDimensions(width: number, height: number): string | null {
+  return width * height > PICTURE_MAX_PIXELS ? PICTURE_PIXELS_MESSAGE : null;
 }
 
 export interface SquareCrop {
@@ -41,8 +54,21 @@ export interface PictureSource {
   release: () => void;
 }
 
-/** Decodes the chosen file, honoring its camera orientation. Rejects when it isn't a readable image. */
+/**
+ * Decodes the chosen file, honoring its camera orientation. Rejects when it isn't a readable image,
+ * and with a `PictureError` when it has more than 50 megapixels (nothing is drawn then).
+ */
 export async function loadPicture(file: Blob): Promise<PictureSource> {
+  const source = await decodePicture(file);
+  const tooBig = checkPictureDimensions(source.width, source.height);
+  if (tooBig) {
+    source.release();
+    throw new PictureError(tooBig);
+  }
+  return source;
+}
+
+async function decodePicture(file: Blob): Promise<PictureSource> {
   if (typeof createImageBitmap === 'function') {
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     return {
