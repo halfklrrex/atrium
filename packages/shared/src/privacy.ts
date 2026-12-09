@@ -76,6 +76,12 @@ const exportAccountSchema = z
     uid: uidSchema,
     googleName: z.string().max(200).nullable(),
     displayNameOverride: z.string().max(200).nullable(),
+    /** Version of the picture set in Atrium; null means the Google picture is used (PROFILE-1). */
+    photoVersion: z.number().int().nonnegative().nullable(),
+    /** The picture people see: the Atrium picture when one is set, otherwise the Google one. */
+    effectivePhotoURL: z.string().max(2048).nullable(),
+    /** Times (ms since 1970) of the name or picture changes in the last hour, used to limit changes. */
+    identityChangeTimesMs: z.array(z.number().int().nonnegative()).max(100),
     email: z.string().max(320).nullable(),
     photoURL: z.string().max(2048).nullable(),
     timezone: z.string().max(64).nullable(),

@@ -16,6 +16,9 @@ const file = {
     uid: 'u1',
     googleName: 'Avery Quinn',
     displayNameOverride: null,
+    photoVersion: null,
+    effectivePhotoURL: null,
+    identityChangeTimesMs: [],
     email: 'avery@example.com',
     photoURL: null,
     timezone: 'UTC',
@@ -115,6 +118,26 @@ const file = {
 describe('personalDataExportSchema', () => {
   it('accepts a full file', () => {
     expect(personalDataExportSchema.safeParse(file).success).toBe(true);
+  });
+
+  it('exports the picture version, the picture people see and the change times', () => {
+    const account = {
+      ...file.account,
+      displayNameOverride: 'Ave',
+      photoVersion: 1765281600000,
+      effectivePhotoURL: 'https://atrium-workboards.web.app/avatar/u1?v=1765281600000',
+      identityChangeTimesMs: [1765281600000],
+    };
+    expect(personalDataExportSchema.safeParse({ ...file, account }).success).toBe(true);
+    // Without the new fields the file is no longer a valid export.
+    const { photoVersion: _p, ...missing } = account;
+    expect(personalDataExportSchema.safeParse({ ...file, account: missing }).success).toBe(false);
+    expect(
+      personalDataExportSchema.safeParse({
+        ...file,
+        account: { ...account, identityChangeTimesMs: ['x'] },
+      }).success,
+    ).toBe(false);
   });
 
   it('has every section of the spec and the addendum', () => {
