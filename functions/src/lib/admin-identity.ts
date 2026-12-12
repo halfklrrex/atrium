@@ -6,17 +6,45 @@ import {
 } from '@atrium/shared';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { getAuth } from 'firebase-admin/auth';
-import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { FieldValue, type DocumentSnapshot, type Firestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { adminFriendSyncStore } from './admin-friends';
 import { syncFriendProfiles } from './friends';
 import { syncMemberProfiles } from './membership';
 import { adminMemberProfileStore } from './membership-admin';
 import type { IdentityStore } from './identity';
+import { syncNotificationActors, type NotificationActorStore } from './notification-actors';
 import { adminMcpStore } from '../mcp/oauth/admin-store';
 
 /** Field of `users/{uid}`, written only here: the times (ms) of the changes in the last hour. */
 const CHANGE_LOG_FIELD = 'identityChangeTimesMs';
+
+/**
+ * Admin SDK adapter for refreshing the actor copies on notifications: every notification the person
+ * sent, across all recipients (collection group `notifications`, single-field index on `actorId`).
+ */
+export function adminNotificationActorStore(firestore: Firestore): NotificationActorStore {
+  return {
+    async listPage(actorId, cursor, limit) {
+      let query = firestore.collectionGroup('notifications').where('actorId', '==', actorId);
+      if (cursor) query = query.startAfter(cursor as DocumentSnapshot);
+      const snap = await query.limit(limit).get();
+      return {
+        docs: snap.docs.map((d) => ({
+          path: d.ref.path,
+          actorName: d.get('actorName'),
+          actorPhotoURL: d.get('actorPhotoURL'),
+        })),
+        cursor: snap.docs.at(-1) ?? null,
+      };
+    },
+    async updateActors(paths, actorName, actorPhotoURL) {
+      const batch = firestore.batch();
+      for (const path of paths) batch.update(firestore.doc(path), { actorName, actorPhotoURL });
+      await batch.commit();
+    },
+  };
+}
 
 /** Admin SDK adapter for `updateMyIdentity`. The avatar object is `avatars/{uid}/{photoVersion}.webp`. */
 export function adminIdentityStore(firestore: Firestore): IdentityStore {
@@ -118,6 +146,10 @@ export function adminIdentityStore(firestore: Firestore): IdentityStore {
 
     syncFriends(actor) {
       return syncFriendProfiles(adminFriendSyncStore(firestore), actor);
+    },
+
+    syncNotifications(actor) {
+      return syncNotificationActors(adminNotificationActorStore(firestore), actor);
     },
   };
 }
