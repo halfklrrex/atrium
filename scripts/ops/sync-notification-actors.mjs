@@ -19,12 +19,16 @@
 // - One run looks at up to 5000 notifications per sender (the same cap as the Function).
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
-import { FieldPath, getFirestore } from 'firebase-admin/firestore';
+import { createRequire } from 'node:module';
 import { FIRESTORE_DATABASE_ID, identityOverrideOf } from '@atrium/shared';
 import { adminNotificationActorStore } from '../../functions/src/lib/admin-identity.ts';
 import { syncNotificationActors } from '../../functions/src/lib/notification-actors.ts';
+
+// firebase-admin is a dependency of `functions`, not of the repo root: resolve it from there.
+const require = createRequire(new URL('../../functions/package.json', import.meta.url));
+const { initializeApp } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
+const { FieldPath, getFirestore } = require('firebase-admin/firestore');
 
 const PAGE = 1000;
 const UID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
