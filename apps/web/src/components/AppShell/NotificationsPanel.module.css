@@ -155,6 +155,11 @@
   cursor: pointer;
 }
 
+/* The avatar keeps its size: a long line of text must not squeeze it into a sliver. */
+.cardMain > :first-child {
+  flex-shrink: 0;
+}
+
 .card:hover:not(.unread) {
   background: var(--primary-background-hover-color);
 }
