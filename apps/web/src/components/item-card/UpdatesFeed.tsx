@@ -7,6 +7,7 @@ import { deleteUpdate, editUpdate, toggleLikeUpdate, useItemUpdates } from '../.
 import { formatRelativeShort } from '../../lib/format';
 import { authorLabel, isAutomationActor } from '../../lib/automation-actor';
 import { ProfileLink } from '../profile';
+import { useResolvePerson } from '../../data/resolve-person';
 import { UserAvatar } from '../UserAvatar';
 import { EditSessionContext, updateEditKey, useEditSessionState } from './edit-session';
 import { MentionedText } from './MentionedText';
@@ -45,6 +46,7 @@ export function UpdatesFeed({
 }: UpdatesFeedProps) {
   const { user } = useAuth();
   const uid = user?.uid ?? '';
+  const resolvePerson = useResolvePerson();
   const { data: updates, loading } = useItemUpdates(boardId, itemId);
 
   const [expandedReplies, setExpandedReplies] = useState<Record<string, boolean>>({});
@@ -106,6 +108,11 @@ export function UpdatesFeed({
         ) : (
           <div className={styles.updatesList}>
             {updates.map((update) => {
+              const author = resolvePerson(
+                update.authorId,
+                update.authorName,
+                update.authorPhotoUrl,
+              );
               const isLiked = uid ? update.likes.includes(uid) : false;
               // Only the author edits or deletes a post here (board owners may delete through rules,
               // but the app keeps editing to the author).
@@ -127,20 +134,20 @@ export function UpdatesFeed({
                     <div className={styles.authorMeta}>
                       <ProfileLink
                         uid={update.authorId}
-                        name={update.authorName}
-                        photoURL={update.authorPhotoUrl}
-                        label={`Profile of ${authorLabel(update.authorId, update.authorName, uid)}`}
+                        name={author.name}
+                        photoURL={author.photoURL}
+                        label={`Profile of ${authorLabel(update.authorId, author.name, uid)}`}
                       >
                         <div className={styles.avatar}>
                           <UserAvatar
                             uid={update.authorId}
-                            name={update.authorName}
-                            photoURL={update.authorPhotoUrl}
+                            name={author.name}
+                            photoURL={author.photoURL}
                             size="medium"
                           />
                         </div>
                         <span className={styles.authorName}>
-                          {authorLabel(update.authorId, update.authorName, uid)}
+                          {authorLabel(update.authorId, author.name, uid)}
                         </span>
                       </ProfileLink>
                       <span className={styles.timestamp}>
