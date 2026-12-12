@@ -89,6 +89,8 @@ class FakeStore implements IdentityStore {
   friendSynced: Actor[] = [];
   failSync = false;
   failFriendSync = false;
+  notifSynced: Actor[] = [];
+  failNotifSync = false;
   log: string[] = [];
 
   getAiUid() {
@@ -148,6 +150,12 @@ class FakeStore implements IdentityStore {
     this.log.push(`friends:${actor.uid}`);
     if (this.failFriendSync) return Promise.reject(new Error('friend sync down'));
     this.friendSynced.push(actor);
+    return Promise.resolve(1);
+  }
+  syncNotifications(actor: Actor) {
+    this.log.push(`notifications:${actor.uid}`);
+    if (this.failNotifSync) return Promise.reject(new Error('notification sync down'));
+    this.notifSynced.push(actor);
     return Promise.resolve(1);
   }
 }
@@ -219,6 +227,7 @@ describe('updateIdentity', () => {
       `prune:uid-avery:${NOW + 5}`,
       'sync:uid-avery',
       'friends:uid-avery',
+      'notifications:uid-avery',
     ]);
     expect([...store.objects.keys()]).toEqual([`uid-avery/${NOW + 5}`]);
   });
@@ -312,6 +321,21 @@ describe('updateIdentity', () => {
     expect(store.friendSynced[0]?.identity?.displayNameOverride).toBe('Avery Q');
     const failing = new FakeStore();
     failing.failFriendSync = true;
+    const out = await updateIdentity(failing, caller(), req({ displayName: 'Avery Q' }), NOW);
+    expect(out.displayNameOverride).toBe('Avery Q');
+  });
+});
+
+describe('updateIdentity notification sync', () => {
+  it('refreshes notification actor copies after the friend step, and survives that failing', async () => {
+    const store = new FakeStore();
+    await updateIdentity(store, caller(), req({ displayName: 'Avery Q' }), NOW);
+    expect(store.notifSynced[0]?.identity?.displayNameOverride).toBe('Avery Q');
+    expect(store.log.indexOf('notifications:uid-avery')).toBeGreaterThan(
+      store.log.indexOf('friends:uid-avery'),
+    );
+    const failing = new FakeStore();
+    failing.failNotifSync = true;
     const out = await updateIdentity(failing, caller(), req({ displayName: 'Avery Q' }), NOW);
     expect(out.displayNameOverride).toBe('Avery Q');
   });

@@ -140,6 +140,8 @@ export interface IdentityStore {
   syncMembers(actor: Actor): Promise<number>;
   /** Copies name and picture to the friend docs each friend holds about the person (FRIENDS-1). */
   syncFriends(actor: Actor): Promise<number>;
+  /** Copies name and picture to the actor copies on the notifications the person sent. */
+  syncNotifications(actor: Actor): Promise<number>;
 }
 
 export interface IdentityCaller {
@@ -245,6 +247,15 @@ export async function updateIdentity(
     await store.syncFriends({ ...target, identity: stored });
   } catch (error) {
     logger.warn('Friend profile sync after an identity change failed', { uid: target.uid, error });
+  }
+  // And the name and picture stored on notifications the person sent; same best-effort rule.
+  try {
+    await store.syncNotifications({ ...target, identity: stored });
+  } catch (error) {
+    logger.warn('Notification actor sync after an identity change failed', {
+      uid: target.uid,
+      error,
+    });
   }
 
   return {
