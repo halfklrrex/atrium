@@ -1,9 +1,11 @@
 import type { ColumnDef } from '@atrium/shared';
 import { Icon } from '@vibe/core';
+import { useMemo } from 'react';
 import { NavigationChevronRight } from '@vibe/icons';
 import { getColumnUi, type CellContext } from '../../columns/registry';
 import type { ActivityDoc } from '../../data/activity';
 import { formatDate, formatRelativeShort } from '../../lib/format';
+import { useResolvePerson } from '../../data/resolve-person';
 import { UserAvatar } from '../UserAvatar';
 import { activityLabel, activitySentence, isBoardLevel, valueView } from './activity-format';
 import styles from './ActivityRow.module.css';
@@ -101,12 +103,22 @@ export interface ActivityRowProps {
  * happened), then the old value, an arrow and the new value. Board-level events read as sentences.
  */
 export function ActivityRow({
-  event,
+  event: storedEvent,
   columns,
   showItem = false,
   onOpenItem,
   now,
 }: ActivityRowProps) {
+  // The actor's current name and picture win over the copy stored with the event.
+  const person = useResolvePerson()(
+    storedEvent.actorId,
+    storedEvent.actorName,
+    storedEvent.actorPhotoUrl,
+  );
+  const event = useMemo(
+    () => ({ ...storedEvent, actorName: person.name, actorPhotoUrl: person.photoURL ?? null }),
+    [storedEvent, person.name, person.photoURL],
+  );
   const boardLevel = isBoardLevel(event);
   const itemName = event.itemName || 'Untitled item';
   return (

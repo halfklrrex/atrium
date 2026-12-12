@@ -12,6 +12,7 @@ import { useAuth } from '../../auth/auth-context';
 import { useMyIdentity } from '../../data/my-identity';
 import { itemWrites, type BoardDoc, type ItemDoc, type ItemUpdateDoc } from '../../data';
 import { authorLabel } from '../../lib/automation-actor';
+import { useResolvePerson } from '../../data/resolve-person';
 import { formatRelativeShort } from '../../lib/format';
 import { openItemFull } from '../board-table/open-item';
 import { countMissingRequired } from '../board-table/required';
@@ -229,7 +230,8 @@ function UpdateTeaser({
   viewerId: string;
   onOpen: () => void;
 }) {
-  const name = authorLabel(update.authorId, update.authorName, viewerId);
+  const author = useResolvePerson()(update.authorId, update.authorName, update.authorPhotoUrl);
+  const name = authorLabel(update.authorId, author.name, viewerId);
   const when = formatRelativeShort(update.createdAt);
   const likes = update.likes.length;
   const replies = update.repliesCount;
@@ -243,8 +245,8 @@ function UpdateTeaser({
       <span className={styles.teaserHead}>
         <UserAvatar
           uid={update.authorId}
-          name={update.authorName}
-          photoURL={update.authorPhotoUrl}
+          name={author.name}
+          photoURL={author.photoURL}
           size="small"
         />
         <span className={styles.teaserAuthor}>{name}</span>

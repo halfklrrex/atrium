@@ -28,6 +28,7 @@ import { boardPath, docPath } from '../../lib/paths';
 import { itemViewPath } from '../item-view/item-view-store';
 import { showToast } from '../toast-store';
 import { NotificationCard } from './NotificationCard';
+import { useResolvePerson } from '../../data/resolve-person';
 import {
   NOTIFICATION_TABS,
   TAB_LABELS,
@@ -109,13 +110,23 @@ export function NotificationsPanel() {
     };
   }, [open, setOpen]);
 
+  // The actor's current name and picture win over the copy stored when the notification was sent.
+  const resolvePerson = useResolvePerson();
+  const resolved = useMemo(
+    () =>
+      list.data.map((n) => {
+        const p = resolvePerson(n.actorId, n.actorName, n.actorPhotoURL);
+        return { ...n, actorName: p.name, actorPhotoURL: p.photoURL ?? null };
+      }),
+    [list.data, resolvePerson],
+  );
   const people = useMemo<PersonOption[]>(
-    () => actorsOf(list.data).map((a) => ({ value: a.id, label: a.name })),
-    [list.data],
+    () => actorsOf(resolved).map((a) => ({ value: a.id, label: a.name })),
+    [resolved],
   );
   const shown = useMemo(
-    () => filterNotifications(list.data, { tab, term, actorId }),
-    [list.data, tab, term, actorId],
+    () => filterNotifications(resolved, { tab, term, actorId }),
+    [resolved, tab, term, actorId],
   );
   const filtering = term.trim() !== '' || actorId !== null;
 

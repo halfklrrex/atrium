@@ -3,6 +3,7 @@ import { Delete, Edit, ThumbsUp } from '@vibe/icons';
 import classNames from 'classnames';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../auth/auth-context';
+import { useResolvePerson } from '../../data/resolve-person';
 import { useMyIdentity } from '../../data/my-identity';
 import {
   createReply,
@@ -47,6 +48,7 @@ export function UpdateReplies({
   const { user } = useAuth();
   const identity = useMyIdentity();
   const uid = user?.uid ?? '';
+  const resolvePerson = useResolvePerson();
   const { data: replies, loading } = useUpdateReplies(boardId, itemId, updateId);
   // The editor is only created once the reply box is opened, so a long thread has no stray editors.
   const [composerOpen, setComposerOpen] = useState(autoFocusComposer);
@@ -81,6 +83,7 @@ export function UpdateReplies({
       ) : (
         <div className={styles.replyList}>
           {replies.map((reply) => {
+            const author = resolvePerson(reply.authorId, reply.authorName, reply.authorPhotoUrl);
             const isLiked = uid ? reply.likes.includes(uid) : false;
             // Only the author edits or deletes a reply here.
             const isMine = !!uid && reply.authorId === uid && !isAutomationActor(reply.authorId);
@@ -99,14 +102,14 @@ export function UpdateReplies({
                 <div className={styles.avatar}>
                   <ProfileLink
                     uid={reply.authorId}
-                    name={reply.authorName}
-                    photoURL={reply.authorPhotoUrl}
-                    label={`Profile of ${authorLabel(reply.authorId, reply.authorName, uid)}`}
+                    name={author.name}
+                    photoURL={author.photoURL}
+                    label={`Profile of ${authorLabel(reply.authorId, author.name, uid)}`}
                   >
                     <UserAvatar
                       uid={reply.authorId}
-                      name={reply.authorName}
-                      photoURL={reply.authorPhotoUrl}
+                      name={author.name}
+                      photoURL={author.photoURL}
                       size="medium"
                     />
                   </ProfileLink>
@@ -117,10 +120,10 @@ export function UpdateReplies({
                       <span className={styles.authorName}>
                         <ProfileLink
                           uid={reply.authorId}
-                          name={reply.authorName}
-                          photoURL={reply.authorPhotoUrl}
+                          name={author.name}
+                          photoURL={author.photoURL}
                         >
-                          {authorLabel(reply.authorId, reply.authorName, uid)}
+                          {authorLabel(reply.authorId, author.name, uid)}
                         </ProfileLink>
                       </span>
                       <span className={styles.timestamp}>

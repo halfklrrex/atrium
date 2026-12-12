@@ -2,6 +2,7 @@ import { Icon } from '@vibe/core';
 import { File as FileIcon } from '@vibe/icons';
 import { formatRelativeShort } from '../../lib/format';
 import { authorLabel } from '../../lib/automation-actor';
+import { useResolvePerson } from '../../data/resolve-person';
 import type { BoardDoc, ItemDoc, ItemUpdateDoc } from '../../data';
 import type { TableCtx } from '../board-table/table-actions';
 import type { ColumnView } from '../board-table/table-model';
@@ -38,6 +39,7 @@ export function ItemFilesTab({
   canManage,
   updates,
 }: ItemFilesTabProps) {
+  const resolvePerson = useResolvePerson();
   const fileColumns = columns.filter((c) => c.def.type === 'files');
   const withAttachments = updates.filter((u) => (u.attachments?.length ?? 0) > 0);
 
@@ -82,7 +84,11 @@ export function ItemFilesTab({
             <div key={update.id} className={styles.updateBlock}>
               <p className={styles.updateMeta}>
                 <span className={styles.author}>
-                  {authorLabel(update.authorId, update.authorName, uid)}
+                  {authorLabel(
+                    update.authorId,
+                    resolvePerson(update.authorId, update.authorName, null).name,
+                    uid,
+                  )}
                 </span>
                 <span className={styles.time}>{formatRelativeShort(update.createdAt)}</span>
               </p>
