@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,10 +11,20 @@ const mocks = vi.hoisted(() => ({
   uid: 'u1',
   workspace: null as unknown,
   setArchived: vi.fn(),
+  leave: vi.fn(),
+  showToast: vi.fn(),
 }));
 
 vi.mock('../lib/firebase', () => ({ db: {} }));
-vi.mock('../lib/callables', () => ({ workspaceArchiveCalls: { setArchived: mocks.setArchived } }));
+vi.mock('../lib/callables', () => ({
+  workspaceArchiveCalls: { setArchived: mocks.setArchived },
+  membershipCalls: { leaveWorkspace: mocks.leave },
+  describeCallableError: (_e: unknown, fallback: string) => fallback,
+}));
+vi.mock('../components/toast-store', () => ({
+  showToast: mocks.showToast,
+  showComingSoon: vi.fn(),
+}));
 vi.mock('../auth/auth-context', () => ({
   useAuth: () => ({ user: { uid: mocks.uid }, rememberWorkspace: vi.fn() }),
 }));
@@ -27,6 +37,11 @@ vi.mock('../data', async (importOriginal) => {
   const none = { data: [], loading: false, error: null };
   return {
     ...((await importOriginal()) as Record<string, unknown>),
+    useActiveWorkspaces: () => ({
+      data: [{ id: 'w1' }, { id: 'w2' }],
+      loading: false,
+      error: null,
+    }),
     useWorkspace: () => ({ data: mocks.workspace, loading: false, error: null }),
     useFolders: () => none,
     useBoards: () => none,
@@ -65,6 +80,8 @@ const off = (el: HTMLElement) =>
 
 beforeEach(() => {
   mocks.setArchived.mockReset().mockResolvedValue(undefined);
+  mocks.leave.mockReset().mockResolvedValue({ ok: true });
+  mocks.showToast.mockReset();
   useUiStore.setState({ dialog: null });
 });
 
@@ -115,5 +132,31 @@ describe('WorkspacePage for an archived workspace', () => {
     expect(await screen.findByRole('menuitem', { name: 'Workspace settings' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Archive workspace' })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: 'Delete workspace' })).toBeNull();
+  });
+
+  it('lets a member leave an archived workspace from the page menu', async () => {
+    open(shelved, 'u3');
+    await user.click(screen.getByRole('button', { name: 'Workspace options' }));
+    await chooseMenuItem(user, 'Leave workspace');
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Leave workspace' }));
+    await waitFor(() => expect(mocks.leave).toHaveBeenCalledWith({ workspaceId: 'w1' }));
+    await waitFor(() =>
+      expect(mocks.showToast).toHaveBeenCalledWith('You left the workspace.', { type: 'positive' }),
+    );
+  });
+
+  it('offers no Leave entry in an active workspace or to the owner', async () => {
+    open(live, 'u3');
+    await user.click(screen.getByRole('button', { name: 'Workspace options' }));
+    expect(await screen.findByRole('menuitem', { name: 'Workspace settings' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Leave workspace' })).toBeNull();
+  });
+
+  it('offers the archived workspace owner no Leave entry', async () => {
+    open(shelved, 'u1');
+    await user.click(screen.getByRole('button', { name: 'Workspace options' }));
+    expect(await screen.findByRole('menuitem', { name: 'Restore workspace' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Leave workspace' })).toBeNull();
   });
 });

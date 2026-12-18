@@ -1,9 +1,13 @@
 import { MenuDivider, MenuItem } from '@vibe/core';
 import { Archive, Delete, Undo } from '@vibe/icons';
 import type { ReactElement } from 'react';
-import { isWorkspaceArchived, type WorkspaceDoc } from '../../data';
+import { useActiveWorkspaces, type WorkspaceDoc } from '../../data';
+import { isWorkspaceArchived } from '../../data/effective-role';
 import { useUiStore } from '../AppShell/ui-store';
+import styles from './workspace-archive.module.css';
 import { useWorkspaceArchive } from './useWorkspaceArchive';
+
+export const KEEP_ONE_ACTIVE = 'Keep at least one active workspace.';
 
 /**
  * The owner-only entries of the workspace menus (WS-archive-1): Archive workspace (Restore workspace
@@ -16,8 +20,11 @@ export function useWorkspaceOwnerMenuItems(
 ): ReactElement[] {
   const openDialog = useUiStore((s) => s.openDialog);
   const { restore } = useWorkspaceArchive();
+  const { data: active } = useActiveWorkspaces(uid);
   if (!workspace || !uid || workspace.roles[uid] !== 'owner') return [];
   const archived = isWorkspaceArchived(workspace);
+  // The last active workspace stays: archiving it would leave the person with nowhere to work.
+  const onlyActive = !archived && active.every((w) => w.id === workspace.id);
   return [
     <MenuDivider key="owner-divider" />,
     archived ? (
@@ -32,6 +39,8 @@ export function useWorkspaceOwnerMenuItems(
         key="archive"
         title="Archive workspace"
         icon={Archive}
+        disabled={onlyActive}
+        disableReason={KEEP_ONE_ACTIVE}
         onClick={() => openDialog({ type: 'archiveWorkspace', workspaceId: workspace.id })}
       />
     ),
@@ -39,6 +48,7 @@ export function useWorkspaceOwnerMenuItems(
       key="delete"
       title="Delete workspace"
       icon={Delete}
+      className={styles.danger}
       onClick={() => openDialog({ type: 'deleteWorkspace', workspaceId: workspace.id })}
     />,
   ];

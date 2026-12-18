@@ -37,7 +37,12 @@ const shared = view('v1', 'Due this week', null, 'a1');
 const personal = view('p1', 'My tasks', 'me', 'a2');
 const goTo = vi.fn();
 
-function renderTabs(options: { canEdit: boolean; shown?: BoardViewDoc; tabs?: BoardViewDoc[] }) {
+function renderTabs(options: {
+  canEdit: boolean;
+  readOnly?: boolean;
+  shown?: BoardViewDoc;
+  tabs?: BoardViewDoc[];
+}) {
   const tabs = options.tabs ?? [main, shared, personal];
   const shownView = options.shown ?? main;
   const value: BoardViewsValue = {
@@ -47,10 +52,11 @@ function renderTabs(options: { canEdit: boolean; shown?: BoardViewDoc; tabs?: Bo
       boardId: 'b1',
       uid: 'me',
       canEdit: options.canEdit,
+      readOnly: options.readOnly,
       views: tabs,
       goTo,
     },
-    permissions: viewPermissions(shownView, 'me', options.canEdit),
+    permissions: viewPermissions(shownView, 'me', options.canEdit, options.readOnly),
     save: () => Promise.resolve(),
     ready: true,
   };
@@ -73,6 +79,23 @@ const menuItems = () =>
 beforeEach(() => {
   goTo.mockClear();
   useFilterStore.setState({ activeView: {}, views: {} });
+});
+
+describe('view tabs in an archived workspace', () => {
+  it('keeps Add view in an active workspace', () => {
+    renderTabs({ canEdit: true });
+    expect(screen.getByRole('button', { name: 'Add view' })).toBeInTheDocument();
+  });
+
+  it('hides Add view and offers no rename, delete or duplicate in the tab menu', () => {
+    renderTabs({ canEdit: true, readOnly: true });
+    expect(screen.queryByRole('button', { name: 'Add view' })).not.toBeInTheDocument();
+    openMenuOf('Due this week');
+    const items = screen.queryAllByRole('menuitem').map((item) => item.textContent ?? '');
+    expect(items).not.toContain('Rename');
+    expect(items).not.toContain('Delete');
+    expect(items).not.toContain('Duplicate');
+  });
 });
 
 describe('view tabs', () => {

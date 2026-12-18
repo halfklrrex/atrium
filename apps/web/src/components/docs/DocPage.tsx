@@ -1,11 +1,13 @@
-import { canEditBoard, canManageBoard, resolveBoardRole } from '@atrium/shared';
+import { canEditBoard, canManageBoard } from '@atrium/shared';
 import { Button, Loader } from '@vibe/core';
 import type { Editor } from '@tiptap/react';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../../auth/auth-context';
 import { useUiStore } from '../AppShell/ui-store';
-import { useFolders, useUserLookup, useWorkspace } from '../../data';
+import { useFolders, useUserLookup, useWorkspace, type WorkspaceDoc } from '../../data';
+import { effectiveRole, isArchivedWorkspace } from '../../data/effective-role';
+import { ArchivedNotice } from '../workspace-archive/ArchivedNotice';
 import { useDocMeta } from '../../data/docs';
 import { formatUpdated } from '../../lib/format';
 import { docParam, idFromSlugParam, workspacePath } from '../../lib/paths';
@@ -53,7 +55,7 @@ export function DocPage() {
   // Missing docs and ones the user cannot read look the same on purpose.
   if (!doc) return <NotFoundPage />;
 
-  const role = resolveBoardRole(doc, uid, workspace?.roles[uid]);
+  const role = effectiveRole(doc, uid, workspace);
   if (!role) return <NotFoundPage />;
 
   return (
@@ -65,6 +67,8 @@ export function DocPage() {
         canEdit={canEditBoard(role) && doc.state === 'active'}
         isOwner={canManageBoard(role)}
         workspaceName={workspace?.name}
+        workspace={workspace}
+        uid={uid}
       />
     </>
   );
@@ -75,11 +79,15 @@ function DocView({
   canEdit,
   isOwner,
   workspaceName,
+  workspace,
+  uid,
 }: {
   doc: NonNullable<ReturnType<typeof useDocMeta>['data']>;
   canEdit: boolean;
   isOwner: boolean;
   workspaceName: string | undefined;
+  workspace: WorkspaceDoc | null;
+  uid: string;
 }) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -146,7 +154,7 @@ function DocView({
           ) : null}
         </nav>
         <div className={styles.headerActions}>
-          <PresenceAvatars docId={doc.id} />
+          <PresenceAvatars docId={doc.id} readOnly={isArchivedWorkspace(workspace)} />
           {isOwner && !deleted ? (
             <Button
               kind="secondary"
@@ -161,6 +169,7 @@ function DocView({
       </header>
 
       <div className={styles.column}>
+        <ArchivedNotice workspace={workspace} uid={uid} />
         {deleted ? (
           <div className={styles.banner} role="status">
             <p className={styles.bannerText}>This doc is in the trash</p>

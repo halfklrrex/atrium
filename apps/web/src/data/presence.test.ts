@@ -1,3 +1,4 @@
+import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   isPresenceActive,
@@ -5,6 +6,8 @@ import {
   writeDocPresence,
   deleteDocPresence,
   deleteBoardPresence,
+  useBoardPresence,
+  useDocPresence,
   type BoardPresence,
 } from './presence';
 import * as firestoreModule from 'firebase/firestore';
@@ -140,6 +143,39 @@ describe('writeBoardPresence and deleteBoardPresence', () => {
     expect(firestoreModule.deleteDoc).toHaveBeenCalledWith(
       expect.objectContaining({ path: 'boards/b1/presence/u1' }),
     );
+  });
+});
+
+describe('useBoardPresence while read-only', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(firestoreModule.onSnapshot).mockReturnValue(() => undefined);
+  });
+
+  it('writes and deletes nothing when disabled, but still listens', () => {
+    const { unmount } = renderHook(() =>
+      useBoardPresence('b1', { uid: 'u1', displayName: 'Alice', photoURL: null }, false),
+    );
+    expect(firestoreModule.setDoc).not.toHaveBeenCalled();
+    expect(firestoreModule.onSnapshot).toHaveBeenCalled();
+    unmount();
+    expect(firestoreModule.deleteDoc).not.toHaveBeenCalled();
+  });
+
+  it('writes and cleans up when enabled', () => {
+    const { unmount } = renderHook(() =>
+      useBoardPresence('b1', { uid: 'u1', displayName: 'Alice', photoURL: null }),
+    );
+    expect(firestoreModule.setDoc).toHaveBeenCalled();
+    unmount();
+    expect(firestoreModule.deleteDoc).toHaveBeenCalled();
+  });
+
+  it('also stays quiet for a doc', () => {
+    renderHook(() =>
+      useDocPresence('d1', { uid: 'u1', displayName: 'Alice', photoURL: null }, false),
+    );
+    expect(firestoreModule.setDoc).not.toHaveBeenCalled();
   });
 });
 

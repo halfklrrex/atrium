@@ -1,4 +1,4 @@
-import { MAIN_VIEW_ID, canEditBoard, canManageBoard, resolveBoardRole } from '@atrium/shared';
+import { MAIN_VIEW_ID, canEditBoard, canManageBoard } from '@atrium/shared';
 import { Button, Heading, Loader, Text } from '@vibe/core';
 import { Suspense, lazy, useEffect } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
@@ -20,6 +20,8 @@ import { BoardViewsProvider } from '../components/board-views/BoardViewsProvider
 import { useBoardViewsContext } from '../components/board-views/view-context';
 import { boardViewPath, readLastView } from '../components/board-views/view-paths';
 import { useBoard, useBoardViews, useWorkspace, writes, type BoardDoc } from '../data';
+import { effectiveRole, isArchivedWorkspace } from '../data/effective-role';
+import { ArchivedNotice } from '../components/workspace-archive/ArchivedNotice';
 import { NotFoundPage } from './NotFoundPage';
 import styles from './Pages.module.css';
 
@@ -70,7 +72,7 @@ export function BoardPage() {
   if (!board) return <NotFoundPage />;
 
   if (board.state !== 'active') {
-    const isOwner = canManageBoard(resolveBoardRole(board, uid ?? '', workspace?.roles[uid ?? '']));
+    const isOwner = canManageBoard(effectiveRole(board, uid ?? '', workspace));
     return (
       <div className={styles.center}>
         <CanonicalUrl param={boardParamValue} canonical={boardParam(board)} />
@@ -117,10 +119,16 @@ export function BoardPage() {
     }
     return <NotFoundPage />;
   }
-  const canEdit = canEditBoard(resolveBoardRole(board, uid ?? '', workspace?.roles[uid ?? '']));
+  const canEdit = canEditBoard(effectiveRole(board, uid ?? '', workspace));
 
   return (
-    <BoardViewsProvider board={board} views={views} view={view} canEdit={canEdit}>
+    <BoardViewsProvider
+      board={board}
+      views={views}
+      view={view}
+      canEdit={canEdit}
+      readOnly={isArchivedWorkspace(workspace)}
+    >
       <CanonicalUrl param={boardParamValue} canonical={boardParam(board)} />
       <div
         className={styles.boardPage}
@@ -128,6 +136,7 @@ export function BoardPage() {
         data-print="reset"
         data-print-page="board-page"
       >
+        <ArchivedNotice workspace={workspace} uid={uid} />
         <BoardHeader board={board} />
         <ViewBody board={board} />
         {itemId ? (

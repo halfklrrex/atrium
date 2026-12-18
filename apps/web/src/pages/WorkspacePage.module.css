@@ -70,6 +70,10 @@
   margin-block-end: var(--space-8);
 }
 
+.archivedDim {
+  opacity: var(--atrium-archived-content-opacity);
+}
+
 .tabBody {
   padding-block: var(--space-16) var(--space-48);
 }

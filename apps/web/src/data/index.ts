@@ -1,5 +1,6 @@
 export * from './boards';
 export * from './hooks';
+export * from './effective-role';
 export * from './members-store';
 export * from './api-tokens';
 export * from './calendar-feeds';

@@ -62,6 +62,7 @@
 
 .row {
   display: flex;
+  opacity: var(--atrium-archived-row-opacity);
   align-items: center;
   gap: var(--space-12);
   min-height: var(--space-48);
@@ -127,4 +128,15 @@
   border-radius: var(--border-radius-medium);
   color: var(--primary-text-color);
   font: var(--font-text2-normal);
+}
+
+.notice {
+  padding-inline: var(--space-16);
+}
+
+/* Delete workspace in the menus: the danger color, like the canvas. */
+.danger {
+  --primary-text-color: var(--negative-color);
+
+  color: var(--negative-color);
 }

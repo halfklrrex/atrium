@@ -24,6 +24,11 @@ vi.mock('../../data', async (importOriginal) => {
   const none = { data: [], loading: false, error: null };
   return {
     ...((await importOriginal()) as Record<string, unknown>),
+    useActiveWorkspaces: () => ({
+      data: [{ id: 'w1' }, { id: 'w2' }],
+      loading: false,
+      error: null,
+    }),
     useFolders: () => none,
     useBoards: () => none,
     useWorkspaceDashboards: () => none,

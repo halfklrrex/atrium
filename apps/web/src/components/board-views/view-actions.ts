@@ -21,6 +21,8 @@ export interface ViewActionCtx {
   boardId: string;
   uid: string;
   canEdit: boolean;
+  /** The workspace is archived: no view can be added, changed or copied. */
+  readOnly?: boolean;
   /** Tabs in order, `main` first. */
   views: readonly BoardViewDoc[];
   /** The board's first group (where a new form's responses go); missing only on a board with none. */

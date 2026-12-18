@@ -1,11 +1,10 @@
 import { Button, Loader } from '@vibe/core';
 import { Add } from '@vibe/icons';
-import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/auth-context';
 import { useUiStore } from '../components/AppShell/ui-store';
 import { WorkspaceTile } from '../components/WorkspaceTile';
-import { splitWorkspaces, useWorkspaces } from '../data';
+import { useActiveWorkspaces, useArchivedWorkspaces } from '../data';
 import { ArchivedSection } from '../components/workspace-archive/ArchivedSection';
 import home from './Home.module.css';
 import styles from './Pages.module.css';
@@ -14,8 +13,9 @@ import { workspacePath } from '../lib/paths';
 /** `/workspaces` - "Browse all": every workspace the user belongs to. */
 export function WorkspacesPage() {
   const { user } = useAuth();
-  const { data: all, loading, error } = useWorkspaces(user?.uid ?? null);
-  const { active: workspaces, archived } = useMemo(() => splitWorkspaces(all), [all]);
+  const { data: workspaces, loading, error } = useActiveWorkspaces(user?.uid ?? null);
+  // Newest archive first.
+  const { data: archived } = useArchivedWorkspaces(user?.uid ?? null);
   const openDialog = useUiStore((s) => s.openDialog);
 
   return (

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../../auth/auth-context';
 import { ConfirmDialog } from '../../components/board-table/ConfirmDialog';
-import { useActiveWorkspaces, useApiTokens, type ApiTokenDoc } from '../../data';
+import { useActiveWorkspaces, useApiTokens, useWorkspaces, type ApiTokenDoc } from '../../data';
 import { apiTokenCalls, describeCallableError } from '../../lib/callables';
 import { ApiTokenCreateDialog } from './ApiTokenCreateDialog';
 import { describePrefix, describeToken, isExpired } from './api-tokens';
@@ -15,10 +15,12 @@ export function ApiTokensCard() {
   const { user } = useAuth();
   const { data: tokens, loading, error } = useApiTokens(user?.uid);
   const { data: workspaces } = useActiveWorkspaces(user?.uid ?? null);
+  // A token can still be restricted to a workspace that was archived since: name it anyway.
+  const { data: allWorkspaces } = useWorkspaces(user?.uid ?? null);
   const [creating, setCreating] = useState(false);
   const [confirming, setConfirming] = useState<ApiTokenDoc | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const names = useMemo(() => new Map(workspaces.map((w) => [w.id, w.name])), [workspaces]);
+  const names = useMemo(() => new Map(allWorkspaces.map((w) => [w.id, w.name])), [allWorkspaces]);
 
   const revoke = async (token: ApiTokenDoc) => {
     setFailure(null);

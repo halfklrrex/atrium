@@ -1,4 +1,5 @@
-import { canManageBoard, resolveBoardRole, type BoardKind, type BoardRole } from '@atrium/shared';
+import { canManageBoard, type BoardKind, type BoardRole } from '@atrium/shared';
+import { effectiveRole } from '../../data/effective-role';
 import {
   Button,
   Modal,
@@ -56,7 +57,7 @@ export function ShareEntityDialog({
   const profiles = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
 
   if (!entity || !workspace) return null;
-  const isOwner = canManageBoard(resolveBoardRole(entity, uid, workspace.roles[uid]));
+  const isOwner = canManageBoard(effectiveRole(entity, uid, workspace));
 
   const personOf = (personUid: string): Person => {
     const profile = profiles.get(personUid);

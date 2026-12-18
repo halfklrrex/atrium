@@ -1,9 +1,4 @@
-import {
-  canEditBoard,
-  canManageBoard,
-  resolveBoardRole,
-  type DashboardWidget,
-} from '@atrium/shared';
+import { canEditBoard, canManageBoard, type DashboardWidget } from '@atrium/shared';
 import { Button, Loader } from '@vibe/core';
 import { Add } from '@vibe/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -16,7 +11,10 @@ import {
   useUserLookup,
   useWorkspace,
   type DashboardDoc,
+  type WorkspaceDoc,
 } from '../../data';
+import { effectiveRole, isArchivedWorkspace } from '../../data/effective-role';
+import { ArchivedNotice } from '../workspace-archive/ArchivedNotice';
 import { NotFoundPage } from '../../pages/NotFoundPage';
 import pageStyles from '../../pages/Pages.module.css';
 import { useUiStore } from '../AppShell/ui-store';
@@ -65,7 +63,7 @@ export function DashboardPage() {
   // Missing dashboards and ones the user cannot read look the same on purpose.
   if (!dashboard) return <NotFoundPage />;
 
-  const role = resolveBoardRole(dashboard, uid, workspace?.roles[uid]);
+  const role = effectiveRole(dashboard, uid, workspace);
 
   if (dashboard.state !== 'active') {
     const isOwner = canManageBoard(role);
@@ -93,12 +91,27 @@ export function DashboardPage() {
   return (
     <>
       <CanonicalUrl param={dashboardParamValue} canonical={dashboardParam(dashboard)} />
-      <DashboardView dashboard={dashboard} canEdit={canEditBoard(role)} />
+      <DashboardView
+        dashboard={dashboard}
+        canEdit={canEditBoard(role)}
+        workspace={workspace}
+        uid={uid}
+      />
     </>
   );
 }
 
-function DashboardView({ dashboard, canEdit }: { dashboard: DashboardDoc; canEdit: boolean }) {
+function DashboardView({
+  dashboard,
+  canEdit,
+  workspace,
+  uid,
+}: {
+  dashboard: DashboardDoc;
+  canEdit: boolean;
+  workspace: WorkspaceDoc | null;
+  uid: string;
+}) {
   const openDialog = useUiStore((s) => s.openDialog);
   const items = useDashboardItems(dashboard.boardIds);
   const [dialog, setDialog] = useState<WidgetDialogState>(null);
@@ -150,6 +163,7 @@ function DashboardView({ dashboard, canEdit }: { dashboard: DashboardDoc; canEdi
 
   return (
     <div className={styles.page} data-print="reset">
+      <ArchivedNotice workspace={workspace} uid={uid} />
       <header className={styles.header}>
         <InlineEdit
           value={dashboard.name}
@@ -160,7 +174,12 @@ function DashboardView({ dashboard, canEdit }: { dashboard: DashboardDoc; canEdi
           className={styles.title}
         />
         <div className={styles.headerActions} data-print="hide">
-          <Button kind="secondary" size="small" onClick={openShare}>
+          <Button
+            kind="secondary"
+            size="small"
+            onClick={openShare}
+            disabled={isArchivedWorkspace(workspace)}
+          >
             Share
           </Button>
           <Button kind="secondary" size="small" onClick={openBoards} disabled={!canEdit}>

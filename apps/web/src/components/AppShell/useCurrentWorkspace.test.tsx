@@ -8,6 +8,8 @@ import { useCurrentWorkspace } from './useCurrentWorkspace';
 const mocks = vi.hoisted(() => ({
   workspaces: [] as unknown[],
   board: null as { workspaceId: string } | null,
+  doc: null as { workspaceId: string } | null,
+  dashboard: null as { workspaceId: string } | null,
   lastWorkspaceId: null as string | null,
 }));
 
@@ -19,6 +21,8 @@ vi.mock('../../data', async (importOriginal) => ({
   ...((await importOriginal()) as Record<string, unknown>),
   useWorkspaces: () => ({ data: mocks.workspaces, loading: false, error: null }),
   useBoard: () => ({ data: mocks.board, loading: false, error: null }),
+  useDocMeta: () => ({ data: mocks.doc, loading: false, error: null }),
+  useDashboard: () => ({ data: mocks.dashboard, loading: false, error: null }),
 }));
 
 const live = makeWorkspace({ id: 'live', name: 'Live' });
@@ -44,6 +48,8 @@ const at = (path: string) =>
 beforeEach(() => {
   mocks.workspaces = [live, other, shelved];
   mocks.board = null;
+  mocks.doc = null;
+  mocks.dashboard = null;
   mocks.lastWorkspaceId = null;
 });
 
@@ -74,6 +80,22 @@ describe('useCurrentWorkspace with archived workspaces', () => {
   it('still resolves an archived workspace through its board', () => {
     mocks.board = makeBoard({ id: 'b1', workspaceId: 'shelved' });
     expect(at('/boards/b1').workspace?.id).toBe('shelved');
+  });
+
+  it('resolves an archived workspace through its doc', () => {
+    mocks.doc = { workspaceId: 'shelved' };
+    expect(at('/docs/d1').workspace?.id).toBe('shelved');
+  });
+
+  it('resolves an archived workspace through its dashboard', () => {
+    mocks.dashboard = { workspaceId: 'shelved' };
+    expect(at('/dashboards/x1').workspace?.id).toBe('shelved');
+  });
+
+  it('follows a doc into an active workspace too', () => {
+    mocks.lastWorkspaceId = 'live';
+    mocks.doc = { workspaceId: 'other' };
+    expect(at('/docs/d1').workspace?.id).toBe('other');
   });
 
   it('keeps remembering an active last workspace', () => {

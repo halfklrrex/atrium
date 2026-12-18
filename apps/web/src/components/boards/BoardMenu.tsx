@@ -1,4 +1,5 @@
-import { canEditBoard, canManageBoard, resolveBoardRole } from '@atrium/shared';
+import { canEditBoard, canManageBoard } from '@atrium/shared';
+import { effectiveRole } from '../../data/effective-role';
 import { Menu, MenuButton, MenuDivider, MenuItem, MenuTitle } from '@vibe/core';
 import {
   Archive,
@@ -93,7 +94,7 @@ function BoardMenuContent({
   const { data: folders } = useFolders(board.workspaceId);
   const { data: favorites } = useFavorites(uid);
 
-  const role = resolveBoardRole(board, uid, workspace?.roles[uid]);
+  const role = effectiveRole(board, uid, workspace);
   const canEdit = canEditBoard(role);
   const isOwner = canManageBoard(role);
   const canLeave = canLeaveBoard(board, uid);

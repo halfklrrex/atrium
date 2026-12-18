@@ -1,7 +1,14 @@
 import { useMemo } from 'react';
 import { useMatch } from 'react-router';
 import { useAuth } from '../../auth/auth-context';
-import { splitWorkspaces, useBoard, useWorkspaces, type WorkspaceDoc } from '../../data';
+import {
+  splitWorkspaces,
+  useBoard,
+  useDashboard,
+  useDocMeta,
+  useWorkspaces,
+  type WorkspaceDoc,
+} from '../../data';
 import { idFromSlugParam } from '../../lib/paths';
 
 /**
@@ -21,10 +28,20 @@ export function useCurrentWorkspace(): {
   const workspaces = useMemo(() => splitWorkspaces(allWorkspaces).active, [allWorkspaces]);
   const workspaceMatch = useMatch('/workspaces/:workspaceId');
   const boardMatch = useMatch('/boards/:boardId/*');
+  const docMatch = useMatch('/docs/:docId');
+  const dashboardMatch = useMatch('/dashboards/:dashboardId');
   const { data: board } = useBoard(idFromSlugParam(boardMatch?.params.boardId) || undefined);
 
+  const { data: doc } = useDocMeta(idFromSlugParam(docMatch?.params.docId) || undefined);
+  const { data: dashboard } = useDashboard(
+    idFromSlugParam(dashboardMatch?.params.dashboardId) || undefined,
+  );
+
   const requestedId =
-    (idFromSlugParam(workspaceMatch?.params.workspaceId) || undefined) ?? board?.workspaceId;
+    (idFromSlugParam(workspaceMatch?.params.workspaceId) || undefined) ??
+    board?.workspaceId ??
+    doc?.workspaceId ??
+    dashboard?.workspaceId;
   const workspace =
     (requestedId ? allWorkspaces.find((w) => w.id === requestedId) : undefined) ??
     workspaces.find((w) => w.id === lastWorkspaceId) ??

@@ -22,6 +22,7 @@ import {
   Time,
   ContentDirectory,
 } from '@vibe/icons';
+import classNames from 'classnames';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useAuth } from '../auth/auth-context';
@@ -35,7 +36,6 @@ import { EmptyWorkspace } from '../components/illustrations';
 import { NotFoundPage } from './NotFoundPage';
 import { WorkspaceContentList, WorkspaceRecentsList } from '../components/workspace/WorkspaceLists';
 import {
-  isWorkspaceArchived,
   writes,
   useBoards,
   useBoardsByIds,
@@ -45,10 +45,13 @@ import {
   useWorkspaceDashboards,
   useWorkspaceDocs,
 } from '../data';
+import { isWorkspaceArchived } from '../data/effective-role';
 import styles from './WorkspacePage.module.css';
 import pageStyles from './Pages.module.css';
 import { idFromSlugParam, workspacePath, workspaceParam } from '../lib/paths';
 import { CanonicalUrl } from '../components/CanonicalUrl';
+import { ConfirmDialog } from '../components/board-table/ConfirmDialog';
+import { describeCallableError, membershipCalls } from '../lib/callables';
 import { ArchivedBanner } from '../components/workspace-archive/ArchivedBanner';
 import { useWorkspaceOwnerMenuItems } from '../components/workspace-archive/workspaceOwnerMenuItems';
 
@@ -69,6 +72,7 @@ export function WorkspacePage() {
   const { data: docs } = useWorkspaceDocs(workspaceId, uid);
   const { data: recents } = useRecents(uid);
   const [chosenTab, setTab] = useState<number | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const workspaceFound = workspace !== null;
   const ownerMenuItems = useWorkspaceOwnerMenuItems(workspace, uid);
 
@@ -201,6 +205,13 @@ export function WorkspacePage() {
                   onClick={() => navigate(workspacePath(workspace, '/trash'))}
                 />
                 {ownerMenuItems}
+                {archived && role && role !== 'owner' ? (
+                  <MenuItem
+                    title="Leave workspace"
+                    icon={Delete}
+                    onClick={() => setLeaving(true)}
+                  />
+                ) : null}
               </Menu>
             </MenuButton>
           </div>
@@ -243,7 +254,7 @@ export function WorkspacePage() {
           </SplitButton>
         </div>
 
-        <div className={styles.tabBody}>
+        <div className={classNames(styles.tabBody, archived && styles.archivedDim)}>
           {isEmpty ? (
             <EmptyState
               size="page"
@@ -279,6 +290,26 @@ export function WorkspacePage() {
           ) : null}
         </div>
       </div>
+      {leaving ? (
+        <ConfirmDialog
+          title={`Leave ${workspace.name}?`}
+          message="You lose access to its boards until someone invites you again."
+          confirmLabel="Leave workspace"
+          onConfirm={async () => {
+            try {
+              await membershipCalls.leaveWorkspace({ workspaceId: workspace.id });
+              showToast('You left the workspace.', { type: 'positive' });
+              void navigate('/');
+            } catch (error) {
+              console.error('Could not leave the workspace', error);
+              showToast(describeCallableError(error, 'Could not leave the workspace.'), {
+                type: 'negative',
+              });
+            }
+          }}
+          onClose={() => setLeaving(false)}
+        />
+      ) : null}
     </div>
   );
 }

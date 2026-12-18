@@ -1,4 +1,5 @@
-import { canEditBoard, columnsForSubitems, resolveBoardRole, type ColumnDef } from '@atrium/shared';
+import { canEditBoard, columnsForSubitems, type ColumnDef } from '@atrium/shared';
+import { effectiveRole } from '../../data/effective-role';
 import {
   DndContext,
   KeyboardSensor,
@@ -119,7 +120,7 @@ export function CalendarView({ board }: CalendarViewProps) {
   const { user } = useAuth();
   const uid = user?.uid ?? '';
   const { data: workspace } = useWorkspace(board.workspaceId);
-  const boardRole = resolveBoardRole(board, uid, workspace?.roles[uid]);
+  const boardRole = effectiveRole(board, uid, workspace);
   const canEdit = canEditBoard(boardRole);
   const { data: items, loading, error } = useItems(board.id);
   const memberLookup = useUserLookup(board.workspaceId);

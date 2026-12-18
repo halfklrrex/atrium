@@ -1,4 +1,5 @@
-import { canEditBoard, columnsForItem, resolveBoardRole, type ColumnDef } from '@atrium/shared';
+import { canEditBoard, columnsForItem, type ColumnDef } from '@atrium/shared';
+import { effectiveRole } from '../../data/effective-role';
 import {
   Button,
   IconButton,
@@ -291,7 +292,7 @@ function PanelBody({
   );
   const { data: workspace } = useWorkspace(board.workspaceId);
   const { data: items } = useItems(board.id);
-  const boardRole = resolveBoardRole(board, uid, workspace?.roles[uid]);
+  const boardRole = effectiveRole(board, uid, workspace);
   const canEdit = canEditBoard(boardRole);
   const { ctx } = useItemTableCtx({ board, uid, items, boardRole });
   const columns = useMemo(

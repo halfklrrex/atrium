@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { makeDoc, makeWorkspace } from '../../test/fixtures';
+import { makeDoc, makeWorkspace, ts } from '../../test/fixtures';
 import { useUiStore } from '../AppShell/ui-store';
 import { DocPage } from './DocPage';
 
@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   doc: null as unknown,
   loading: false,
   role: 'owner' as string,
+  archived: false,
   body: null as unknown,
   saveBody: vi.fn(),
   readBody: vi.fn(),
@@ -28,7 +29,12 @@ vi.mock('../toast-store', () => ({ showToast: mocks.showToast }));
 vi.mock('../../data', async (importOriginal) => ({
   ...((await importOriginal()) as Record<string, unknown>),
   useWorkspace: () => ({
-    data: makeWorkspace({ id: 'w1', name: 'Family', roles: { u1: mocks.role as 'owner' } }),
+    data: makeWorkspace({
+      id: 'w1',
+      name: 'Family',
+      roles: { u1: mocks.role as 'owner' },
+      archivedAt: mocks.archived ? ts() : null,
+    }),
     loading: false,
     error: null,
   }),
@@ -89,6 +95,7 @@ beforeEach(() => {
   mocks.doc = makeDoc({ id: 'doc1', name: 'Packing list' });
   mocks.loading = false;
   mocks.role = 'owner';
+  mocks.archived = false;
   mocks.body = null;
   mocks.saveBody.mockReset().mockResolvedValue(1);
   mocks.readBody.mockReset().mockResolvedValue(null);
@@ -380,6 +387,32 @@ describe('DocPage', () => {
     expect(editorOf().isEditable).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
     expect(mocks.restoreDoc).toHaveBeenCalledWith('doc1');
+  });
+
+  it('is read-only in an archived workspace even for the owner, with the banner and Restore', async () => {
+    mocks.archived = true;
+    mocks.body = body(1, 'Shelved text');
+    renderPage();
+    expect(screen.getByText('This workspace is archived and read-only.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Shelved text')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: /Doc title/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
+    expect(editorOf().isEditable).toBe(false);
+  });
+
+  it('shows the banner without Restore to a member of an archived workspace', () => {
+    mocks.archived = true;
+    mocks.role = 'member';
+    renderPage();
+    expect(screen.getByText('This workspace is archived and read-only.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument();
+  });
+
+  it('shows no banner in an active workspace', () => {
+    renderPage();
+    expect(screen.queryByText('This workspace is archived and read-only.')).not.toBeInTheDocument();
   });
 
   it('hides Restore from an editor', () => {

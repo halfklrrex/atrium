@@ -32,6 +32,15 @@ vi.mock('../../data', () => ({
     loading: false,
     error: null,
   }),
+  useWorkspaces: () => ({
+    data: [
+      { id: 'w1', name: 'Home' },
+      { id: 'w2', name: 'Club' },
+      { id: 'w3', name: 'Shelved' },
+    ],
+    loading: false,
+    error: null,
+  }),
 }));
 vi.mock('../../lib/callables', async (importOriginal) => ({
   ...(await importOriginal<typeof Callables>()),
@@ -135,6 +144,16 @@ describe('ApiTokensCard', () => {
       ),
     ).toBeVisible();
     expect(screen.getByRole('button', { name: 'Revoke Shortcuts' })).toBeVisible();
+  });
+
+  it('still names a workspace that was archived since the token was made', () => {
+    mocks.tokens = [token({ workspaceIds: ['w1', 'w3'] })];
+    render(
+      <MemoryRouter>
+        <ApiTokensCard />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/2 workspaces: Home, Shelved/)).toBeVisible();
   });
 
   it('dims an expired token and labels it', () => {

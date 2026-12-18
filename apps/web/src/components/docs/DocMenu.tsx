@@ -1,4 +1,5 @@
-import { canEditBoard, canManageBoard, resolveBoardRole } from '@atrium/shared';
+import { canEditBoard, canManageBoard } from '@atrium/shared';
+import { effectiveRole } from '../../data/effective-role';
 import { Menu, MenuButton, MenuDivider, MenuItem } from '@vibe/core';
 import { Delete, Edit, Link as LinkIcon } from '@vibe/icons';
 import { useNavigate } from 'react-router';
@@ -52,7 +53,7 @@ function DocMenuContent({
   const uid = user?.uid ?? '';
   const navigate = useNavigate();
   const { data: workspace } = useWorkspace(doc.workspaceId);
-  const role = resolveBoardRole(doc, uid, workspace?.roles[uid]);
+  const role = effectiveRole(doc, uid, workspace);
   const canEdit = canEditBoard(role);
   const isOwner = canManageBoard(role);
 

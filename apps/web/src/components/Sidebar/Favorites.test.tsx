@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FavoriteDoc } from '../../data';
-import { makeBoard, ts } from '../../test/fixtures';
+import { makeBoard, makeWorkspace, ts } from '../../test/fixtures';
 import { chooseMenuItem } from '../../test/menu';
 import { boardActions } from '../boards/board-actions';
 import { Favorites } from './Favorites';
@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   favorites: [] as FavoriteDoc[],
   favoritesError: null as Error | null,
   boards: {} as Record<string, unknown>,
+  workspaces: [] as unknown[],
 }));
 
 vi.mock('../../lib/firebase', () => ({ db: {} }));
@@ -20,6 +21,7 @@ vi.mock('../../data', async (importOriginal) => ({
   ...((await importOriginal()) as Record<string, unknown>),
   useFavorites: () => ({ data: mocks.favorites, loading: false, error: mocks.favoritesError }),
   useBoardsByIds: () => ({ boards: mocks.boards, loading: false }),
+  useWorkspaces: () => ({ data: mocks.workspaces, loading: false, error: null }),
 }));
 vi.mock('../boards/board-actions', () => ({
   boardActions: { moveFavorite: vi.fn(async () => true) },
@@ -54,6 +56,7 @@ describe('Favorites', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.favoritesError = null;
+    mocks.workspaces = [];
     mocks.favorites = [fav('a', 'a0'), fav('h', 'a1'), fav('b', 'a2'), fav('c', 'a3')];
     mocks.boards = {
       a: makeBoard({ id: 'a', name: 'Alpha' }),
@@ -66,6 +69,16 @@ describe('Favorites', () => {
   it('renders favourites in position order, skipping hidden ones', () => {
     renderFavorites();
     expect(labels()).toEqual(['Alpha', 'Bravo', 'Charlie']);
+  });
+
+  it('hides favourites that sit in an archived workspace', () => {
+    mocks.workspaces = [makeWorkspace({ id: 'w1', archivedAt: ts() }), makeWorkspace({ id: 'w2' })];
+    mocks.boards = {
+      ...mocks.boards,
+      b: makeBoard({ id: 'b', name: 'Bravo', workspaceId: 'w2' }),
+    };
+    renderFavorites();
+    expect(labels()).toEqual(['Bravo']);
   });
 
   it('skips archived favourites', () => {
