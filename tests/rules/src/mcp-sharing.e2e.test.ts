@@ -40,6 +40,14 @@ beforeEach(async () => {
 function runAs(uid: string) {
   const firestore = admin.db();
   const serverOps = serverOpsModule.createServerOps({
+    archive: {
+      board: async () => undefined,
+      doc: async () => undefined,
+      dashboard: async () => undefined,
+    },
+    setWorkspaceArchived: async () => {
+      throw new Error('archiving is not used here');
+    },
     runTransaction: async () => {
       throw new Error('files are not used here');
     },

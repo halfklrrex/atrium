@@ -154,11 +154,13 @@ test('hosted-only tools are registered only when the service has serverOps', () 
   const all = Object.values(toolNamesByDomain({})).flat();
   const serverOnly = serverToolNames();
   assert.deepEqual(serverOnly.sort(), [
+    'atrium_archive_workspace',
     'atrium_change_column_type',
     'atrium_click_button',
     'atrium_delete_file',
     'atrium_get_file_link',
     'atrium_get_image',
+    'atrium_restore_workspace',
     'atrium_revert_column_type',
     'atrium_set_access',
     'atrium_start_time_tracking',

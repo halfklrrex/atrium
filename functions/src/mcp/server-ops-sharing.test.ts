@@ -107,6 +107,14 @@ function setup() {
   store.docs.set('d_1', mk('private', { [OWNER]: 'owner' }));
   store.dashboards.set('x_1', mk('shareable', { [OWNER]: 'owner' }));
   const ops = createServerOps({
+    archive: {
+      board: async () => undefined,
+      doc: async () => undefined,
+      dashboard: async () => undefined,
+    },
+    setWorkspaceArchived: async () => {
+      throw new Error('unused');
+    },
     runTransaction: async () => {
       throw new Error('unused');
     },

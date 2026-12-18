@@ -103,4 +103,28 @@ export const callableTools = (service) => [
     }),
     requires: 'server',
   },
+  {
+    ...addOnce({
+      name: 'atrium_archive_workspace',
+      description:
+        'Archives a workspace, like "Archive workspace" in its menu: it leaves the sidebar and Home and becomes read-only (every change is refused) until it is restored. ' +
+        'Nothing is deleted. Only the workspace owner can do it. Safe to repeat: an already archived workspace stays archived. Hosted connector only.' +
+        UNTRUSTED_CALLABLES,
+      inputSchema: { workspaceId: id.describe('Workspace id (see atrium_list_workspaces).') },
+      run: ({ workspaceId }) => service.setWorkspaceArchived({ workspaceId, archived: true }),
+    }),
+    requires: 'server',
+  },
+  {
+    ...addOnce({
+      name: 'atrium_restore_workspace',
+      description:
+        'Restores an archived workspace so it can be changed again and shows up in the sidebar. Only the workspace owner can do it. ' +
+        'Safe to repeat: an active workspace stays active. atrium_list_workspaces shows which workspaces are archived. Hosted connector only.' +
+        UNTRUSTED_CALLABLES,
+      inputSchema: { workspaceId: id.describe('Workspace id (see atrium_list_workspaces).') },
+      run: ({ workspaceId }) => service.setWorkspaceArchived({ workspaceId, archived: false }),
+    }),
+    requires: 'server',
+  },
 ];

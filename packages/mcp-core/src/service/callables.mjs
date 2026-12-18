@@ -30,7 +30,8 @@ const DEPENDENT_KIND = {
 };
 
 export function callablesService(h, serverOps) {
-  const { client, uid, now, loadBoard, loadItem, assertWritableColumn, itemsOf, iso } = h;
+  const { client, uid, now, loadBoard, loadItem, assertWritableColumn, itemsOf, iso, workspace } =
+    h;
 
   const requireServerOps = () => {
     if (!serverOps) throw new McpUserError(CALLABLES_NEED_HOSTED_MESSAGE);
@@ -266,6 +267,28 @@ export function callablesService(h, serverOps) {
         item: item.name ?? null,
         totalSeconds: done.duration,
         stoppedAt: iso(new Date(done.stoppedAt)),
+      };
+    },
+
+    /**
+     * WS-archive-1: archive or restore a workspace. The owner check, the idempotency, the rate limit
+     * and the refusal while the workspace is being deleted are the `setWorkspaceArchived` callable's
+     * own (run in `serverOps`); nothing is decided here. Not behind the archive guard: restoring is
+     * how an archived workspace comes back.
+     */
+    async setWorkspaceArchived({ workspaceId, archived }) {
+      const ops = requireServerOps();
+      if (typeof archived !== 'boolean') throw new McpUserError('archived must be true or false.');
+      // A non-member (or a workspace outside the token's filter) gets the usual "not found".
+      const ws = await workspace(workspaceId);
+      const done = await ops.setWorkspaceArchived({ uid, workspaceId: ws.id, archived });
+      return {
+        workspaceId: ws.id,
+        name: ws.name,
+        archived: done.archived,
+        note: done.archived
+          ? 'The workspace is archived: hidden from the sidebar and read-only. atrium_restore_workspace brings it back.'
+          : 'The workspace is restored and can be changed again.',
       };
     },
   };

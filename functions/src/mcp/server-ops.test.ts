@@ -121,6 +121,14 @@ function setup(options: { locked?: boolean; types?: string[] } = {}) {
     },
   };
   const ops = createServerOps({
+    archive: {
+      board: async () => undefined,
+      doc: async () => undefined,
+      dashboard: async () => undefined,
+    },
+    setWorkspaceArchived: async () => {
+      throw new Error('unused');
+    },
     runTransaction: (fn) => fn(tx),
     bucket,
     putObject: async (path, bytes, contentType) => {

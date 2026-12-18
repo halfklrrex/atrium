@@ -113,6 +113,14 @@ function setup(columns: ColumnDef[] = [budget()], values: Record<string, unknown
   const actions = new FakeActions();
   const clicks: unknown[] = [];
   const ops = createServerOps({
+    archive: {
+      board: async () => undefined,
+      doc: async () => undefined,
+      dashboard: async () => undefined,
+    },
+    setWorkspaceArchived: async () => {
+      throw new Error('unused');
+    },
     runTransaction: async () => {
       throw new Error('unused');
     },

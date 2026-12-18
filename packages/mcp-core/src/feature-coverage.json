@@ -111,7 +111,7 @@
     },
     {
       "names": ["setWorkspaceArchived"],
-      "excluded": "Temporary until WS-archive-1 chunk 4 adds atrium_archive_workspace and atrium_restore_workspace; chunk 4 replaces this entry with the covering tools."
+      "tools": ["atrium_archive_workspace", "atrium_restore_workspace"]
     },
     {
       "names": ["leaveBoard"],
