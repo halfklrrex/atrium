@@ -77,7 +77,7 @@ describe('PrivacyPage', () => {
 
   it('describes the display name and picture people can set (PROFILE-1)', () => {
     const text = allText();
-    expect(PRIVACY_LAST_UPDATED).toBe('9 December 2026');
+    expect(PRIVACY_LAST_UPDATED).toBe('18 December 2026');
     expect(text).toContain('The display name and profile picture you set in Settings');
     expect(text).toContain('can be opened by anyone who has its link, without signing in');
     expect(text).toContain('can change the name and picture of the AI account only');
@@ -85,6 +85,16 @@ describe('PrivacyPage', () => {
     expect(text).toContain('Your display name and picture are kept until you reset or remove them');
     expect(text).toContain('may keep their own copy for up to a year');
     expect(text).toContain('Google profile photos load from');
+  });
+
+  it('says how to download data and delete an account or a workspace (GDPR-2)', () => {
+    renderSignedOut();
+    const text = document.body.textContent ?? '';
+    expect(text).toContain(
+      'Under Privacy and data you can download your data or delete your account',
+    );
+    expect(text).toContain('a workspace owner can delete a workspace');
+    expect(text).not.toContain('is coming');
   });
 
   it('links to Settings and to the complaint category', () => {
@@ -127,7 +137,7 @@ describe('PrivacyPage', () => {
     expect(text).not.toMatch(/\b[\w.+-]+\s+at\s+[\w-]+\s+dot\b/i);
     expect(text).not.toMatch(/halfklrrex|gmail|lepetitchat/i);
     expect(text).not.toMatch(/not legal advice/i);
-    expect(text).toContain('where you can also download your data');
-    expect(text).toContain('Deleting your account in Settings is coming');
+    expect(text).toContain('download your data or delete your account');
+    expect(text).not.toContain('is coming');
   });
 });

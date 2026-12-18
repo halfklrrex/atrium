@@ -2,9 +2,9 @@
 
 Live checks only the owner can do, collected per feature while agents build ahead (see `2026-10-31-build-ahead-batch.md`). Agents append a section when a feature merges and tick off what they verified themselves. Delete a section once the owner has signed it off on the Roadmap.
 
-## Account and workspace deletion (GDPR-2, built, switched off)
+## Account and workspace deletion (GDPR-2, enable PR open)
 
-Architecture: `docs/architecture.md` section 8.1. The flag `ACCOUNT_DELETION_ENABLED` is `false`, so none of this can be checked on production until the enable PR. **Before the flip (prerequisites):** the privacy sentence in "Your choices" is in the enable PR (and its test); the visual baselines for the dialogs are generated and their image diffs reviewed (Update visual baselines on the branch); the last ultrareview of the engine is done and its Critical, High and Medium findings are fixed. Then check with a throwaway second Google account (never your own), flag on:
+Architecture: `docs/architecture.md` section 8.1. The enable PR sets `ACCOUNT_DELETION_ENABLED=true`, so none of this can be checked on production until it merges and deploys. **Before the flip (prerequisites):** the privacy sentence in "Your choices" is in the enable PR (and its test); the visual baselines for the dialogs are generated and their image diffs reviewed (Update visual baselines on the branch); the last ultrareview of the engine is done and its Critical, High and Medium findings are fixed. Then check with a throwaway second Google account (never your own), flag on:
 
 1. **Start:** make a shared workspace owned by the test account with one other member. Settings > Privacy and data > Danger zone > **Delete my account**.
 2. **Choices:** Continue stays disabled until every shared workspace has a choice (transfer or delete); the New owner picker lists admins first; a workspace with no other members is listed as deleted with the account.
