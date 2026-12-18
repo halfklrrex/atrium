@@ -55,6 +55,19 @@ export function adminSchedulerStore(firestore: Firestore): SchedulerStore {
     },
     isBoardArchived: (boardId) =>
       isEntityWorkspaceArchivedWith(adminWorkspaceArchiveReader(firestore), 'board', boardId),
+    async advanceNextRun(boardId, automationId, expectedMs, nextMs) {
+      const ref = firestore
+        .collection('boards')
+        .doc(boardId)
+        .collection('automations')
+        .doc(automationId);
+      await firestore.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        const stored: unknown = snap.get('nextRunAt');
+        if (!(stored instanceof Timestamp) || stored.toMillis() !== expectedMs) return;
+        tx.update(ref, { nextRunAt: Timestamp.fromMillis(nextMs) });
+      });
+    },
     async listItemsByDateKey(boardId, dateKey, limit) {
       const snap = await firestore
         .collection('boards')

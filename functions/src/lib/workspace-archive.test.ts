@@ -108,9 +108,8 @@ describe('setWorkspaceArchived', () => {
   });
 
   it('the owner restores: both fields go back to null', async () => {
-    const { deps, store, clock, logs } = world();
+    const { deps, store, logs } = world();
     await setWorkspaceArchived(deps, OWNER, { workspaceId: 'w1', archived: true });
-    clock.now += ARCHIVE_CALL_MIN_INTERVAL_MS;
     await expect(
       setWorkspaceArchived(deps, OWNER, { workspaceId: 'w1', archived: false }),
     ).resolves.toEqual({ ok: true, archived: false });
@@ -164,25 +163,43 @@ describe('setWorkspaceArchived', () => {
     ).toBe('failed-precondition');
   });
 
-  it('a sealed workspace has no roles left, so a sealed one never reads as owner-allowed', () => {
+  it('a sealed workspace reads as not-owner to everyone once the seal emptied its roles', () => {
     expect(decideArchive({ roles: {}, deletionJobId: 'workspace-w1' }, OWNER, true)).toEqual({
-      kind: 'deleting',
+      kind: 'not-owner',
     });
-  });
-
-  it('answers not-found for a workspace that does not exist', async () => {
-    const { deps } = world();
     expect(
-      (await code(setWorkspaceArchived(deps, OWNER, { workspaceId: 'nope', archived: true }))).code,
-    ).toBe('not-found');
+      decideArchive({ roles: { [OWNER]: 'owner' }, deletionJobId: 'workspace-w1' }, OWNER, true),
+    ).toEqual({ kind: 'deleting' });
   });
 
-  it('rate limits two state changes within two seconds, with retryAfter', async () => {
-    const { deps, clock } = world();
+  it('a missing workspace looks the same as one that is not yours, so existence cannot be probed', async () => {
+    const { deps } = world();
+    const missing = await code(
+      setWorkspaceArchived(deps, STRANGER, { workspaceId: 'nope', archived: true }),
+    );
+    const foreign = await code(
+      setWorkspaceArchived(deps, STRANGER, { workspaceId: 'w1', archived: true }),
+    );
+    expect(missing).toEqual(foreign);
+    expect(missing).toEqual({ code: 'permission-denied', details: { reason: 'not-owner' } });
+  });
+
+  it('a non-owner learns nothing about a workspace that is being deleted', async () => {
+    const { deps, store } = world();
+    store.workspaces.get('w1')!.deletionJobId = 'workspace-w1';
+    const refused = await code(
+      setWorkspaceArchived(deps, MEMBER, { workspaceId: 'w1', archived: true }),
+    );
+    expect(refused.details).toEqual({ reason: 'not-owner' });
+  });
+
+  it('rate limits archiving twice within two seconds, with retryAfter', async () => {
+    const { deps, clock, store } = world();
+    store.workspaces.set('w2', { roles: { [OWNER]: 'owner' } });
     await setWorkspaceArchived(deps, OWNER, { workspaceId: 'w1', archived: true });
     clock.now += 500;
     const refused = await code(
-      setWorkspaceArchived(deps, OWNER, { workspaceId: 'w1', archived: false }),
+      setWorkspaceArchived(deps, OWNER, { workspaceId: 'w2', archived: true }),
     );
     expect(refused).toEqual({
       code: 'resource-exhausted',
@@ -190,15 +207,18 @@ describe('setWorkspaceArchived', () => {
     });
     clock.now += ARCHIVE_CALL_MIN_INTERVAL_MS;
     await expect(
-      setWorkspaceArchived(deps, OWNER, { workspaceId: 'w1', archived: false }),
-    ).resolves.toEqual({ ok: true, archived: false });
+      setWorkspaceArchived(deps, OWNER, { workspaceId: 'w2', archived: true }),
+    ).resolves.toEqual({ ok: true, archived: true });
   });
 
-  it('a refusal or a no-op does not use up the rate-limit slot', async () => {
+  it('restore is never rate limited: Undo right after Archive works', async () => {
     const { deps, store } = world();
-    await code(setWorkspaceArchived(deps, MEMBER, { workspaceId: 'w1', archived: true }));
-    await setWorkspaceArchived(deps, OWNER, { workspaceId: 'w1', archived: false });
-    expect(store.calls).not.toContain('claim');
+    await setWorkspaceArchived(deps, OWNER, { workspaceId: 'w1', archived: true });
+    await expect(
+      setWorkspaceArchived(deps, OWNER, { workspaceId: 'w1', archived: false }),
+    ).resolves.toEqual({ ok: true, archived: false });
+    expect(store.workspaces.get('w1')!.archivedAt).toBeNull();
+    expect(store.calls.filter((c) => c === 'claim')).toHaveLength(1);
   });
 
   it.each([

@@ -40,6 +40,7 @@ describe('purgeTrashLogic', () => {
       deleteStoragePrefix: async (prefix) => {
         prefixes.push(prefix);
       },
+      isArchived: async () => false,
     };
 
     const cutoff = new Date();
@@ -74,6 +75,7 @@ describe('purgeTrashLogic', () => {
         order.push(prefix);
         throw new Error('storage down');
       },
+      isArchived: async () => false,
     };
     await expect(purgeTrashLogic(store, new Date())).rejects.toThrow('storage down');
     expect(order).toEqual(['boards/b1/items/i1/']);
@@ -95,6 +97,7 @@ describe('purgeTrashLogic', () => {
         return 0;
       },
       deleteStoragePrefix: async () => {},
+      isArchived: async () => false,
     };
 
     const result = await purgeTrashLogic(mockStore, new Date());
@@ -124,6 +127,7 @@ describe('purgeTrashLogic: docs', () => {
       deleteStoragePrefix: async (prefix) => {
         order.push(prefix);
       },
+      isArchived: async () => false,
     };
     const cutoff = new Date();
     const result = await purgeTrashLogic(store, cutoff);
@@ -146,6 +150,7 @@ describe('purgeTrashLogic: docs', () => {
       deleteStoragePrefix: async () => {
         throw new Error('storage down');
       },
+      isArchived: async () => false,
     };
     await expect(purgeTrashLogic(store, new Date())).rejects.toThrow('storage down');
     expect(purged).toEqual([]);
@@ -168,6 +173,7 @@ describe('purgeExpiredColumnSnapshots', () => {
         deleteSnapshot: async (boardId, snapshotId) => {
           deleted.push(`${boardId}/${snapshotId}`);
         },
+        isBoardArchived: async () => false,
       },
       123,
     );
@@ -183,8 +189,63 @@ describe('purgeExpiredColumnSnapshots', () => {
       deleteSnapshot: async () => {
         deletes += 1;
       },
+      isBoardArchived: async () => false,
     });
     expect(count).toBe(0);
     expect(deletes).toBe(0);
+  });
+});
+
+describe('archived workspaces (WS-archive-1)', () => {
+  it('leaves the trash of an archived workspace alone and purges the rest', async () => {
+    const purged: string[] = [];
+    const items: string[] = [];
+    const docs: string[] = [];
+    const prefixes: string[] = [];
+    const asked: string[] = [];
+    const archived = new Set(['board:b-arch', 'doc:d-arch']);
+    const store: PurgeTrashStore = {
+      findDeletedBoards: async () => [{ id: 'b-arch' }, { id: 'b-live' }],
+      findDeletedItems: async () => [
+        { id: 'i1', boardId: 'b-arch' },
+        { id: 'i2', boardId: 'b-live' },
+        { id: 'i3', boardId: 'b-arch' },
+      ],
+      findDeletedDocs: async () => [{ id: 'd-arch' }, { id: 'd-live' }],
+      purgeBoard: async (id) => void purged.push(id),
+      purgeDoc: async (id) => void docs.push(id),
+      deleteItems: async (list) => {
+        items.push(...list.map((i) => i.id));
+        return list.length;
+      },
+      deleteStoragePrefix: async (prefix) => void prefixes.push(prefix),
+      isArchived: async (kind, id) => {
+        asked.push(`${kind}:${id}`);
+        return archived.has(`${kind}:${id}`);
+      },
+    };
+    const result = await purgeTrashLogic(store, new Date());
+    expect(result).toEqual({ boardsPurged: 1, itemsPurged: 1, docsPurged: 1 });
+    expect(purged).toEqual(['b-live']);
+    expect(items).toEqual(['i2']);
+    expect(docs).toEqual(['d-live']);
+    expect(prefixes).toEqual(['boards/b-live/', 'boards/b-live/items/i2/', 'docs/d-live/']);
+    // One lookup per board, however many items it has.
+    expect(asked.filter((a) => a === 'board:b-arch')).toHaveLength(1);
+  });
+
+  it('keeps the column snapshots of an archived workspace, so the revert window waits', async () => {
+    const deleted: string[] = [];
+    const count = await purgeExpiredColumnSnapshots({
+      findExpiredSnapshots: async () => [
+        { boardId: 'b-arch', snapshotId: 's1' },
+        { boardId: 'b-live', snapshotId: 's2' },
+        { boardId: 'b-arch', snapshotId: 's3' },
+      ],
+      deleteSnapshot: async (boardId, snapshotId) => void deleted.push(`${boardId}/${snapshotId}`),
+      isBoardArchived: async (boardId) => boardId === 'b-arch',
+    });
+    expect(count).toBe(1);
+    expect(deleted).toEqual(['b-live/s2']);
   });
 });

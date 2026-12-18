@@ -36,13 +36,12 @@ export function adminWorkspaceArchiveStore(firestore: Firestore): WorkspaceArchi
       const ref = firestore.collection('users').doc(uid);
       return firestore.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
-        if (!snap.exists) return { claimed: true, retryAfterMs: 0 };
         const last: unknown = snap.get('lastArchiveCallAt');
         const lastMs = last instanceof Timestamp ? last.toMillis() : null;
         if (lastMs !== null && nowMs - lastMs < minIntervalMs) {
           return { claimed: false, retryAfterMs: minIntervalMs - (nowMs - lastMs) };
         }
-        tx.update(ref, { lastArchiveCallAt: Timestamp.fromMillis(nowMs) });
+        tx.set(ref, { lastArchiveCallAt: Timestamp.fromMillis(nowMs) }, { merge: true });
         return { claimed: true, retryAfterMs: 0 };
       });
     },
