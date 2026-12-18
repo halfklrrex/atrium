@@ -535,6 +535,60 @@ describe('an archived workspace: every write is refused, every read works', () =
     });
   });
 
+  describe('board creates and per-role controls', () => {
+    const newBoard = (uid: string) =>
+      boardDoc({
+        access: { [uid]: 'owner' },
+        createdBy: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    const CREATORS = [USERS.owner, USERS.admin, USERS.member] as const;
+
+    it.each(CREATORS)(
+      'control: %s can create a board while the workspace is active',
+      async (uid) => {
+        await assertSucceeds(setDoc(doc(as(uid), 'boards', 'boardNew'), newBoard(uid)));
+      },
+    );
+
+    it.each(CREATORS)('%s cannot create a board in an archived workspace', async (uid) => {
+      const db = as(uid);
+      // Same payload, same role: only the stamp differs.
+      await archive();
+      await assertFails(setDoc(doc(db, 'boards', 'boardNew'), newBoard(uid)));
+      await restore();
+      await assertSucceeds(setDoc(doc(db, 'boards', 'boardNew'), newBoard(uid)));
+    });
+
+    it.each([USERS.admin, USERS.member] as const)(
+      'control: %s can create an item and an update on a shareable board while active',
+      async (uid) => {
+        const db = as(uid);
+        await assertSucceeds(
+          setDoc(doc(db, 'boards', SHAREABLE_BOARD, 'items', 'iRole'), {
+            ...itemDoc({ createdBy: uid, updatedBy: uid }),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          }),
+        );
+        await assertSucceeds(
+          setDoc(doc(db, 'boards', SHAREABLE_BOARD, 'items', 'i1', 'updates', 'uRole'), {
+            ...updateDocData({ authorId: uid }),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          }),
+        );
+        await assertSucceeds(
+          updateDoc(
+            doc(db, 'boards', SHAREABLE_BOARD, 'items', 'i1'),
+            touch(uid, { name: 'Renamed' }),
+          ),
+        );
+      },
+    );
+  });
+
   it('keeps per-user favorites and recents writable', async () => {
     await archive();
     const db = as(USERS.member);
