@@ -193,7 +193,7 @@ const ViewTab = forwardRef<HTMLLIElement, ViewTabProps>(function ViewTab(
           </Tooltip>
         ) : null}
         {dirty ? <span className={styles.dot} role="img" aria-label="Unsaved changes" /> : null}
-        {renaming ? null : (
+        {renaming || !menu ? null : (
           <span
             className={classNames(styles.more, menuOpen && styles.moreOpen)}
             onClick={stop}
@@ -317,13 +317,15 @@ export function ViewTabs() {
     const tabs = views.filter((v) => v.id !== MAIN_VIEW_ID);
     const to = tabs.findIndex((v) => v.id === over.id);
     if (!moving || to === -1) return;
-    const perms = viewPermissions(moving, uid, actions.canEdit);
+    const perms = viewPermissions(moving, uid, actions.canEdit, actions.readOnly);
     if (!perms.canRename) return; // moving writes the view, so it follows the same right
     void viewActions.move(actions, moving, to);
   };
 
   const menuFor_ = (view: BoardViewDoc): ReactNode => {
-    const perms = viewPermissions(view, uid, actions.canEdit);
+    const perms = viewPermissions(view, uid, actions.canEdit, actions.readOnly);
+    // An archived workspace leaves a tab with nothing to offer: no menu at all.
+    if (actions.readOnly) return null;
     return (
       <Menu id={`view-menu-${view.id}`} size="medium">
         {perms.canRename ? (
@@ -336,7 +338,7 @@ export function ViewTabs() {
             }}
           />
         ) : null}
-        {view.type !== 'form' || actions.canEdit ? (
+        {perms.canDuplicate && (view.type !== 'form' || actions.canEdit) ? (
           <MenuItem
             title="Duplicate"
             icon={Duplicate}
@@ -440,76 +442,78 @@ export function ViewTabs() {
         ) : null}
       </div>
 
-      <span ref={addRef} className={styles.addWrap}>
-        <MenuButton
-          component={Add}
-          size="xs"
-          aria-label="Add view"
-          closeMenuOnItemClick
-          dialogPosition="bottom-start"
-          className={styles.add}
-        >
-          <Menu id="add-view-menu" size="medium">
-            <MenuItem
-              title="Table"
-              icon={Table}
-              onClick={() => void viewActions.add(actions, 'table')}
-            />
-            <MenuItem
-              title="Kanban"
-              icon={Board}
-              onClick={() => void viewActions.add(actions, 'kanban')}
-            />
-            <MenuItem
-              title="Calendar"
-              icon={Calendar}
-              onClick={() => void viewActions.add(actions, 'calendar')}
-            />
-            <MenuItem
-              title="Timeline"
-              icon={Timeline}
-              onClick={() => void viewActions.add(actions, 'timeline')}
-            />
-            <MenuItem
-              title="Gantt"
-              icon={Gantt}
-              onClick={() => void viewActions.add(actions, 'gantt')}
-            />
-            <MenuItem
-              title="Workload"
-              icon={Team}
-              onClick={() => void viewActions.add(actions, 'workload')}
-            />
-            <MenuItem
-              title="Chart"
-              icon={Chart}
-              onClick={() => void viewActions.add(actions, 'chart')}
-            />
-            <MenuItem
-              title="Files gallery"
-              icon={Gallery}
-              onClick={() => void viewActions.add(actions, 'files')}
-            />
-            {actions.canEdit ? (
+      {actions.readOnly ? null : (
+        <span ref={addRef} className={styles.addWrap}>
+          <MenuButton
+            component={Add}
+            size="xs"
+            aria-label="Add view"
+            closeMenuOnItemClick
+            dialogPosition="bottom-start"
+            className={styles.add}
+          >
+            <Menu id="add-view-menu" size="medium">
               <MenuItem
-                title="Form"
-                icon={Form}
-                onClick={() => void viewActions.add(actions, 'form')}
+                title="Table"
+                icon={Table}
+                onClick={() => void viewActions.add(actions, 'table')}
               />
-            ) : null}
-            {SOON_VIEWS.map((soon) => (
               <MenuItem
-                key={soon.title}
-                title={soon.title}
-                icon={soon.icon}
-                disabled
-                tooltipContent="Coming soon"
-                onClick={() => undefined}
+                title="Kanban"
+                icon={Board}
+                onClick={() => void viewActions.add(actions, 'kanban')}
               />
-            ))}
-          </Menu>
-        </MenuButton>
-      </span>
+              <MenuItem
+                title="Calendar"
+                icon={Calendar}
+                onClick={() => void viewActions.add(actions, 'calendar')}
+              />
+              <MenuItem
+                title="Timeline"
+                icon={Timeline}
+                onClick={() => void viewActions.add(actions, 'timeline')}
+              />
+              <MenuItem
+                title="Gantt"
+                icon={Gantt}
+                onClick={() => void viewActions.add(actions, 'gantt')}
+              />
+              <MenuItem
+                title="Workload"
+                icon={Team}
+                onClick={() => void viewActions.add(actions, 'workload')}
+              />
+              <MenuItem
+                title="Chart"
+                icon={Chart}
+                onClick={() => void viewActions.add(actions, 'chart')}
+              />
+              <MenuItem
+                title="Files gallery"
+                icon={Gallery}
+                onClick={() => void viewActions.add(actions, 'files')}
+              />
+              {actions.canEdit ? (
+                <MenuItem
+                  title="Form"
+                  icon={Form}
+                  onClick={() => void viewActions.add(actions, 'form')}
+                />
+              ) : null}
+              {SOON_VIEWS.map((soon) => (
+                <MenuItem
+                  key={soon.title}
+                  title={soon.title}
+                  icon={soon.icon}
+                  disabled
+                  tooltipContent="Coming soon"
+                  onClick={() => undefined}
+                />
+              ))}
+            </Menu>
+          </MenuButton>
+        </span>
+      )}
 
       {deleting ? (
         <ConfirmDialog

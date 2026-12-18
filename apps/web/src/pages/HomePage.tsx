@@ -1,4 +1,5 @@
 import { Button, Counter, Icon } from '@vibe/core';
+import { isWorkspaceArchived } from '../data/effective-role';
 import { Board, BoardPrivate, BoardShareable, Search, Workspace } from '@vibe/icons';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
@@ -42,9 +43,11 @@ export function HomePage() {
   const [showAll, setShowAll] = useState(false);
 
   const greeting = greetingFor(new Date(), firstNameOf(user?.displayName, user?.email));
+  const archivedIds = new Set(allWorkspaces.filter(isWorkspaceArchived).map((w) => w.id));
   const visited = recents.flatMap((r) => {
     const board = boards[r.boardId];
-    return board && board.state === 'active' ? [board] : [];
+    // Boards of an archived workspace are not offered here (they stay reachable from All workspaces).
+    return board && board.state === 'active' && !archivedIds.has(board.workspaceId) ? [board] : [];
   });
   const shown = showAll ? visited : visited.slice(0, INITIAL_CARDS);
   const workspaceById = new Map(allWorkspaces.map((w) => [w.id, w]));

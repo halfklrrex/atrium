@@ -1,0 +1,5 @@
+/* Archived workspaces (components/workspace-archive, WS-archive-1): how far archived content dims. */
+:root {
+  --atrium-archived-content-opacity: 0.5; /* the content of an archived workspace */
+  --atrium-archived-row-opacity: 0.88; /* a row in the Archived section */
+}

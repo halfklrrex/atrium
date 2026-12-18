@@ -1,4 +1,4 @@
-import { canEditBoard, resolveBoardRole } from '@atrium/shared';
+import { canEditBoard } from '@atrium/shared';
 import { AvatarGroup, Button, EditableHeading, IconButton, Tooltip } from '@vibe/core';
 import {
   Bolt,
@@ -11,6 +11,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../../auth/auth-context';
 import { useWorkspace, type BoardDoc } from '../../data';
+import { effectiveRole, isArchivedWorkspace } from '../../data/effective-role';
 import { formatDate } from '../../lib/format';
 import { useIsPhone } from '../../lib/use-media-query';
 import { InlineEdit } from '../InlineEdit';
@@ -37,7 +38,7 @@ export function BoardHeader({ board }: { board: BoardDoc }) {
   const { user } = useAuth();
   const uid = user?.uid ?? '';
   const { data: workspace } = useWorkspace(board.workspaceId);
-  const role = resolveBoardRole(board, uid, workspace?.roles[uid]);
+  const role = effectiveRole(board, uid, workspace);
   const canEdit = canEditBoard(role);
   const [infoOpen, setInfoOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -156,7 +157,7 @@ export function BoardHeader({ board }: { board: BoardDoc }) {
             >
               Automate
             </Button>
-            <PresenceAvatars boardId={board.id} />
+            <PresenceAvatars boardId={board.id} readOnly={isArchivedWorkspace(workspace)} />
             <AvatarGroup max={3} size="small" type="img">
               {memberIds.map((id) => (
                 <UserAvatar key={id} uid={id} />

@@ -135,6 +135,15 @@ describe('PresenceAvatars component', () => {
     expect(container).toHaveAttribute('aria-label', 'Viewing now: Avery (You), Alice');
   });
 
+  it('never announces the user in a read-only (archived) workspace', () => {
+    mockUseBoardPresence.mockReturnValue({ activeViewers: [], loading: false });
+    mockUseDocPresence.mockReturnValue({ activeViewers: [], loading: false });
+    render(<PresenceAvatars boardId="b1" readOnly />);
+    expect(mockUseBoardPresence).toHaveBeenCalledWith('b1', expect.anything(), false);
+    render(<PresenceAvatars docId="d1" readOnly />);
+    expect(mockUseDocPresence).toHaveBeenCalledWith('d1', expect.anything(), false);
+  });
+
   it('shows the viewers of a doc, listening to the doc and not to a board', () => {
     mockUseBoardPresence.mockReturnValue({ activeViewers: [], loading: false });
     mockUseDocPresence.mockReturnValue({
@@ -147,8 +156,8 @@ describe('PresenceAvatars component', () => {
 
     render(<PresenceAvatars docId="d1" />);
 
-    expect(mockUseDocPresence).toHaveBeenCalledWith('d1', expect.anything());
-    expect(mockUseBoardPresence).toHaveBeenCalledWith(undefined, expect.anything());
+    expect(mockUseDocPresence).toHaveBeenCalledWith('d1', expect.anything(), true);
+    expect(mockUseBoardPresence).toHaveBeenCalledWith(undefined, expect.anything(), true);
     expect(screen.getByTestId('presence-avatars')).toHaveAttribute(
       'aria-label',
       'Here now: Avery (You), Jordan',

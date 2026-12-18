@@ -14,12 +14,20 @@ export interface PresenceAvatarsProps {
   docId?: string;
   max?: number;
   size?: 'xs' | 'small' | 'medium';
+  /** An archived workspace: only show who is here, never announce yourself. */
+  readOnly?: boolean;
 }
 
-export function PresenceAvatars({ boardId, docId, max = 3, size = 'small' }: PresenceAvatarsProps) {
+export function PresenceAvatars({
+  boardId,
+  docId,
+  max = 3,
+  size = 'small',
+  readOnly = false,
+}: PresenceAvatarsProps) {
   const { user } = useAuth();
-  const board = useBoardPresence(boardId, user);
-  const docPresence = useDocPresence(docId, user);
+  const board = useBoardPresence(boardId, user, !readOnly);
+  const docPresence = useDocPresence(docId, user, !readOnly);
   const lookup = useUserLookup();
   const { activeViewers: rawViewers } = docId ? docPresence : board;
   const activeViewers = resolveViewers(rawViewers, lookup);

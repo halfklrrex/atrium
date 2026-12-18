@@ -28,7 +28,14 @@ import classNames from 'classnames';
 import { useState, type CSSProperties } from 'react';
 import { NavLink } from 'react-router';
 import { useAuth } from '../../auth/auth-context';
-import { useBoardsByIds, useFavorites, type BoardDoc, type FavoriteDoc } from '../../data';
+import {
+  useBoardsByIds,
+  useFavorites,
+  useWorkspaces,
+  type BoardDoc,
+  type FavoriteDoc,
+} from '../../data';
+import { isWorkspaceArchived } from '../../data/effective-role';
 import { favoritePositionFor, moveId } from '../../lib/favorites-order';
 import { boardActions } from '../boards/board-actions';
 import { EmptyState } from '../EmptyState/EmptyState';
@@ -48,6 +55,9 @@ export function Favorites({ onNavigate }: { onNavigate?: () => void }) {
   const { data: favorites, error: favoritesError } = useFavorites(uid);
   const ids = favorites.map((f) => f.boardId);
   const { boards } = useBoardsByIds(ids);
+  const { data: workspaces } = useWorkspaces(uid);
+  // Boards of an archived workspace leave the list (they stay reachable from All workspaces).
+  const archivedIds = new Set(workspaces.filter(isWorkspaceArchived).map((w) => w.id));
   const [open, setOpen] = useState(true);
   // Optimistic order, valid only for the snapshot it was made against: the next snapshot (the
   // write confirmed, or the old order restored after an error) replaces it.
@@ -59,7 +69,7 @@ export function Favorites({ onNavigate }: { onNavigate?: () => void }) {
   // Boards the user can no longer see, or that were archived/deleted, drop out of the list.
   const serverVisible = favorites.flatMap((f) => {
     const board = boards[f.boardId];
-    return board && board.state === 'active' ? [board] : [];
+    return board && board.state === 'active' && !archivedIds.has(board.workspaceId) ? [board] : [];
   });
   const visible =
     optimistic && optimistic.base === favorites

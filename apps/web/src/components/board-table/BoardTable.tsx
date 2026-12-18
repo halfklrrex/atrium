@@ -1,10 +1,5 @@
-import {
-  canEditBoard,
-  canManageBoard,
-  columnRegistry,
-  resolveBoardRole,
-  type GroupDef,
-} from '@atrium/shared';
+import { canEditBoard, canManageBoard, columnRegistry, type GroupDef } from '@atrium/shared';
+import { effectiveRole } from '../../data/effective-role';
 import {
   DndContext,
   DragOverlay,
@@ -104,7 +99,7 @@ export function BoardTable({ board, userLookup: userLookupProp }: BoardTableProp
   const { user } = useAuth();
   const uid = user?.uid ?? '';
   const { data: workspace } = useWorkspace(board.workspaceId);
-  const boardRole = resolveBoardRole(board, uid, workspace?.roles[uid]);
+  const boardRole = effectiveRole(board, uid, workspace);
   const canEdit = canEditBoard(boardRole);
   const canManage = canManageBoard(boardRole);
   const { data: items, loading, error } = useItems(board.id);

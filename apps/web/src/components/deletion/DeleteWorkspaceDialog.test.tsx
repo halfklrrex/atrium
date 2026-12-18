@@ -26,7 +26,7 @@ vi.mock('../../data', () => ({
     error: null,
   }),
   useBoards: () => ({ data: [{ id: 'b1' }, { id: 'b2' }], loading: false, error: null }),
-  useActiveWorkspaces: () => ({ data: mocks.workspaces, loading: false, error: null }),
+  useWorkspaces: () => ({ data: mocks.workspaces, loading: false, error: null }),
 }));
 
 const user = userEvent.setup();
@@ -95,6 +95,17 @@ describe('DeleteWorkspaceDialog', () => {
     await typeName('Home base');
     await user.click(remove());
     await waitFor(() => expect(mocks.retryBootstrap).toHaveBeenCalledTimes(1));
+  });
+
+  it('does not re-run bootstrap while an archived workspace is still left', async () => {
+    // Only the all-workspaces list is mocked: the dialog must count archived ones too.
+    mocks.workspaces = [{ id: 'w1' }, { id: 'w3', archivedAt: {} } as { id: string }];
+    open();
+    await typeName('Home base');
+    await user.click(remove());
+    await waitFor(() => expect(mocks.deleteWorkspace).toHaveBeenCalled());
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mocks.retryBootstrap).not.toHaveBeenCalled();
   });
 
   it('does not close on Escape while the call runs', async () => {

@@ -12,13 +12,8 @@ import classNames from 'classnames';
 import { useCallback, useMemo, useState } from 'react';
 import { useMatch, useNavigate } from 'react-router';
 import { useAuth } from '../../auth/auth-context';
-import {
-  isWorkspaceArchived,
-  useBoards,
-  useFolders,
-  useWorkspaceDashboards,
-  useWorkspaceDocs,
-} from '../../data';
+import { useBoards, useFolders, useWorkspaceDashboards, useWorkspaceDocs } from '../../data';
+import { isWorkspaceArchived } from '../../data/effective-role';
 import type { DropResult } from '../../data/treeDnd';
 import { boardActions, folderActions } from '../boards/board-actions';
 import { dashboardActions } from '../dashboard/dashboard-actions';

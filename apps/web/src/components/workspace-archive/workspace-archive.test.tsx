@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   setArchived: vi.fn(),
   showToast: vi.fn(),
   workspace: null as unknown,
+  active: [] as Array<{ id: string }>,
 }));
 
 vi.mock('../../lib/firebase', () => ({ db: {} }));
@@ -26,6 +27,7 @@ vi.mock('../toast-store', () => ({ showToast: mocks.showToast }));
 vi.mock('../../data', async (importOriginal) => ({
   ...((await importOriginal()) as Record<string, unknown>),
   useWorkspace: () => ({ data: mocks.workspace, loading: false, error: null }),
+  useActiveWorkspaces: () => ({ data: mocks.active, loading: false, error: null }),
 }));
 
 const user = userEvent.setup({ pointerEventsCheck: 0 });
@@ -35,6 +37,7 @@ const active = makeWorkspace({
   name: 'Family Trips',
   roles: { u1: 'owner', u2: 'admin', u3: 'member', u4: 'viewer' },
 });
+const other = makeWorkspace({ id: 'w9', name: 'Second' });
 const archived = makeWorkspace({
   id: 'w2',
   name: 'Old Garden',
@@ -72,6 +75,7 @@ beforeEach(() => {
   mocks.setArchived.mockReset().mockResolvedValue(undefined);
   mocks.showToast.mockReset();
   mocks.workspace = active;
+  mocks.active = [active, other];
   useUiStore.setState({ dialog: null });
 });
 
@@ -94,6 +98,24 @@ describe('owner menu entries', () => {
   it.each(['u2', 'u3', 'u4', 'stranger', null])('gives %s nothing', (uid) => {
     renderIn(<OwnerMenu workspace={active} uid={uid} />);
     expect(entries()).toEqual([]);
+  });
+
+  it('turns Archive off when it is the only active workspace', () => {
+    mocks.active = [active];
+    renderIn(<OwnerMenu workspace={active} uid="u1" />);
+    const archive = screen.getByRole('menuitem', { name: 'Archive workspace' });
+    expect(archive.className).toMatch(/disabled/);
+    expect(screen.getByRole('menuitem', { name: 'Delete workspace' }).className).not.toMatch(
+      /disabled/,
+    );
+  });
+
+  it('keeps Restore on when no workspace is active', () => {
+    mocks.active = [];
+    renderIn(<OwnerMenu workspace={archived} uid="u1" />);
+    expect(screen.getByRole('menuitem', { name: 'Restore workspace' }).className).not.toMatch(
+      /disabled/,
+    );
   });
 
   it('swaps Archive for Restore when the workspace is archived', () => {

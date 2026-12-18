@@ -3,9 +3,9 @@ import {
   columnsForItem,
   columnsForSubitems,
   isSubitem,
-  resolveBoardRole,
   type ColumnDef,
 } from '@atrium/shared';
+import { effectiveRole } from '../../data/effective-role';
 import { IconButton, Loader, Menu, MenuButton, MenuItem, Tooltip } from '@vibe/core';
 import {
   Archive,
@@ -66,7 +66,7 @@ export function ItemView({ board, itemId }: ItemViewProps) {
 
   const { data: workspace } = useWorkspace(board.workspaceId);
   const { data: items, loading } = useItems(boardId);
-  const boardRole = resolveBoardRole(board, uid, workspace?.roles[uid]);
+  const boardRole = effectiveRole(board, uid, workspace);
   const canEdit = canEditBoard(boardRole);
   const item = useMemo(() => items.find((i) => i.id === itemId) ?? null, [items, itemId]);
   const group = useMemo(

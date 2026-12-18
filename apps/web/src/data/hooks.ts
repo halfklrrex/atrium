@@ -2,6 +2,7 @@ import { onSnapshot } from 'firebase/firestore';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { comparePositions } from '../lib/positions';
 import { activeBoards, mergeBoards } from './boards';
+import { isWorkspaceArchived } from './effective-role';
 import { queries, refs } from './firestore';
 import { mergeViews } from './views';
 import type {
@@ -30,10 +31,7 @@ export function useWorkspaces(uid: string | null): SnapshotState<WorkspaceDoc[]>
   return { ...state, data: sorted };
 }
 
-/** True when the owner archived the workspace (WS-archive-1): hidden from lists and read-only. */
-export function isWorkspaceArchived(workspace: Pick<WorkspaceDoc, 'archivedAt'>): boolean {
-  return workspace.archivedAt != null;
-}
+export { isWorkspaceArchived };
 
 /** Splits a workspace list into the active ones and the archived ones, keeping the order. */
 export function splitWorkspaces(workspaces: readonly WorkspaceDoc[]): {

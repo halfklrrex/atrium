@@ -1,11 +1,11 @@
 import {
   canEditBoard,
   columnsForSubitems,
-  resolveBoardRole,
   type ColumnDef,
   TIMELINE_LIMITS,
   type TimelineViewSettings,
 } from '@atrium/shared';
+import { effectiveRole } from '../../data/effective-role';
 import { Button, Loader } from '@vibe/core';
 import {
   NavigationChevronDown,
@@ -142,7 +142,7 @@ export function TimelineView({
   const { user } = useAuth();
   const uid = user?.uid ?? '';
   const { data: workspace } = useWorkspace(board.workspaceId);
-  const boardRole = resolveBoardRole(board, uid, workspace?.roles[uid]);
+  const boardRole = effectiveRole(board, uid, workspace);
   const canEdit = canEditBoard(boardRole);
   const { data: items, loading, error } = useItems(board.id);
   const memberLookup = useUserLookup(board.workspaceId);

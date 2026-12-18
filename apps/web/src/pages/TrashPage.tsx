@@ -1,4 +1,5 @@
-import { canManageBoard, canManageWorkspace, resolveBoardRole } from '@atrium/shared';
+import { canManageBoard, canManageWorkspace } from '@atrium/shared';
+import { effectiveRole } from '../data/effective-role';
 import { Button, Heading, Loader, Tab, TabList, Text } from '@vibe/core';
 import {
   Archive,
@@ -207,9 +208,7 @@ export function TrashPage() {
                 </div>
               ))}
               {dashboardList.map((dashboard) => {
-                const canRestore = canManageBoard(
-                  resolveBoardRole(dashboard, uid ?? '', workspace.roles[uid ?? '']),
-                );
+                const canRestore = canManageBoard(effectiveRole(dashboard, uid ?? '', workspace));
                 return (
                   <div key={dashboard.id} className={styles.row}>
                     <div className={styles.itemInfo}>
@@ -239,9 +238,7 @@ export function TrashPage() {
                 );
               })}
               {docList.map((doc) => {
-                const canRestore = canManageBoard(
-                  resolveBoardRole(doc, uid ?? '', workspace.roles[uid ?? '']),
-                );
+                const canRestore = canManageBoard(effectiveRole(doc, uid ?? '', workspace));
                 return (
                   <div key={doc.id} className={styles.row}>
                     <div className={styles.itemInfo}>

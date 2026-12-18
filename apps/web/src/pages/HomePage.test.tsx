@@ -21,7 +21,10 @@ vi.mock('../components/boards/FavoriteStar', () => ({ FavoriteStar: () => null }
 vi.mock('../data', async (importOriginal) => ({
   ...((await importOriginal()) as Record<string, unknown>),
   useWorkspaces: () => ({
-    data: [makeWorkspace({ id: 'w1', name: 'Home base', icon: 'H' })],
+    data: [
+      makeWorkspace({ id: 'w1', name: 'Home base', icon: 'H' }),
+      makeWorkspace({ id: 'w2', name: 'Shelved', archivedAt: ts() }),
+    ],
     loading: false,
     error: null,
   }),
@@ -96,6 +99,20 @@ describe('HomePage', () => {
     );
     expect(screen.queryByText('Old plan')).not.toBeInTheDocument();
     expect(screen.getAllByText('Home base').length).toBeGreaterThan(0);
+  });
+
+  it('does not offer boards of an archived workspace as recents', () => {
+    mocks.recents = [
+      { id: 'b1', boardId: 'b1', workspaceId: 'w1', visitedAt: ts() },
+      { id: 'b3', boardId: 'b3', workspaceId: 'w2', visitedAt: ts() },
+    ];
+    mocks.boards = {
+      b1: makeBoard({ id: 'b1', name: 'Roadmap' }),
+      b3: makeBoard({ id: 'b3', name: 'Shelved plan', workspaceId: 'w2' }),
+    };
+    renderHome();
+    expect(screen.getByRole('link', { name: 'Roadmap' })).toBeInTheDocument();
+    expect(screen.queryByText('Shelved plan')).not.toBeInTheDocument();
   });
 
   it('lists my workspaces as links', () => {

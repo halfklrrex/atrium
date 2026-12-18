@@ -2,11 +2,11 @@ import {
   BOARD_ROLES,
   canManageBoard,
   canManageWorkspace,
-  resolveBoardRole,
   type BoardKind,
   type BoardRole,
   type WorkspaceRole,
 } from '@atrium/shared';
+import { effectiveRole } from '../../data/effective-role';
 import {
   Button,
   Dropdown,
@@ -77,7 +77,7 @@ export function ShareBoardDialog({ boardId, onClose }: { boardId: string; onClos
   const profiles = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
 
   if (!board || !workspace) return null;
-  const role = resolveBoardRole(board, uid, workspace.roles[uid]);
+  const role = effectiveRole(board, uid, workspace);
   const isOwner = canManageBoard(role);
   const isWorkspaceAdmin = canManageWorkspace(workspace.roles[uid]);
 

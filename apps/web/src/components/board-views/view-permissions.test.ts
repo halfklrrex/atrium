@@ -61,6 +61,20 @@ describe('viewPermissions', () => {
     });
   });
 
+  it('turns everything off in an archived workspace, personal views and duplicating included', () => {
+    const off = {
+      canSave: false,
+      canRename: false,
+      canDuplicate: false,
+      canDelete: false,
+      canChangeScope: false,
+    };
+    expect(viewPermissions(shared, 'me', true, true)).toEqual(off);
+    expect(viewPermissions(main, 'me', true, true)).toEqual(off);
+    expect(viewPermissions(mine, 'me', false, true)).toEqual(off);
+    expect(viewPermissions(theirs, 'me', false, true)).toEqual(off);
+  });
+
   it('makes new views shared for editors and personal for viewers', () => {
     expect(newViewOwner('me', true)).toBeNull();
     expect(newViewOwner('me', false)).toBe('me');

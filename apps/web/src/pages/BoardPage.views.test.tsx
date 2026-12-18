@@ -8,7 +8,11 @@ import { writeLastView } from '../components/board-views/view-paths';
 import { makeBoard } from '../test/fixtures';
 import { BoardPage } from './BoardPage';
 
-const mocks = vi.hoisted(() => ({ views: [] as unknown[] }));
+const mocks = vi.hoisted(() => ({
+  views: [] as unknown[],
+  archived: false,
+  role: 'owner' as string,
+}));
 
 vi.mock('../lib/firebase', () => ({ db: {} }));
 vi.mock('../auth/auth-context', () => ({
@@ -18,7 +22,11 @@ vi.mock('../data', async (importOriginal) => ({
   ...((await importOriginal()) as Record<string, unknown>),
   useBoard: () => ({ data: makeBoard({ id: 'b1', name: 'Roadmap' }), loading: false, error: null }),
   useWorkspace: () => ({
-    data: { name: 'Team', roles: { u1: 'owner' } },
+    data: {
+      name: 'Team',
+      roles: { u1: mocks.role },
+      archivedAt: mocks.archived ? { toMillis: () => 1 } : null,
+    },
     loading: false,
     error: null,
   }),
@@ -66,6 +74,33 @@ beforeEach(() => {
   window.localStorage.clear();
   useFilterStore.setState({ activeView: {}, views: {} });
   mocks.views = [view('main'), view('v2')];
+  mocks.archived = false;
+  mocks.role = 'owner';
+});
+
+describe('board page in an archived workspace', () => {
+  it('shows the banner above the board, with Restore for the owner', async () => {
+    mocks.archived = true;
+    renderAt('/boards/b1');
+    expect(await screen.findByText('the table')).toBeInTheDocument();
+    expect(screen.getByText('This workspace is archived and read-only.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument();
+  });
+
+  it('shows the banner without Restore to a member', async () => {
+    mocks.archived = true;
+    mocks.role = 'member';
+    renderAt('/boards/b1');
+    expect(await screen.findByText('the table')).toBeInTheDocument();
+    expect(screen.getByText('This workspace is archived and read-only.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
+  });
+
+  it('shows no banner in an active workspace', async () => {
+    renderAt('/boards/b1');
+    expect(await screen.findByText('the table')).toBeInTheDocument();
+    expect(screen.queryByText('This workspace is archived and read-only.')).toBeNull();
+  });
 });
 
 describe('board page views', () => {

@@ -18,6 +18,8 @@ export interface BoardViewsProviderProps {
   /** The view being shown. */
   view: BoardViewDoc;
   canEdit: boolean;
+  /** The workspace is archived: views cannot be added, changed or copied. */
+  readOnly?: boolean;
   children: ReactNode;
 }
 
@@ -31,6 +33,7 @@ export function BoardViewsProvider({
   views,
   view,
   canEdit,
+  readOnly = false,
   children,
 }: BoardViewsProviderProps) {
   const { user } = useAuth();
@@ -71,10 +74,13 @@ export function BoardViewsProvider({
     [board.groups],
   );
   const actions = useMemo<ViewActionCtx>(
-    () => ({ boardId, uid, canEdit, views, firstGroupId, goTo }),
-    [boardId, uid, canEdit, views, firstGroupId, goTo],
+    () => ({ boardId, uid, canEdit, readOnly, views, firstGroupId, goTo }),
+    [boardId, uid, canEdit, readOnly, views, firstGroupId, goTo],
   );
-  const permissions = useMemo(() => viewPermissions(view, uid, canEdit), [view, uid, canEdit]);
+  const permissions = useMemo(
+    () => viewPermissions(view, uid, canEdit, readOnly),
+    [view, uid, canEdit, readOnly],
+  );
 
   const save = useCallback(async () => {
     const state = currentViewState(boardId);

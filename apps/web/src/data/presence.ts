@@ -95,12 +95,15 @@ export function deleteDocPresence(docId: string, uid: string): Promise<void> {
 
 /**
  * Hook that maintains the current user's presence heartbeat on a board or doc
- * and subscribes in real-time to the active viewers there.
+ * and subscribes in real-time to the active viewers there. With `enabled` false (an archived,
+ * read-only workspace: the rules refuse presence writes) nothing is written, not even the delete
+ * on leave; the read listener stays.
  */
 function useParentPresence(
   parent: PresenceParent,
   boardId: string | undefined,
   currentUser: PresenceUser | null,
+  enabled = true,
 ): { activeViewers: BoardPresence[]; loading: boolean } {
   const [allPresence, setAllPresence] = useState<BoardPresence[]>([]);
   const [loading, setLoading] = useState<boolean>(Boolean(boardId && currentUser?.uid));
@@ -108,7 +111,7 @@ function useParentPresence(
 
   // 1. Write presence and heartbeat
   useEffect(() => {
-    if (!boardId || !currentUser?.uid) return;
+    if (!enabled || !boardId || !currentUser?.uid) return;
 
     const sendHeartbeat = () => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
@@ -151,7 +154,7 @@ function useParentPresence(
         console.warn('Could not clean up presence on unmount', err);
       });
     };
-  }, [parent, boardId, currentUser]);
+  }, [parent, boardId, currentUser, enabled]);
 
   // 2. Real-time listener for presence docs
   useEffect(() => {
@@ -200,16 +203,18 @@ function useParentPresence(
 export function useBoardPresence(
   boardId: string | undefined,
   currentUser: PresenceUser | null,
+  enabled = true,
 ): { activeViewers: BoardPresence[]; loading: boolean } {
-  return useParentPresence('boards', boardId, currentUser);
+  return useParentPresence('boards', boardId, currentUser, enabled);
 }
 
 /** The same heartbeat and listener for a doc page. */
 export function useDocPresence(
   docId: string | undefined,
   currentUser: PresenceUser | null,
+  enabled = true,
 ): { activeViewers: BoardPresence[]; loading: boolean } {
-  return useParentPresence('docs', docId, currentUser);
+  return useParentPresence('docs', docId, currentUser, enabled);
 }
 
 /**

@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DashboardDoc } from '../../data';
-import { makeBoard, makeDashboard, makeItem, makeWorkspace } from '../../test/fixtures';
+import { makeBoard, makeDashboard, makeItem, makeWorkspace, ts } from '../../test/fixtures';
 import { useUiStore } from '../AppShell/ui-store';
 import { DashboardPage } from './DashboardPage';
 import { column, statusColumn } from './widgets/widget-test-data';
@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   dashboard: null as unknown,
   loading: false,
   role: 'owner' as string,
+  archived: false,
   items: {
     boards: [] as unknown[],
     entries: [],
@@ -33,7 +34,11 @@ vi.mock('../../data', async (importOriginal) => ({
   ...((await importOriginal()) as Record<string, unknown>),
   useDashboard: () => ({ data: mocks.dashboard, loading: mocks.loading, error: null }),
   useWorkspace: () => ({
-    data: makeWorkspace({ id: 'w1', roles: { u1: mocks.role as 'owner' } }),
+    data: makeWorkspace({
+      id: 'w1',
+      roles: { u1: mocks.role as 'owner' },
+      archivedAt: mocks.archived ? ts() : null,
+    }),
     loading: false,
     error: null,
   }),
@@ -83,6 +88,7 @@ beforeEach(() => {
   useUiStore.setState({ dialog: null });
   mocks.loading = false;
   mocks.role = 'owner';
+  mocks.archived = false;
   mocks.items = {
     boards: [],
     entries: [],
@@ -229,6 +235,34 @@ describe('DashboardPage', () => {
       'true',
     );
     expect(screen.queryByRole('button', { name: /^Move/ })).toBeNull();
+  });
+
+  it('is read-only in an archived workspace, with the banner and Restore for the owner', () => {
+    mocks.archived = true;
+    mocks.items.boards = [{ board: sales, items: [] }];
+    renderPage(
+      makeDashboard({
+        id: 'd1',
+        boardIds: ['b1'],
+        widgets: [widget('n1', 'numbers', 'Open items')],
+      }),
+    );
+    expect(screen.getByText('This workspace is archived and read-only.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add widget' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Share' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByRole('button', { name: /^Move/ })).toBeNull();
+  });
+
+  it('shows the banner without Restore to a member of an archived workspace', () => {
+    mocks.archived = true;
+    mocks.role = 'member';
+    renderPage(makeDashboard({ id: 'd1', boardIds: ['b1'] }));
+    expect(screen.getByText('This workspace is archived and read-only.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
   });
 
   it('offers owners to restore a deleted dashboard', async () => {

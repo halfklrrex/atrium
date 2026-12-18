@@ -1,8 +1,8 @@
 import { BatteryBar } from '../battery/BatteryBar';
+import { effectiveRole } from '../../data/effective-role';
 import {
   canEditBoard,
   columnsForSubitems,
-  resolveBoardRole,
   type ColumnDef,
   statusDistribution,
   type StatusSettings,
@@ -72,7 +72,7 @@ export function KanbanBoard({ board }: KanbanBoardProps) {
   const { user } = useAuth();
   const uid = user?.uid ?? '';
   const { data: workspace } = useWorkspace(board.workspaceId);
-  const boardRole = resolveBoardRole(board, uid, workspace?.roles[uid]);
+  const boardRole = effectiveRole(board, uid, workspace);
   const canEdit = canEditBoard(boardRole);
   const { data: items, loading, error } = useItems(board.id);
   const memberLookup = useUserLookup(board.workspaceId);
