@@ -6,6 +6,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { actorFromRequest } from '../lib/actor';
 import { adminFileStorageBucket, adminFileStorageTx, db } from '../lib/admin';
 import { deleteFileAttachmentInTransaction } from '../lib/file-storage';
+import { assertBoardWorkspaceActive } from '../lib/assert-workspace-active';
 
 export const deleteFileAttachment = onCall(async (request) => {
   const actor = actorFromRequest(request);
@@ -18,6 +19,7 @@ export const deleteFileAttachment = onCall(async (request) => {
       parsed.error.issues,
     );
   }
+  await assertBoardWorkspaceActive(parsed.data.boardId);
 
   const { uid } = actor;
   const firestore = db();

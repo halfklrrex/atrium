@@ -13,11 +13,13 @@ import {
   adminMembershipTx,
   adminTeamMembershipStore,
 } from '../lib/membership-admin';
+import { assertWorkspaceActive } from '../lib/assert-workspace-active';
 
 /** Owner (anyone but themself) or admin (non-admins) removes a member, then strips board access. */
 export const removeMember = onCall(async (request) => {
   const actor = actorFromRequest(request);
   const input = parseInput(removeMemberRequestSchema, request.data, 'removeMember');
+  await assertWorkspaceActive(input.workspaceId);
   const firestore = db();
   await firestore.runTransaction((tx) =>
     removeMemberInTransaction(adminMembershipTx(firestore, tx), actor, input),
