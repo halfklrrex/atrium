@@ -15,6 +15,7 @@ export default tseslint.config(
       '.firebase/**',
       'pnpm-lock.yaml',
       '.claude/worktrees/**',
+      'docs/design/**',
     ],
   },
 
