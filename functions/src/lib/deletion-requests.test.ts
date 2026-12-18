@@ -25,6 +25,9 @@ interface Ws {
   roles: Record<string, WorkspaceRole>;
   deletionJobId: string | null;
   pendingInvites: number;
+  /** WS-archive-1: an archived workspace is still deletable. */
+  archivedAt?: Date | null;
+  archivedBy?: string | null;
 }
 
 class FakeStore implements DeletionRequestStore {
@@ -437,6 +440,14 @@ describe('deleteWorkspace', () => {
     expect(ws).toMatchObject({ roles: {}, deletionJobId: 'workspace-shared', pendingInvites: 0 });
     expect(store.jobs.get('workspace-shared')).toMatchObject({ uid: ME, phase: 'boards' });
     expect(logs.join(' ')).not.toMatch(/family|shared/i);
+  });
+
+  it('an archived workspace is still deleted by its owner (WS-archive-1)', async () => {
+    const { deps, store } = world();
+    Object.assign(store.workspaces.get('shared')!, { archivedAt: new Date(NOW), archivedBy: ME });
+    await expect(deleteWorkspace(deps, actor(), input)).resolves.toEqual({ status: 'started' });
+    expect(store.workspaces.get('shared')).toMatchObject({ deletionJobId: 'workspace-shared' });
+    expect(store.jobs.get('workspace-shared')).toMatchObject({ uid: ME, phase: 'boards' });
   });
 
   it('the typed name is trimmed and case-insensitive', async () => {

@@ -48,6 +48,7 @@ export { removeFriend } from './callable/removeFriend';
 export { exportMyData } from './callable/exportMyData';
 export { deleteAccount } from './callable/deleteAccount';
 export { deleteWorkspace } from './callable/deleteWorkspace';
+export { setWorkspaceArchived } from './callable/setWorkspaceArchived';
 export { setBoardAccess } from './callable/setBoardAccess';
 export { setBoardKind } from './callable/setBoardKind';
 export { setDashboardAccess } from './callable/setDashboardAccess';
