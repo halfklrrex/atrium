@@ -256,8 +256,8 @@ test('listWorkspaces: memberships by array-contains, with the role, sorted by na
   });
   const { workspaces } = await service.listWorkspaces();
   assert.deepEqual(workspaces, [
-    { id: 'ws2', name: 'Alpha', role: 'member' },
-    { id: WS, name: 'Home', role: 'owner' },
+    { id: 'ws2', name: 'Alpha', role: 'member', archived: false },
+    { id: WS, name: 'Home', role: 'owner', archived: false },
   ]);
   const everything = await client.runQuery('workspaces', { memberIds: { arrayContains: ME } });
   assert.deepEqual(everything.map((w) => w.id).sort(), ['ws1', 'ws2', 'ws4']);
@@ -1367,7 +1367,7 @@ test('verify: the user must exist; it reports the memberships', async () => {
   const { service } = setup();
   assert.deepEqual(await service.verify(), {
     uid: ME,
-    workspaces: [{ id: WS, name: 'Home', role: 'owner' }],
+    workspaces: [{ id: WS, name: 'Home', role: 'owner', archived: false }],
   });
   const ghost = setup({ actor: { uid: 'nobody' } });
   await assert.rejects(ghost.service.verify(), /User "nobody" does not exist/);

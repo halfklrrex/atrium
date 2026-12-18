@@ -39,6 +39,7 @@ import { sharingService } from './service/sharing.mjs';
 import { teamsService } from './service/teams.mjs';
 import { updatesService } from './service/updates.mjs';
 import { viewsService } from './service/views.mjs';
+import { guardArchivedWrites } from './service/archive-guard.mjs';
 
 export { MAX_ITEMS_PER_CALL };
 
@@ -107,6 +108,8 @@ export function createService({
       role,
       roles: ws.roles ?? {},
       memberUids: ws.memberIds ?? [],
+      // WS-archive-1: an archived workspace is hidden and read-only.
+      archived: ws.archivedAt !== undefined && ws.archivedAt !== null,
     };
   };
 
@@ -142,7 +145,7 @@ export function createService({
     return found;
   }
 
-  /** Every workspace the actor is a member of (within the filter): `{ id, name, role }`, by name. */
+  /** Every workspace the actor is a member of (within the filter): `{ id, name, role, archived }`, by name. */
   async function listWorkspaces() {
     const rows = await client.runQuery('workspaces', { memberIds: { arrayContains: uid } });
     const out = [];
@@ -154,7 +157,7 @@ export function createService({
         expires: now().getTime() + MEMBERSHIP_TTL_MS,
         pending: Promise.resolve(found),
       });
-      out.push({ id: found.id, name: found.name, role: found.role });
+      out.push({ id: found.id, name: found.name, role: found.role, archived: found.archived });
     }
     return out.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   }
@@ -165,8 +168,16 @@ export function createService({
    */
   async function resolveWorkspace(workspaceId) {
     if (workspaceId !== undefined && workspaceId !== null) return workspace(workspaceId);
-    const mine = await listWorkspaces();
+    // Only active workspaces count: an archived one is never picked for the caller. Naming it
+    // explicitly still resolves (reads work; the write guard refuses changes).
+    const all = await listWorkspaces();
+    const mine = all.filter((w) => !w.archived);
     if (mine.length === 1) return workspace(mine[0].id);
+    if (mine.length === 0 && all.length > 0) {
+      throw new McpUserError(
+        'All your workspaces are archived. Give workspaceId to read one, or restore it with atrium_restore_workspace (owner only).',
+      );
+    }
     if (mine.length === 0) {
       throw new McpUserError(
         filterIds?.length === 1
@@ -567,7 +578,7 @@ export function createService({
   helpers.prepareColumn = columns.prepareColumn;
   const { prepareColumn: _prepareColumn, ...columnsApi } = columns;
 
-  return {
+  const api = {
     ...boardsService(helpers),
     ...itemsService(helpers),
     ...updatesService(helpers),
@@ -591,4 +602,6 @@ export function createService({
       return { uid, workspaces: await listWorkspaces() };
     },
   };
+  // Every write method refuses an archived workspace (WS-archive-1): one choke point, pinned by a test.
+  return guardArchivedWrites(api, { client, uid, outsideFilter });
 }

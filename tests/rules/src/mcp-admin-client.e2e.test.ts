@@ -322,7 +322,7 @@ describe('@atrium/mcp-core on the Admin SDK client', () => {
     const service = createService({ client, actor: { uid: USERS.owner } });
 
     const { workspaces } = await service.listWorkspaces();
-    expect(workspaces).toEqual([{ id: WS, name: 'Team', role: 'owner' }]);
+    expect(workspaces).toEqual([{ id: WS, name: 'Team', role: 'owner', archived: false }]);
 
     const board = await service.createBoard({ name: 'Launch plan', description: 'Q4' });
     expect(board.workspaceId).toBe(WS);

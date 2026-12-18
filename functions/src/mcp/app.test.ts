@@ -83,7 +83,9 @@ async function start(options: Options = {}) {
   const state: { enabled: boolean; service?: McpService } = { enabled: options.enabled ?? true };
   const usage = options.usage ?? new FakeUsage();
   const service = {
-    listWorkspaces: async () => ({ workspaces: [{ id: 'w1', name: 'Home', role: 'owner' }] }),
+    listWorkspaces: async () => ({
+      workspaces: [{ id: 'w1', name: 'Home', role: 'owner', archived: false }],
+    }),
     getBoard: async () => ({ name: 'Tab\tBoard\u0007\u001b[31mX' }),
     createBoard: async () => ({ id: 'b-new' }),
     ...options.service,
@@ -459,7 +461,7 @@ describe('tools', () => {
     const result = await callTool(h, body.access_token, 'atrium_list_workspaces');
     expect(result.isError).toBeUndefined();
     expect(JSON.parse(result.content[0]!.text)).toEqual({
-      workspaces: [{ id: 'w1', name: 'Home', role: 'owner' }],
+      workspaces: [{ id: 'w1', name: 'Home', role: 'owner', archived: false }],
     });
     const calls = h.store.audit.filter((entry) => entry.kind === 'tool_call');
     expect(calls).toHaveLength(1);

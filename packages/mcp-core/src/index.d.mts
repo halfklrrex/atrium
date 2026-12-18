@@ -104,6 +104,8 @@ export interface WorkspaceSummary {
   id: string;
   name: string;
   role: string;
+  /** WS-archive-1: an archived workspace is hidden and read-only. */
+  archived: boolean;
 }
 
 export interface MemberSummary {
@@ -545,6 +547,13 @@ export interface McpService {
     itemId: string;
     column?: string;
   }): Promise<Record<string, unknown>>;
+  /** Archives or restores a workspace (owner only; hosted connector only). Idempotent. */
+  setWorkspaceArchived(args: { workspaceId: string; archived: boolean }): Promise<{
+    workspaceId: string;
+    name: string;
+    archived: boolean;
+    note: string;
+  }>;
 }
 
 /** Which file a tool means: a Files column cell, or an update or reply attachment. */
@@ -631,6 +640,12 @@ export interface ServerOps {
     itemId: string;
     columnId: string;
   }): Promise<{ duration: number; stoppedAt: number }>;
+  /** The `setWorkspaceArchived` callable's own logic (owner only, idempotent, rate limited), acting as `uid`. */
+  setWorkspaceArchived(args: {
+    uid: string;
+    workspaceId: string;
+    archived: boolean;
+  }): Promise<{ archived: boolean }>;
   /**
    * Changes a board, doc or dashboard's sharing with the sharing callables' library code, acting as
    * `uid`. `dryRun` runs the same checks and reports the states without writing. `roles` is the
