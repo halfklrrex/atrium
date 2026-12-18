@@ -81,11 +81,14 @@ class FakeStore implements ExportStore {
       lastSignInAt: '2026-11-27T00:00:00.000Z',
     };
   }
+  /** WS-archive-1: set to mark the workspace archived. The export must not care. */
+  archivedAt: Date | null = null;
   async listWorkspacesOf(): Promise<RawDoc[]> {
     return [
       {
         id: 'ws1',
         data: {
+          ...(this.archivedAt ? { archivedAt: this.archivedAt, archivedBy: UID } : {}),
           name: 'Family',
           memberIds: [UID, OTHER_UID],
           // The roles map names the other member too; only the caller's role may be used.
@@ -679,6 +682,16 @@ describe('exportMyData: sections', () => {
   it('skips invitations for an unverified email', async () => {
     const out = await buildExport(new FakeStore(), { ...caller, emailVerified: false }, NOW);
     expect(out.invitationsWaitingForYou).toEqual([]);
+  });
+});
+
+describe('exportMyData: archived workspaces (WS-archive-1)', () => {
+  it('still exports a membership of an archived workspace', async () => {
+    const store = new FakeStore();
+    store.archivedAt = at(NOW - 1000);
+    const out = await exportMyData(store, caller, NOW);
+    expect(personalDataExportSchema.safeParse(out).success).toBe(true);
+    expect(out.memberships.map((m) => m.workspaceId)).toEqual(['ws1']);
   });
 });
 
