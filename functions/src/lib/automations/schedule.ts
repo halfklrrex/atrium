@@ -72,6 +72,17 @@ export interface SchedulerStore {
    * latest occurrence, with no catch-up of the missed ones.
    */
   isBoardArchived(boardId: string): Promise<boolean>;
+  /**
+   * Moves a recipe's `nextRunAt` from `expectedMs` to `nextMs` without running it (a metadata write
+   * only; a no-op when the stored value is no longer `expectedMs`). Used for archived boards, so
+   * their recipes leave the front of the due query and nothing is caught up on restore.
+   */
+  advanceNextRun(
+    boardId: string,
+    automationId: string,
+    expectedMs: number,
+    nextMs: number,
+  ): Promise<void>;
 }
 
 export interface TickDeps {
@@ -178,8 +189,15 @@ async function runRecurring(
   for (const { boardId, automation } of await deps.store.listDueRecurring(nowMs)) {
     if (automation.nextRunAtMs == null) continue;
     try {
-      if (await isArchived(boardId)) continue;
       const scheduledForMs = latestOccurrence(automation, nowMs);
+      if (await isArchived(boardId)) {
+        // Skip without running, and move on to the next occurrence so the recipe stops being due.
+        if (automation.trigger.type === 'recurring' && automation.timezone) {
+          const nextMs = computeNextRunAt(automation.trigger, automation.timezone, scheduledForMs);
+          await deps.store.advanceNextRun(boardId, automation.id, automation.nextRunAtMs, nextMs);
+        }
+        continue;
+      }
       const iso = new Date(scheduledForMs).toISOString();
       const outcome = await runAutomation(
         deps.automations,

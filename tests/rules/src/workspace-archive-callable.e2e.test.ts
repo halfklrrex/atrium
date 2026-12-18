@@ -74,7 +74,7 @@ describe('setWorkspaceArchived against the emulator', () => {
     // The members and roles are untouched.
     expect(archived.roles).toEqual({ [OWNER]: 'owner', [MEMBER]: 'member' });
 
-    clock.now += archive.ARCHIVE_CALL_MIN_INTERVAL_MS;
+    // Undo right after Archive: a restore is never rate limited.
     await run(OWNER, false);
     const restored = (await firestore.doc('workspaces/w1').get()).data()!;
     expect(restored.archivedAt).toBeNull();
@@ -91,6 +91,16 @@ describe('setWorkspaceArchived against the emulator', () => {
     expect(second.toMillis()).toBe(first.toMillis());
   });
 
+  it('claims the rate-limit slot even when users/{uid} does not exist yet', async () => {
+    await firestore.doc('users/uidOwner').delete();
+    await run(OWNER, true);
+    expect((await firestore.doc('users/uidOwner').get()).data()!.lastArchiveCallAt).toBeInstanceOf(
+      Timestamp,
+    );
+    await run(OWNER, false);
+    await expect(run(OWNER, true)).rejects.toMatchObject({ code: 'resource-exhausted' });
+  });
+
   it('refuses a sealed workspace', async () => {
     await firestore.doc('workspaces/w1').update({ deletionJobId: 'workspace-w1' });
     await expect(run(OWNER, true)).rejects.toMatchObject({
@@ -99,9 +109,10 @@ describe('setWorkspaceArchived against the emulator', () => {
     });
   });
 
-  it('rate limits two changes in a row through users/{uid}.lastArchiveCallAt', async () => {
+  it('rate limits archiving twice through users/{uid}.lastArchiveCallAt, restore excepted', async () => {
     await run(OWNER, true);
-    await expect(run(OWNER, false)).rejects.toMatchObject({ code: 'resource-exhausted' });
+    await run(OWNER, false);
+    await expect(run(OWNER, true)).rejects.toMatchObject({ code: 'resource-exhausted' });
     expect((await firestore.doc('users/uidOwner').get()).data()!.lastArchiveCallAt).toBeInstanceOf(
       Timestamp,
     );

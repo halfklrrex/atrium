@@ -39,6 +39,8 @@ interface World {
   failNextTransaction: boolean;
   /** Boards whose workspace is archived (WS-archive-1). */
   archivedBoards?: Set<string>;
+  /** How many times an archived recipe's nextRunAt was advanced. */
+  advanced?: number;
 }
 
 const recurring = (
@@ -225,6 +227,11 @@ function makeSchedulerStore(w: World): SchedulerStore & { barrier?: () => Promis
     },
     async isBoardArchived(boardId) {
       return w.archivedBoards?.has(boardId) ?? false;
+    },
+    async advanceNextRun(_boardId, automationId, expectedMs, nextMs) {
+      const a = w.automations.get(automationId);
+      if (a && a.nextRunAtMs === expectedMs) a.nextRunAtMs = nextMs;
+      w.advanced = (w.advanced ?? 0) + 1;
     },
     async setLastTickMs(ms) {
       w.lastTickMs = ms;
@@ -503,12 +510,35 @@ describe('archived workspaces (WS-archive-1)', () => {
     expect(skipped.hadErrors).toBe(false);
     expect(w.createdItems).toHaveLength(0);
     expect(w.runs.size).toBe(0);
-    expect(w.automations.get('r1')?.nextRunAtMs).toBe(OCC);
+    // Nothing ran, but the recipe moved on to its next occurrence: it is no longer due.
+    expect(w.automations.get('r1')?.nextRunAtMs).toBe(OCC + 24 * HOUR);
     w.archivedBoards = new Set();
+    // After the restore nothing is caught up: the next tick runs nothing, tomorrow's occurrence does.
     const later = now + 5 * 60_000;
     const resumed = await runTick(deps(w, later), later);
-    expect(resumed.recurringRuns).toBe(1);
-    expect(w.runs.size).toBe(1);
+    expect(resumed.recurringRuns).toBe(0);
+    expect(w.runs.size).toBe(0);
+    const tomorrow = OCC + 24 * HOUR + 2 * 60_000;
+    expect((await runTick(deps(w, tomorrow), tomorrow)).recurringRuns).toBe(1);
+  });
+
+  it('a recipe on an active board still runs behind many archived ones', async () => {
+    const w = makeWorld({ archivedBoards: new Set(['b-arch']) });
+    for (let i = 0; i < 30; i += 1) {
+      add(w, {
+        ...recurring({ id: `a${i}`, nextRunAtMs: OCC - (60 - i) * HOUR }),
+        boardId: 'b-arch',
+      });
+    }
+    add(w, recurring({ id: 'live', nextRunAtMs: OCC }));
+    const now = OCC + 2 * 60_000;
+    const tick = await runTick(deps(w, now), now);
+    expect(tick.recurringRuns).toBe(1);
+    expect(w.runs.has(recurringRunId('live', iso(OCC)))).toBe(true);
+    // Every archived recipe left the due window.
+    for (let i = 0; i < 30; i += 1) {
+      expect(w.automations.get(`a${i}`)!.nextRunAtMs!).toBeGreaterThan(now);
+    }
   });
 
   it('skips a date recipe on an archived board and still runs one on an active board', async () => {

@@ -77,11 +77,7 @@ export interface ArchiveState {
 }
 
 export type ArchiveDecision =
-  | { kind: 'missing' }
-  | { kind: 'not-owner' }
-  | { kind: 'deleting' }
-  | { kind: 'noop' }
-  | { kind: 'write' };
+  { kind: 'not-owner' } | { kind: 'deleting' } | { kind: 'noop' } | { kind: 'write' };
 
 /** Owner only (the roles map is the truth), idempotent, never on a workspace being deleted. */
 export function decideArchive(
@@ -89,9 +85,10 @@ export function decideArchive(
   uid: string,
   archived: boolean,
 ): ArchiveDecision {
-  if (!ws) return { kind: 'missing' };
+  // A non-owner (including a stranger) learns nothing: a missing workspace and a workspace that
+  // exists but is not theirs both answer `not-owner`. Only a recorded owner sees the deleting state.
+  if (!ws || ws.roles[uid] !== 'owner') return { kind: 'not-owner' };
   if (ws.deletionJobId || ws.deletingAt) return { kind: 'deleting' };
-  if (ws.roles[uid] !== 'owner') return { kind: 'not-owner' };
   const isArchived = ws.archivedAt !== undefined && ws.archivedAt !== null;
   return isArchived === archived ? { kind: 'noop' } : { kind: 'write' };
 }
@@ -143,20 +140,23 @@ export async function setWorkspaceArchived(
   }
   const { workspaceId, archived } = parsed.data;
   const decide = (ws: ArchiveState | null) => decideArchive(ws, uid, archived);
-  // Dry run first: a refusal or a no-op is answered without using up the rate-limit slot.
+  // Dry run first: a refusal or a no-op is answered without using up the rate-limit slot. Only
+  // archiving is rate limited: a restore (the Undo right after an archive) never is.
   let decision = await deps.store.update(workspaceId, uid, archived, decide, false);
   if (decision.kind === 'write') {
-    const { claimed, retryAfterMs } = await deps.store.claimCall(
-      uid,
-      deps.now(),
-      ARCHIVE_CALL_MIN_INTERVAL_MS,
-    );
-    if (!claimed) {
-      throw new HttpsError(
-        'resource-exhausted',
-        'Too many requests. Wait a moment and try again.',
-        { reason: 'too-many-requests', retryAfter: Math.max(1, Math.ceil(retryAfterMs / 1000)) },
+    if (archived) {
+      const { claimed, retryAfterMs } = await deps.store.claimCall(
+        uid,
+        deps.now(),
+        ARCHIVE_CALL_MIN_INTERVAL_MS,
       );
+      if (!claimed) {
+        throw new HttpsError(
+          'resource-exhausted',
+          'Too many requests. Wait a moment and try again.',
+          { reason: 'too-many-requests', retryAfter: Math.max(1, Math.ceil(retryAfterMs / 1000)) },
+        );
+      }
     }
     decision = await deps.store.update(workspaceId, uid, archived, decide, true);
   }
@@ -166,8 +166,6 @@ export async function setWorkspaceArchived(
       return { ok: true, archived };
     case 'noop':
       return { ok: true, archived };
-    case 'missing':
-      throw new HttpsError('not-found', 'That workspace was not found.');
     case 'deleting':
       throw new HttpsError('failed-precondition', 'This workspace is being deleted.', {
         reason: 'workspace-deleting',

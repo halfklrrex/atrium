@@ -2,6 +2,8 @@ import * as logger from 'firebase-functions/logger';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { getStorage } from 'firebase-admin/storage';
 import { db } from '../lib/admin';
+import { adminWorkspaceArchiveReader } from '../lib/admin-workspace-archive';
+import { isEntityWorkspaceArchivedWith } from '../lib/workspace-archive';
 import {
   getThirtyDayCutoff,
   purgeExpiredColumnSnapshots,
@@ -70,6 +72,9 @@ export function adminPurgeStore(): PurgeTrashStore {
       return totalDeleted;
     },
 
+    isArchived: (kind, id) =>
+      isEntityWorkspaceArchivedWith(adminWorkspaceArchiveReader(firestore), kind, id),
+
     async deleteStoragePrefix(prefix: string) {
       if (!(prefix.startsWith('boards/') || prefix.startsWith('docs/')) || !prefix.endsWith('/')) {
         throw new Error(`Refusing to delete an unsafe Storage prefix: ${prefix}`);
@@ -93,6 +98,8 @@ export function adminColumnSnapshotPurgeStore(): ColumnSnapshotPurgeStore {
         return boardId ? [{ boardId, snapshotId: d.id }] : [];
       });
     },
+    isBoardArchived: (boardId) =>
+      isEntityWorkspaceArchivedWith(adminWorkspaceArchiveReader(firestore), 'board', boardId),
     async deleteSnapshot(boardId, snapshotId) {
       await firestore.recursiveDelete(
         firestore.collection('boards').doc(boardId).collection('columnSnapshots').doc(snapshotId),
