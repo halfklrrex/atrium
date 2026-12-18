@@ -9,6 +9,7 @@ import {
   type BoardRole,
   type WorkspaceRole,
 } from '@atrium/shared';
+import { logger } from 'firebase-functions/v2';
 import {
   adminBoardSharingTx,
   adminColumnActionsTx,
@@ -50,6 +51,13 @@ import {
   getDescriptionImageUrlInTransaction,
 } from '../lib/description-images';
 import {
+  assertBoardWorkspaceActive,
+  assertDashboardWorkspaceActive,
+  assertDocWorkspaceActive,
+} from '../lib/assert-workspace-active';
+import { adminWorkspaceArchiveStore } from '../lib/admin-workspace-archive';
+import { setWorkspaceArchived as runSetWorkspaceArchived } from '../lib/workspace-archive';
+import {
   deleteUpdateAttachmentInTransaction,
   getUpdateAttachmentUrlInTransaction,
   type UpdateAttachmentTx,
@@ -75,6 +83,18 @@ export interface ServerOpsDeps {
   readObject(storagePath: string, maxBytes: number): Promise<Uint8Array | null>;
   /** Runs `fn` in one Firestore transaction with the sharing callables' store adapters. */
   runSharing<T>(fn: (stores: SharingStores) => Promise<T>): Promise<T>;
+  /**
+   * WS-archive-1: the archive guard for the writes below, which call library code directly and so
+   * skip the callables' own `assertWorkspaceActive`. Each throws `failed-precondition` for an
+   * archived workspace.
+   */
+  archive: {
+    board(boardId: string): Promise<void>;
+    doc(docId: string): Promise<void>;
+    dashboard(dashboardId: string): Promise<void>;
+  };
+  /** The `setWorkspaceArchived` callable's own code (owner only, idempotent, rate limited). */
+  setWorkspaceArchived(uid: string, data: unknown): ReturnType<typeof runSetWorkspaceArchived>;
   /** The column type change callables' store (snapshots, board column writes, item values). */
   columnTypeStore: ColumnTypeChangeStore;
   /** Runs `fn` in a Firestore transaction with the time tracking and button callables' adapter. */
@@ -143,6 +163,7 @@ export function createServerOps(deps: ServerOpsDeps): ServerOps {
     runSharing,
     columnTypeStore,
     runColumnActions,
+    archive,
   } = deps;
   return {
     previewColumnTypeChange: (args) =>
@@ -154,18 +175,21 @@ export function createServerOps(deps: ServerOpsDeps): ServerOps {
     changeColumnType: (args) =>
       asUserError(async () => {
         const { uid, ...request } = args;
+        await archive.board(args.boardId);
         return changeColumnTypeLogic(columnTypeStore, uid, { ...request, scope: 'columns' });
       }),
 
     revertColumnType: (args) =>
       asUserError(async () => {
         const { uid, ...request } = args;
+        await archive.board(args.boardId);
         return revertColumnTypeLogic(columnTypeStore, uid, request);
       }),
 
     clickButton: (args) =>
       asUserError(async () => {
         const { uid, ...request } = args;
+        await archive.board(args.boardId);
         const { success: _success, ...result } = await deps.clickButton(uid, request);
         void _success;
         return result;
@@ -174,6 +198,7 @@ export function createServerOps(deps: ServerOpsDeps): ServerOps {
     startTimeTracking: (args) =>
       asUserError(async () => {
         const { uid, ...request } = args;
+        await archive.board(args.boardId);
         const { sessionId, startedAt } = await runColumnActions((tx, stamp) =>
           startTimeTrackingInTransaction(tx, uid, request, stamp),
         );
@@ -183,6 +208,7 @@ export function createServerOps(deps: ServerOpsDeps): ServerOps {
     stopTimeTracking: (args) =>
       asUserError(async () => {
         const { uid, ...request } = args;
+        await archive.board(args.boardId);
         const { duration, stoppedAt } = await runColumnActions((tx, stamp) =>
           stopTimeTrackingInTransaction(tx, uid, request, stamp),
         );
@@ -190,8 +216,9 @@ export function createServerOps(deps: ServerOpsDeps): ServerOps {
       }),
 
     setAccess: (args) =>
-      asUserError(() =>
-        runSharing(async (stores): Promise<SharingOutcome> => {
+      asUserError(async () => {
+        await archive[args.target](args.id);
+        return runSharing(async (stores): Promise<SharingOutcome> => {
           const { uid, id, kind, person, dryRun } = args;
           let before: SharingState | undefined;
           let roles: Record<string, WorkspaceRole> = {};
@@ -283,8 +310,22 @@ export function createServerOps(deps: ServerOpsDeps): ServerOps {
             for (const [boardId, docs] of activity) base.appendActivity(boardId, docs);
           }
           return { before: before!, after, roles };
-        }),
-      ),
+        });
+      }),
+
+    setWorkspaceArchived: async ({ uid, workspaceId, archived }) => {
+      try {
+        const done = await deps.setWorkspaceArchived(uid, { workspaceId, archived });
+        return { archived: done.archived };
+      } catch (error) {
+        if (error instanceof HttpsError && error.code === 'resource-exhausted') {
+          throw new McpUserError('Too many archive requests. Wait a moment and try again.');
+        }
+        return asUserError(async () => {
+          throw error;
+        });
+      }
+    },
 
     getFileLink: (args) =>
       asUserError(async () => {
@@ -327,6 +368,7 @@ export function createServerOps(deps: ServerOpsDeps): ServerOps {
     uploadFile: (args) =>
       asUserError(async () => {
         const { uid, boardId, itemId, columnId, name, contentType, bytes } = args;
+        await archive.board(boardId);
         // The same checks as `requestFileUpload`, minus the signed URL (the bytes are already here).
         const noUrlBucket: FileStorageBucket = {
           ...bucket,
@@ -365,6 +407,7 @@ export function createServerOps(deps: ServerOpsDeps): ServerOps {
     deleteFile: (args) =>
       asUserError(async () => {
         const { uid, boardId, itemId, fileId } = args;
+        await archive.board(boardId);
         if (args.updateId !== undefined) {
           const { result, storagePathToDelete } = await runTransaction((tx) =>
             deleteUpdateAttachmentInTransaction(
@@ -406,6 +449,21 @@ export function adminServerOps(): ServerOps {
         }),
       );
     },
+    archive: {
+      board: assertBoardWorkspaceActive,
+      doc: assertDocWorkspaceActive,
+      dashboard: assertDashboardWorkspaceActive,
+    },
+    setWorkspaceArchived: (uid, data) =>
+      runSetWorkspaceArchived(
+        {
+          store: adminWorkspaceArchiveStore(db()),
+          now: Date.now,
+          log: (event) => logger.info(event),
+        },
+        uid,
+        data,
+      ),
     columnTypeStore: adminColumnTypeChangeStore(db()),
     runColumnActions: (fn) => {
       const firestore = db();

@@ -185,7 +185,7 @@ describe('the mcp function against the emulator', () => {
       expect(result.isError).toBeFalsy();
       const content = result.content as { type: string; text: string }[];
       expect(JSON.parse(content[0]!.text)).toEqual({
-        workspaces: [{ id: workspaceId, name: 'Team', role: 'owner' }],
+        workspaces: [{ id: workspaceId, name: 'Team', role: 'owner', archived: false }],
       });
 
       // A refused write (a board that does not exist) leaves the write budget alone; a performed
@@ -224,6 +224,45 @@ describe('the mcp function against the emulator', () => {
         .get();
       expect(trail.docs.map((snap) => snap.get('itemId'))).toContain(createdId);
       expect(trail.docs.map((snap) => snap.get('boardId'))).toContain(boardId);
+
+      // WS-archive-1: archiving over the real callable logic makes the workspace read-only for
+      // the connector (reads keep working), and restoring brings writes back. Both are idempotent.
+      const archived = await client.callTool({
+        name: 'atrium_archive_workspace',
+        arguments: { workspaceId },
+      });
+      expect(archived.isError).toBeFalsy();
+      expect(JSON.parse(text(archived))).toMatchObject({ workspaceId, archived: true });
+      expect(
+        (await client.callTool({ name: 'atrium_archive_workspace', arguments: { workspaceId } }))
+          .isError,
+      ).toBeFalsy();
+      expect((await firestore.doc(`workspaces/${workspaceId}`).get()).get('archivedBy')).toBe(uid);
+      expect(JSON.parse(text(await client.callTool({ name: 'atrium_list_workspaces' })))).toEqual({
+        workspaces: [{ id: workspaceId, name: 'Team', role: 'owner', archived: true }],
+      });
+      const blocked = await client.callTool({
+        name: 'atrium_create_items',
+        arguments: { boardId, items: [{ name: 'Blocked' }] },
+      });
+      expect(blocked.isError).toBe(true);
+      expect(text(blocked)).toContain('archived');
+      expect(
+        (await client.callTool({ name: 'atrium_get_board', arguments: { boardId } })).isError,
+      ).toBeFalsy();
+      const restored = await client.callTool({
+        name: 'atrium_restore_workspace',
+        arguments: { workspaceId },
+      });
+      expect(JSON.parse(text(restored))).toMatchObject({ workspaceId, archived: false });
+      expect(
+        (
+          await client.callTool({
+            name: 'atrium_create_items',
+            arguments: { boardId, items: [{ name: 'Back' }] },
+          })
+        ).isError,
+      ).toBeFalsy();
 
       // The Firestore flag pauses writes (reads keep working), then the whole connector.
       await firestore.doc(killSwitch.MCP_CONFIG_PATH).set({ writesEnabled: false });

@@ -149,6 +149,8 @@ const DOMAIN_TOOLS = {
     'atrium_click_button',
     'atrium_start_time_tracking',
     'atrium_stop_time_tracking',
+    'atrium_archive_workspace',
+    'atrium_restore_workspace',
   ],
 };
 
