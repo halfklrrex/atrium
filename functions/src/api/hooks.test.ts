@@ -83,7 +83,13 @@ afterEach(async () => {
 });
 
 async function start(
-  options: { hooksOn?: boolean; apiOn?: boolean; perMinute?: number; failItems?: boolean } = {},
+  options: {
+    hooksOn?: boolean;
+    apiOn?: boolean;
+    perMinute?: number;
+    failItems?: boolean;
+    archivedBoards?: string[];
+  } = {},
 ) {
   const clock = { now: T0 };
   const store = fakeIncomingHookStore();
@@ -101,6 +107,7 @@ async function start(
   const flags = { hooks: options.hooksOn ?? true };
   const hooks = createHooksRouter({
     isEnabled: () => flags.hooks,
+    isBoardArchived: async (boardId) => (options.archivedBoards ?? []).includes(boardId),
     store,
     createService: (uid, via) => {
       const service = createService({
@@ -127,6 +134,7 @@ async function start(
   });
   const app = createApiApp({
     isEnabled: () => options.apiOn ?? true,
+    isBoardArchived: async () => false,
     verify: async () => {
       throw new Error('the hook route must not reach bearer auth');
     },
@@ -245,6 +253,19 @@ describe('POST /api/hooks/:token: a good call', () => {
     await h.post(token, { name: 'Three' });
     await vi.waitFor(() => expect(touched).toHaveBeenCalledTimes(2));
     expect(h.store.hooks.get(`b1/${hookId}`)!.lastUsedAt).toBe(h.clock.now);
+  });
+});
+
+describe('POST /api/hooks/:token: an archived workspace', () => {
+  it('refuses with 403 read_only, creates nothing and uses no daily call', async () => {
+    const h = await start({ archivedBoards: ['b1'] });
+    const { token } = await h.create();
+    const r = await h.post(token, { name: 'Late order' });
+    expect(r.status).toBe(403);
+    expect(r.body.error.code).toBe('read_only');
+    expect(r.body.error.message).toMatch(/archived/);
+    expect(h.items()).toHaveLength(0);
+    expect(h.usage.seen).toEqual([]);
   });
 });
 

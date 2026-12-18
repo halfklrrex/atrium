@@ -103,6 +103,7 @@ describe('the api write routes against the emulator', () => {
     };
     const api = app.createApiApp({
       isEnabled: () => true,
+      isBoardArchived: async () => false,
       verify: (header) => auth.verifyApiToken(header, authDeps),
       createService: (info) =>
         createService({

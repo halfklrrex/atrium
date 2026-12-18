@@ -1,6 +1,6 @@
 import { computeNextRunAt, dateRunId, recurringRunId, type BoardRole } from '@atrium/shared';
 import type { WorkspaceRole } from '@atrium/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { NewActivity } from '../activity';
 import type { BoardData, ItemData } from '../column-actions';
 import type { NewNotification, NotificationStore } from '../notifications';
@@ -37,6 +37,8 @@ interface World {
   lastTickMs: number | null;
   /** Throws from the next transaction (a transient error). */
   failNextTransaction: boolean;
+  /** Boards whose workspace is archived (WS-archive-1). */
+  archivedBoards?: Set<string>;
 }
 
 const recurring = (
@@ -220,6 +222,9 @@ function makeSchedulerStore(w: World): SchedulerStore & { barrier?: () => Promis
   const store: SchedulerStore & { barrier?: () => Promise<void> } = {
     async getLastTickMs() {
       return w.lastTickMs;
+    },
+    async isBoardArchived(boardId) {
+      return w.archivedBoards?.has(boardId) ?? false;
     },
     async setLastTickMs(ms) {
       w.lastTickMs = ms;
@@ -482,6 +487,51 @@ describe('recurring recipes', () => {
     expect(retry.hadErrors).toBe(false);
     expect(w.createdItems).toHaveLength(1);
     expect(w.lastTickMs).toBe(OCC + 301_000);
+  });
+});
+
+describe('archived workspaces (WS-archive-1)', () => {
+  const OCC = Date.UTC(2026, 10, 4, 8, 0);
+  const day = (h: number, m = 0) => Date.UTC(2026, 10, 4, h, m);
+
+  it('skips a due recurring recipe on an archived board, then runs it once after the restore', async () => {
+    const w = makeWorld({ archivedBoards: new Set(['b1']) });
+    add(w, recurring({ nextRunAtMs: OCC }));
+    const now = OCC + 2 * 60_000;
+    const skipped = await runTick(deps(w, now), now);
+    expect(skipped.recurringRuns).toBe(0);
+    expect(skipped.hadErrors).toBe(false);
+    expect(w.createdItems).toHaveLength(0);
+    expect(w.runs.size).toBe(0);
+    expect(w.automations.get('r1')?.nextRunAtMs).toBe(OCC);
+    w.archivedBoards = new Set();
+    const later = now + 5 * 60_000;
+    const resumed = await runTick(deps(w, later), later);
+    expect(resumed.recurringRuns).toBe(1);
+    expect(w.runs.size).toBe(1);
+  });
+
+  it('skips a date recipe on an archived board and still runs one on an active board', async () => {
+    const w = makeWorld({ lastTickMs: day(7, 55), archivedBoards: new Set(['b1']) });
+    add(w, dateArrives());
+    w.items.set('i1', { name: 'Plan', state: 'active', values: { due: { date: '2026-11-04' } } });
+    const archived = await runTick(deps(w, day(8, 5)), day(8, 5));
+    expect(archived.dateRuns).toBe(0);
+    expect(w.notifications).toHaveLength(0);
+    w.archivedBoards = new Set();
+    w.lastTickMs = day(7, 55);
+    const active = await runTick(deps(w, day(8, 5)), day(8, 5));
+    expect(active.dateRuns).toBe(1);
+  });
+
+  it('asks about a board once per tick', async () => {
+    const w = makeWorld();
+    add(w, recurring({ nextRunAtMs: OCC }));
+    add(w, recurring({ id: 'r2', nextRunAtMs: OCC }));
+    const store = makeSchedulerStore(w);
+    const ask = vi.spyOn(store, 'isBoardArchived');
+    await runTick(deps(w, OCC + 60_000, store), OCC + 60_000);
+    expect(ask).toHaveBeenCalledTimes(1);
   });
 });
 

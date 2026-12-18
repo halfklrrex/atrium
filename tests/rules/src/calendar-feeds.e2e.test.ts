@@ -126,6 +126,7 @@ describe('calendar feeds against the emulator', () => {
     });
     const api = app.createApiApp({
       isEnabled: () => true,
+      isBoardArchived: async () => false,
       verify: async () => {
         throw new Error('not used');
       },

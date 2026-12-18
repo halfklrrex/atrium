@@ -1,6 +1,6 @@
 import type { McpService } from '@atrium/mcp-core';
 import { z } from 'zod';
-import { noteBoard, type RouteDef } from './types';
+import { assertBoardWritable, noteBoard, type RouteDef } from './types';
 
 /**
  * The write routes (P8 section 4, scope `write`). Every one calls the same service method as the matching
@@ -67,9 +67,10 @@ export const writeRoutes: RouteDef[] = [
     method: 'post',
     path: '/boards/:id/items',
     scope: 'write',
-    async handler({ req, res, service }) {
+    async handler({ req, res, service, isBoardArchived }) {
       const boardId = idParam(req.params.id);
       noteBoard(res, boardId);
+      await assertBoardWritable(isBoardArchived, boardId);
       const body = parseBody(createBody, req.body);
       const batch = 'items' in body;
       const { created } = await service.createItems({
@@ -89,11 +90,12 @@ export const writeRoutes: RouteDef[] = [
     method: 'patch',
     path: '/items/:id',
     scope: 'write',
-    async handler({ req, res, service }) {
+    async handler({ req, res, service, isBoardArchived }) {
       const itemId = idParam(req.params.id);
       const body = parseBody(patchBody, req.body);
       const { boardId } = await locate(service, req.query, itemId);
       noteBoard(res, boardId);
+      await assertBoardWritable(isBoardArchived, boardId);
       await service.updateItem({ boardId, itemId, ...body });
       return readItem(service, boardId, itemId);
     },
@@ -102,11 +104,12 @@ export const writeRoutes: RouteDef[] = [
     method: 'post',
     path: '/items/:id/subitems',
     scope: 'write',
-    async handler({ req, res, service }) {
+    async handler({ req, res, service, isBoardArchived }) {
       const itemId = idParam(req.params.id);
       const body = parseBody(subitemsBody, req.body);
       const { boardId } = await locate(service, req.query, itemId);
       noteBoard(res, boardId);
+      await assertBoardWritable(isBoardArchived, boardId);
       const result = (await service.createSubitems({
         boardId,
         itemId,
@@ -125,11 +128,12 @@ export const writeRoutes: RouteDef[] = [
     method: 'post',
     path: '/items/:id/duplicate',
     scope: 'write',
-    async handler({ req, res, service }) {
+    async handler({ req, res, service, isBoardArchived }) {
       const itemId = idParam(req.params.id);
       parseBody(z.strictObject({}), req.body);
       const { boardId } = await locate(service, req.query, itemId);
       noteBoard(res, boardId);
+      await assertBoardWritable(isBoardArchived, boardId);
       const copy = (await service.duplicateItem({ boardId, itemId })) as { id: string };
       res.status(201);
       return readItem(service, boardId, copy.id);
@@ -139,11 +143,12 @@ export const writeRoutes: RouteDef[] = [
     method: 'post',
     path: '/items/:id/archive',
     scope: 'write',
-    async handler({ req, res, service }) {
+    async handler({ req, res, service, isBoardArchived }) {
       const itemId = idParam(req.params.id);
       parseBody(z.strictObject({}), req.body);
       const { boardId } = await locate(service, req.query, itemId);
       noteBoard(res, boardId);
+      await assertBoardWritable(isBoardArchived, boardId);
       // The item is gone from `GET /items/{id}` once archived, so the answer is the service's own.
       const done = (await service.setItemState({ boardId, itemId, state: 'archived' })) as Record<
         string,
@@ -156,11 +161,12 @@ export const writeRoutes: RouteDef[] = [
     method: 'post',
     path: '/items/:id/updates',
     scope: 'write',
-    async handler({ req, res, service }) {
+    async handler({ req, res, service, isBoardArchived }) {
       const itemId = idParam(req.params.id);
       const body = parseBody(updateBody, req.body);
       const { boardId } = await locate(service, req.query, itemId);
       noteBoard(res, boardId);
+      await assertBoardWritable(isBoardArchived, boardId);
       const posted = (await service.addUpdate({ boardId, itemId, text: body.text })) as {
         id: string;
       };

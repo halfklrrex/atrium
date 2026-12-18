@@ -1,5 +1,7 @@
 import { Timestamp, type Firestore } from 'firebase-admin/firestore';
 import { toAutomationDoc } from './admin-automations';
+import { adminWorkspaceArchiveReader } from './admin-workspace-archive';
+import { isEntityWorkspaceArchivedWith } from './workspace-archive';
 import type { ScheduledRecipe, SchedulerStore } from './automations/schedule';
 
 /** `system/automationScheduler`: the scheduler's state. No client access (rules). */
@@ -51,6 +53,8 @@ export function adminSchedulerStore(firestore: Firestore): SchedulerStore {
         .get();
       return recipesOf(snap);
     },
+    isBoardArchived: (boardId) =>
+      isEntityWorkspaceArchivedWith(adminWorkspaceArchiveReader(firestore), 'board', boardId),
     async listItemsByDateKey(boardId, dateKey, limit) {
       const snap = await firestore
         .collection('boards')
