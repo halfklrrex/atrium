@@ -52,6 +52,8 @@ export interface ApiAppDeps {
   verify(authorizationHeader: string | undefined): Promise<ApiAuthInfo>;
   /** The service for one caller, restricted to the token's workspaces. */
   createService(auth: ApiAuthInfo): McpService;
+  /** WS-archive-1: true when the board's workspace is archived; write routes then answer 403 `read_only`. */
+  isBoardArchived(boardId: string): Promise<boolean>;
   usage: UsageStore;
   /** Per token (or per user for OAuth), calls a minute. */
   limiter: MinuteLimiter;
@@ -238,7 +240,13 @@ export function createApiApp(deps: ApiAppDeps): Express {
       try {
         const key = req.method === 'POST' ? req.headers['idempotency-key'] : undefined;
         if (key === undefined) {
-          body = await route.handler({ req, res, auth, service: deps.createService(auth) });
+          body = await route.handler({
+            req,
+            res,
+            auth,
+            service: deps.createService(auth),
+            isBoardArchived: deps.isBoardArchived,
+          });
           status = res.statusCode;
         } else {
           if (typeof key !== 'string' || !IDEMPOTENCY_KEY_PATTERN.test(key)) {
@@ -264,7 +272,13 @@ export function createApiApp(deps: ApiAppDeps): Express {
           } else {
             try {
               body = stripControlChars(
-                await route.handler({ req, res, auth, service: deps.createService(auth) }),
+                await route.handler({
+                  req,
+                  res,
+                  auth,
+                  service: deps.createService(auth),
+                  isBoardArchived: deps.isBoardArchived,
+                }),
               );
               status = res.statusCode;
             } catch (error) {

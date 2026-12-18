@@ -5,6 +5,7 @@ import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { db } from '../lib/admin';
 import { adminAutomationStore } from '../lib/admin-automations';
 import { adminNotificationStore } from '../lib/admin-notifications';
+import { isBoardWorkspaceArchived } from '../lib/assert-workspace-active';
 import { handleActivityEvent } from '../lib/automations/run';
 import { adminWebhookStore } from '../webhooks/admin-store';
 import { enqueueWebhooks } from '../webhooks/enqueue';
@@ -32,6 +33,11 @@ export const onActivityCreated = onDocumentCreated(
   async (event) => {
     const data = event.data?.data();
     if (!data) return;
+    // WS-archive-1: an archived workspace is read-only, so no recipe runs and no webhook is queued.
+    if (await isBoardWorkspaceArchived(event.params.boardId)) {
+      logger.info('Skipped activity of an archived workspace', { boardId: event.params.boardId });
+      return;
+    }
     const firestore = db();
     if (webhooksEnabled()) {
       try {

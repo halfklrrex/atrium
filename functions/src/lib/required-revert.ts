@@ -15,6 +15,7 @@ const REQUIRED_REVERT_ACTOR_NAME = 'Atrium';
 
 /** The slice of a board the revert reads. */
 export interface RequiredRevertBoard {
+  workspaceId?: string | null;
   columns: ReadonlyArray<ColumnDef>;
   requiredColumnIds?: readonly string[] | null;
 }
@@ -34,6 +35,8 @@ export interface RequiredRevertItem {
 export interface RequiredRevertStore {
   /** `null` when the board no longer exists. */
   getBoard(boardId: string): Promise<RequiredRevertBoard | null>;
+  /** WS-archive-1: an archived workspace is read-only, so the revert leaves its items alone. */
+  isWorkspaceArchived(workspaceId: string): Promise<boolean>;
   /**
    * Runs `decide` on the item's *current* data inside a transaction and applies the plan it
    * returns (restore each `columnId` to `previous`, where `undefined` deletes the cell; create the
@@ -62,7 +65,10 @@ export interface RequiredRevertEvent {
 }
 
 export type RequiredRevertOutcome =
-  | { reverted: false; reason: 'create' | 'no-required' | 'allowed' | 'gone' | 'superseded' }
+  | {
+      reverted: false;
+      reason: 'create' | 'no-required' | 'allowed' | 'gone' | 'superseded' | 'archived';
+    }
   | { reverted: true; columnIds: string[] };
 
 /**
@@ -91,6 +97,9 @@ export async function revertDoneWithEmptyRequired(
   const afterValues = event.after.values ?? {};
   if (!findRequiredViolation(columns, beforeValues, afterValues)) {
     return { reverted: false, reason: 'allowed' };
+  }
+  if (board.workspaceId && (await store.isWorkspaceArchived(board.workspaceId))) {
+    return { reverted: false, reason: 'archived' };
   }
 
   const decide = (current: RequiredRevertItem): RequiredRevertPlan | null => {

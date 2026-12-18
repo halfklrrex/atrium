@@ -102,7 +102,7 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((s) => new Promise((resolve) => s.close(resolve))));
 });
 
-async function start(options: { gate?: Promise<void> } = {}) {
+async function start(options: { gate?: Promise<void>; archivedBoards?: string[] } = {}) {
   const clock = { now: T0 };
   const store = new FakeApiTokenStore();
   for (const uid of [ME, EDITOR, VIEWER, STRANGER]) store.accounts.set(uid, 'approved');
@@ -125,6 +125,7 @@ async function start(options: { gate?: Promise<void> } = {}) {
   const reachedService = new Promise<void>((resolve) => (entered = resolve));
   const app = createApiApp({
     isEnabled: () => true,
+    isBoardArchived: async (boardId) => (options.archivedBoards ?? []).includes(boardId),
     verify: (header) => verifyApiToken(header, authDeps),
     createService: (auth) => {
       const service = createService({
@@ -472,6 +473,40 @@ describe('who may write', () => {
     expect((await h.call('POST', '/boards/b2/items', token, { name: 'ok' })).status).toBe(201);
     expect((await h.call('PATCH', '/items/j1', token, { name: 'ok' })).status).toBe(200);
     expect((await h.call('PATCH', '/items/i1', token, { name: 'no' })).status).toBe(404);
+  });
+});
+
+describe('an archived workspace is read-only (WS-archive-1)', () => {
+  const requests: [string, string, unknown][] = [
+    ['POST', '/boards/b1/items', { name: 'A' }],
+    ['PATCH', '/items/i1', { name: 'A' }],
+    ['POST', '/items/i1/subitems', { items: [{ name: 'A' }] }],
+    ['POST', '/items/i1/duplicate', undefined],
+    ['POST', '/items/i1/archive', undefined],
+    ['POST', '/items/i1/updates', { text: 'hi' }],
+  ];
+
+  it.each(requests)(
+    '%s %s answers 403 read_only and writes nothing',
+    async (method, path, body) => {
+      const h = await start({ archivedBoards: ['b1'] });
+      const { token } = await h.make(ME);
+      const r = await h.call(method, path, token, body);
+      expect(r.status).toBe(403);
+      expect(errorOf(r).code).toBe('read_only');
+      expect(errorOf(r).message).toMatch(/archived/);
+      const items = [...h.client.docs.keys()].filter((p) => /^boards\/b1\/items\/[^/]+$/.test(p));
+      expect(items).toEqual(['boards/b1/items/i1']);
+      expect((await h.call('GET', '/items/i1', token)).body.name).toBe('Item 1');
+    },
+  );
+
+  it('reads still work, and a board in another workspace is unaffected', async () => {
+    const h = await start({ archivedBoards: ['b1'] });
+    const { token } = await h.make(ME);
+    expect((await h.call('GET', '/boards/b1', token)).status).toBe(200);
+    const other = await h.call('POST', '/boards/b2/items', token, { name: 'Still fine' });
+    expect(other.status).toBe(201);
   });
 });
 

@@ -1,5 +1,6 @@
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { appendActivityTx } from './admin-activity';
+import { adminWorkspaceArchiveReader } from './admin-workspace-archive';
 import type {
   RequiredRevertBoard,
   RequiredRevertPlan,
@@ -17,11 +18,15 @@ export function adminRequiredRevertStore(firestore: Firestore): RequiredRevertSt
     async getBoard(boardId) {
       const snap = await firestore.collection('boards').doc(boardId).get();
       if (!snap.exists) return null;
+      const workspaceId: unknown = snap.get('workspaceId');
       return {
+        workspaceId: typeof workspaceId === 'string' ? workspaceId : null,
         columns: snap.get('columns') ?? [],
         requiredColumnIds: snap.get('requiredColumnIds') ?? [],
       } satisfies RequiredRevertBoard;
     },
+    isWorkspaceArchived: (workspaceId) =>
+      adminWorkspaceArchiveReader(firestore).isWorkspaceArchived(workspaceId),
     revert(boardId, itemId, entryId, decide) {
       return firestore.runTransaction(async (tx): Promise<RequiredRevertPlan | null> => {
         const ref = firestore.collection('boards').doc(boardId).collection('items').doc(itemId);

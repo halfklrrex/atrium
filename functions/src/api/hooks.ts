@@ -13,6 +13,7 @@ import express, { Router, type Request, type Response } from 'express';
 import { logger } from 'firebase-functions/v2';
 import { stripControlChars } from '../mcp/server';
 import { MinuteLimiter, usageDay, type UsageStore } from '../mcp/limits';
+import { WORKSPACE_ARCHIVED_MESSAGE } from '../lib/workspace-archive';
 import { hashIncomingHookToken } from '../webhooks/incoming';
 import type { IncomingHookStore } from '../webhooks/incoming-store';
 import { writeApiAudit, type ApiAuditEntry, type ApiAuditStore } from './audit';
@@ -60,6 +61,8 @@ export interface HooksDeps {
   /** `WEBHOOKS_ENABLED === 'true'`, read on every request. */
   isEnabled(): boolean;
   store: IncomingHookStore;
+  /** WS-archive-1: true when the board's workspace is archived; the hook then answers 403 `read_only`. */
+  isBoardArchived(boardId: string): Promise<boolean>;
   /** The service for the hook's creator, stamping `via` on what it creates. */
   createService(uid: string, via: string): McpService;
   /** Per hook, calls a minute. */
@@ -161,6 +164,10 @@ export function createHooksRouter(deps: HooksDeps): Router {
       if (!record?.roles || record.state !== 'active') throw notFound();
       const role = resolveBoardRole(record.board, hook.createdBy, record.roles[hook.createdBy]);
       if (!role || !canManageBoard(role)) throw notFound();
+      // The secret in the path is the credential, so a valid hook may be told why it is refused.
+      if (await deps.isBoardArchived(index.boardId)) {
+        throw new ApiError(403, 'read_only', WORKSPACE_ARCHIVED_MESSAGE);
+      }
 
       // 3. Limits: they count only for a valid, live hook.
       const limitKey = `hook_${index.hookId}`;

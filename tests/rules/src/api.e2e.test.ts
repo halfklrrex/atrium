@@ -129,6 +129,7 @@ describe('the api function against the emulator', () => {
       const authDeps = newDeps();
       const api = app.createApiApp({
         isEnabled: () => true,
+        isBoardArchived: async () => false,
         verify: (header) => auth.verifyApiToken(header, authDeps),
         createService: (info) =>
           createService({

@@ -88,6 +88,7 @@ describe('incoming webhooks against the emulator', () => {
     const manage = { store, now: Date.now, enabled: () => true };
     const hooks = hooksModule.createHooksRouter({
       isEnabled: () => true,
+      isBoardArchived: async () => false,
       store,
       createService: (actorUid, via) =>
         createService({
@@ -103,6 +104,7 @@ describe('incoming webhooks against the emulator', () => {
     });
     const api = app.createApiApp({
       isEnabled: () => true,
+      isBoardArchived: async () => false,
       verify: async () => {
         throw new Error('not used');
       },

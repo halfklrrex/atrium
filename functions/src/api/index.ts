@@ -1,6 +1,7 @@
 import { createService } from '@atrium/mcp-core';
 import { onRequest } from 'firebase-functions/v2/https';
 import { db } from '../lib/admin';
+import { isBoardWorkspaceArchived } from '../lib/assert-workspace-active';
 import { createAdminClient } from '../mcp/admin-client';
 import { MinuteLimiter } from '../mcp/limits';
 import { adminMcpStore } from '../mcp/oauth/admin-store';
@@ -58,6 +59,7 @@ const authDeps: ApiAuthDeps = {
 
 const hooks = createHooksRouter({
   isEnabled: webhooksEnabled,
+  isBoardArchived: isBoardWorkspaceArchived,
   store: lazy(() => adminIncomingHookStore(db())),
   // The hook's creator is the actor; `via` marks the item as made by the webhook.
   createService: (uid, via) =>
@@ -88,6 +90,7 @@ const calendar = createCalendarRouter({
 
 const app = createApiApp({
   isEnabled: apiEnabled,
+  isBoardArchived: isBoardWorkspaceArchived,
   verify: (header) => verifyApiToken(header, authDeps),
   createService: (auth) =>
     createService({

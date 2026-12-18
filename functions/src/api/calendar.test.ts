@@ -167,6 +167,7 @@ async function start(
   });
   const app = createApiApp({
     isEnabled: () => true,
+    isBoardArchived: async () => false,
     verify: async () => {
       throw new Error('the calendar route must not reach bearer auth');
     },

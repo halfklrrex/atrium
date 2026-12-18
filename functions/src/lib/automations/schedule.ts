@@ -66,6 +66,12 @@ export interface SchedulerStore {
    * their `dateKeys`, at most `limit`.
    */
   listItemsByDateKey(boardId: string, dateKey: string, limit: number): Promise<DateItem[]>;
+  /**
+   * WS-archive-1: true when the board's workspace is archived. Its recipes are skipped (nothing runs,
+   * nothing is written) until the owner restores it; a due recurring recipe then runs once for its
+   * latest occurrence, with no catch-up of the missed ones.
+   */
+  isBoardArchived(boardId: string): Promise<boolean>;
 }
 
 export interface TickDeps {
@@ -150,10 +156,29 @@ export function latestOccurrence(automation: AutomationDoc, nowMs: number): numb
   return latest;
 }
 
-async function runRecurring(deps: TickDeps, nowMs: number, summary: TickSummary): Promise<void> {
+/** One lookup per board per tick, however many recipes it has. */
+function archivedBoards(deps: TickDeps): (boardId: string) => Promise<boolean> {
+  const seen = new Map<string, Promise<boolean>>();
+  return (boardId) => {
+    let known = seen.get(boardId);
+    if (!known) {
+      known = deps.store.isBoardArchived(boardId);
+      seen.set(boardId, known);
+    }
+    return known;
+  };
+}
+
+async function runRecurring(
+  deps: TickDeps,
+  nowMs: number,
+  summary: TickSummary,
+  isArchived: (boardId: string) => Promise<boolean>,
+): Promise<void> {
   for (const { boardId, automation } of await deps.store.listDueRecurring(nowMs)) {
     if (automation.nextRunAtMs == null) continue;
     try {
+      if (await isArchived(boardId)) continue;
       const scheduledForMs = latestOccurrence(automation, nowMs);
       const iso = new Date(scheduledForMs).toISOString();
       const outcome = await runAutomation(
@@ -194,12 +219,14 @@ async function runDateArrives(
   nowMs: number,
   windowStartMs: number,
   summary: TickSummary,
+  isArchived: (boardId: string) => Promise<boolean>,
 ): Promise<void> {
   for (const { boardId, automation } of await deps.store.listDateArrivesRecipes()) {
     const { trigger, timezone } = automation;
     // A recipe that no longer parses has no trigger to read; it is left to the person to fix.
     if (automation.invalid || trigger.type !== 'date_arrives' || !timezone) continue;
     try {
+      if (await isArchived(boardId)) continue;
       const today = localDateInZone(nowMs, timezone);
       const nowMin = localMinutesInZone(nowMs, timezone);
       const startDate = localDateInZone(windowStartMs, timezone);
@@ -293,8 +320,9 @@ export async function runTick(deps: TickDeps, nowMs: number): Promise<TickSummar
     outcomes: { none: 0, ok: 0, skipped: 0, failed: 0 },
     hadErrors: false,
   };
-  await runRecurring(deps, nowMs, summary);
-  await runDateArrives(deps, nowMs, windowStartMs, summary);
+  const isArchived = archivedBoards(deps);
+  await runRecurring(deps, nowMs, summary, isArchived);
+  await runDateArrives(deps, nowMs, windowStartMs, summary, isArchived);
   if (!summary.hadErrors) await deps.store.setLastTickMs(nowMs);
   return summary;
 }

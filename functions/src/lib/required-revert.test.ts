@@ -33,12 +33,19 @@ const BOARD: RequiredRevertBoard = {
 const FILLED = { owner: { personsAndTeams: [{ id: 'u1', kind: 'person' }] }, notes: 'x' };
 
 /** In-memory store with one item; records every applied plan. */
-function memoryStore(board: RequiredRevertBoard | null, values: Record<string, unknown>) {
+function memoryStore(
+  board: RequiredRevertBoard | null,
+  values: Record<string, unknown>,
+  archivedWorkspaces: string[] = [],
+) {
   const state = { values: { ...values }, entries: [] as Array<{ id: string; doc: unknown }> };
   let applied = 0;
   const store: RequiredRevertStore = {
     async getBoard() {
       return board;
+    },
+    async isWorkspaceArchived(workspaceId) {
+      return archivedWorkspaces.includes(workspaceId);
     },
     async revert(_b, _i, entryId, decide) {
       const plan: RequiredRevertPlan | null = decide({ state: 'active', values: state.values });
@@ -100,6 +107,26 @@ describe('revertDoneWithEmptyRequired', () => {
     expect(
       activityEventSchema.omit({ createdAt: true, expiresAt: true }).safeParse(doc).success,
     ).toBe(true);
+  });
+
+  it('leaves an archived workspace alone (WS-archive-1)', async () => {
+    const after = { st: { index: 1 }, notes: 'x' };
+    const board = { ...BOARD, workspaceId: 'w1' };
+    const mem = memoryStore(board, after, ['w1']);
+    const out = await revertDoneWithEmptyRequired(
+      mem.store,
+      event({ st: { index: 0 }, notes: 'x' }, after),
+    );
+    expect(out).toEqual({ reverted: false, reason: 'archived' });
+    expect(mem.applied).toBe(0);
+    expect(mem.state.values.st).toEqual({ index: 1 });
+    // The same write in an active workspace is still reverted.
+    const active = memoryStore(board, after, []);
+    const reverted = await revertDoneWithEmptyRequired(
+      active.store,
+      event({ st: { index: 0 }, notes: 'x' }, after),
+    );
+    expect(reverted.reverted).toBe(true);
   });
 
   it('deletes the cell when the Status had no value before', async () => {

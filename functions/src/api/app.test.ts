@@ -146,6 +146,7 @@ async function start(
   const usage = options.usage ?? new FakeUsage();
   const app = createApiApp({
     isEnabled: () => state.enabled,
+    isBoardArchived: async () => false,
     verify: (header) => verifyApiToken(header, authDeps),
     createService: (auth) =>
       createService({
@@ -300,6 +301,7 @@ describe('authentication', () => {
     const { createApiApp: make } = await import('./app');
     const inner = make({
       isEnabled: () => true,
+      isBoardArchived: async () => false,
       verify: async () => {
         throw new Error('must not be reached');
       },
@@ -657,6 +659,7 @@ async function brokenHarness() {
   };
   const app = createApiApp({
     isEnabled: () => true,
+    isBoardArchived: async () => false,
     verify: (header) => verifyApiToken(header, authDeps),
     createService: () => {
       throw new Error('secret-detail: connection refused');
