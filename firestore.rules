@@ -56,8 +56,17 @@ service cloud.firestore {
       return wsRole(wsId) in ['owner', 'admin'];
     }
 
+    // WS-archive-1 (docs/specs/WS-archive-1-archive-workspaces.md, D3): an archived workspace has a
+    // non-null `archivedAt`, stamped only by the setWorkspaceArchived callable. WRITE helpers and
+    // write rules fold this in; reads never do (archived content stays readable), and isWsMember
+    // stays untouched because reads and the GDPR seal rely on it.
+    function wsActive(wsId) {
+      return exists(wsPath(wsId)) && get(wsPath(wsId)).data.get('archivedAt', null) == null;
+    }
+
+    // Writes only (every use below is a create, update or delete).
     function canCreateInWs(wsId) {
-      return wsRole(wsId) in ['owner', 'admin', 'member'];
+      return wsRole(wsId) in ['owner', 'admin', 'member'] && wsActive(wsId);
     }
 
     // ---------------------------------------------------------------------
@@ -100,8 +109,14 @@ service cloud.firestore {
       return boardRoleById(boardId) in ['owner', 'editor', 'viewer'];
     }
 
+    // The board's workspace is not archived (write gate, see wsActive).
+    function boardWsActive(boardId) {
+      return exists(boardPath(boardId)) && wsActive(get(boardPath(boardId)).data.workspaceId);
+    }
+
+    // Writes only: also false while the board's workspace is archived.
     function canEditBoard(boardId) {
-      return boardRoleById(boardId) in ['owner', 'editor'];
+      return boardRoleById(boardId) in ['owner', 'editor'] && boardWsActive(boardId);
     }
 
     function canManageBoard(boardId) {
@@ -440,6 +455,7 @@ service cloud.firestore {
       // Owner/admin may edit presentation fields only; membership and roles change via callables (P4).
       allow update: if signedIn()
         && resource.data.roles.get(uid(), null) in ['owner', 'admin']
+        && resource.data.get('archivedAt', null) == null
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['name', 'description', 'icon', 'color', 'updatedAt'])
         && validWorkspaceFields(request.resource.data)
@@ -462,7 +478,7 @@ service cloud.firestore {
 
         allow read: if signedIn() && isWsMember(workspaceId);
 
-        allow create: if signedIn() && isWsAdmin(workspaceId)
+        allow create: if signedIn() && isWsAdmin(workspaceId) && wsActive(workspaceId)
           && request.resource.data.keys().hasOnly(['name', 'parentFolderId', 'color', 'icon',
                                                    'position', 'createdAt', 'createdBy',
                                                    'updatedAt'])
@@ -472,12 +488,12 @@ service cloud.firestore {
           && request.resource.data.createdBy == uid()
           && request.resource.data.createdAt == request.time;
 
-        allow update: if signedIn() && isWsAdmin(workspaceId)
+        allow update: if signedIn() && isWsAdmin(workspaceId) && wsActive(workspaceId)
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['name', 'parentFolderId', 'color', 'icon', 'position', 'updatedAt'])
           && validFolderFields(request.resource.data);
 
-        allow delete: if signedIn() && isWsAdmin(workspaceId);
+        allow delete: if signedIn() && isWsAdmin(workspaceId) && wsActive(workspaceId);
       }
 
       // -------------------------------------------------------------------
@@ -505,7 +521,7 @@ service cloud.firestore {
 
         allow read: if signedIn() && isWsMember(workspaceId);
 
-        allow create: if signedIn() && isWsAdmin(workspaceId)
+        allow create: if signedIn() && isWsAdmin(workspaceId) && wsActive(workspaceId)
           && request.resource.data.keys().hasOnly(['name', 'color', 'memberUids', 'createdAt',
                                                    'createdBy', 'updatedAt', 'updatedBy'])
           && request.resource.data.keys().hasAll(['name', 'color', 'memberUids', 'createdAt',
@@ -516,14 +532,14 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time
           && request.resource.data.updatedAt == request.time;
 
-        allow update: if signedIn() && isWsAdmin(workspaceId)
+        allow update: if signedIn() && isWsAdmin(workspaceId) && wsActive(workspaceId)
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['name', 'color', 'memberUids', 'updatedAt', 'updatedBy'])
           && validTeam(request.resource.data, get(wsPath(workspaceId)).data)
           && request.resource.data.updatedBy == uid()
           && request.resource.data.updatedAt == request.time;
 
-        allow delete: if signedIn() && isWsAdmin(workspaceId);
+        allow delete: if signedIn() && isWsAdmin(workspaceId) && wsActive(workspaceId);
       }
 
       // -------------------------------------------------------------------
@@ -577,7 +593,7 @@ service cloud.firestore {
           && validTemplateCreate(request.resource.data);
 
         // Rename / re-describe only; the structure and items never change after saving.
-        allow update: if signedIn()
+        allow update: if signedIn() && wsActive(workspaceId)
           && ((resource.data.createdBy == uid() && canCreateInWs(workspaceId))
               || isWsAdmin(workspaceId))
           && request.resource.data.diff(resource.data).affectedKeys()
@@ -585,7 +601,7 @@ service cloud.firestore {
           && validTemplateDetails(request.resource.data)
           && request.resource.data.updatedAt == request.time;
 
-        allow delete: if signedIn()
+        allow delete: if signedIn() && wsActive(workspaceId)
           && ((resource.data.createdBy == uid() && canCreateInWs(workspaceId))
               || isWsAdmin(workspaceId));
       }
@@ -641,6 +657,7 @@ service cloud.firestore {
         let changed = d.diff(resource.data).affectedKeys();
         let role = boardRole(resource.data);
         return role in ['owner', 'editor']
+          && wsActive(resource.data.workspaceId)
           && changed.hasOnly(['folderId', 'position', 'name', 'icon', 'boardIds', 'widgets', 'state',
                               'deletedAt', 'updatedAt', 'updatedBy'])
           && d.get('updatedBy', null) == uid()
@@ -708,6 +725,7 @@ service cloud.firestore {
         let changed = d.diff(resource.data).affectedKeys();
         let role = boardRole(resource.data);
         return role in ['owner', 'editor']
+          && wsActive(resource.data.workspaceId)
           && changed.hasOnly(['folderId', 'position', 'name', 'state', 'deletedAt', 'updatedAt',
                               'updatedBy'])
           && d.get('updatedBy', null) == uid()
@@ -753,6 +771,7 @@ service cloud.firestore {
           return part == 'body'
             && signedIn()
             && boardRole(docParent()) in ['owner', 'editor']
+            && wsActive(docParent().workspaceId)
             && docParent().state == 'active';
         }
 
@@ -777,6 +796,12 @@ service cloud.firestore {
             : null;
         }
 
+        // Presence is a write, so it stops while the workspace is archived. Deleting your own
+        // record stays allowed (it only clears your avatar).
+        function docWsActive() {
+          return wsActive(get(/databases/$(database)/documents/docs/$(docId)).data.workspaceId);
+        }
+
         function validDocPresence(d) {
           return d.keys().hasAll(['uid', 'lastActiveAt', 'expiresAt'])
             && d.keys().hasOnly(['uid', 'displayName', 'photoURL', 'lastActiveAt', 'expiresAt'])
@@ -794,6 +819,7 @@ service cloud.firestore {
         allow read: if signedIn() && docPresenceRole() in ['owner', 'editor', 'viewer'];
         allow create, update: if signedIn() && uid() == presenceUid
           && docPresenceRole() in ['owner', 'editor', 'viewer']
+          && docWsActive()
           && validDocPresence(request.resource.data);
         allow delete: if signedIn() && uid() == presenceUid
           && docPresenceRole() in ['owner', 'editor', 'viewer'];
@@ -855,6 +881,7 @@ service cloud.firestore {
         let changed = request.resource.data.diff(resource.data).affectedKeys();
         let role = boardRole(resource.data);
         return role in ['owner', 'editor']
+          && wsActive(resource.data.workspaceId)
           && changed.hasOnly(['folderId', 'position', 'name', 'description', 'columns',
                               'groups', 'itemTerminology', 'state', 'deletedAt',
                               'columnLocks', 'updatedAt', 'updatedBy'])
@@ -977,9 +1004,11 @@ service cloud.firestore {
         }
 
         allow read: if signedIn() && canReadBoard(boardId);
-        allow create: if signedIn() && canManageBoard(boardId) && validAutomationCreate(request.resource.data);
-        allow update: if signedIn() && canManageBoard(boardId) && validAutomationUpdate();
-        allow delete: if signedIn() && canManageBoard(boardId);
+        allow create: if signedIn() && canManageBoard(boardId) && boardWsActive(boardId)
+          && validAutomationCreate(request.resource.data);
+        allow update: if signedIn() && canManageBoard(boardId) && boardWsActive(boardId)
+          && validAutomationUpdate();
+        allow delete: if signedIn() && canManageBoard(boardId) && boardWsActive(boardId);
       }
 
       // -------------------------------------------------------------------
@@ -1037,7 +1066,10 @@ service cloud.firestore {
         }
 
         allow read: if signedIn() && canReadBoard(boardId);
-        allow create, update: if signedIn() && canReadBoard(boardId) && uid() == presenceUid
+        // Presence is a write, so it stops while the workspace is archived. Deleting your own
+        // record stays allowed (it only clears your avatar).
+        allow create, update: if signedIn() && canReadBoard(boardId) && boardWsActive(boardId)
+          && uid() == presenceUid
           && validPresence(request.resource.data);
         allow delete: if signedIn() && canReadBoard(boardId) && uid() == presenceUid;
       }
@@ -1109,7 +1141,8 @@ service cloud.firestore {
 
         // Shared views follow board editing rights; a personal view belongs to its owner alone.
         function canWriteView(d) {
-          return d.ownerId == null ? canEditBoard(boardId) : (d.ownerId == uid() && canReadBoard(boardId));
+          return d.ownerId == null ? canEditBoard(boardId)
+            : (d.ownerId == uid() && canReadBoard(boardId) && boardWsActive(boardId));
         }
 
         // `resource == null` is a get() of a view that does not exist yet (the app reads `main` inside

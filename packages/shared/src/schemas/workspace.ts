@@ -27,6 +27,14 @@ export const workspaceSchema = z.object({
    */
   deletingAt: timestampSchema.optional(),
   deletionJobId: z.string().max(200).optional(),
+  /**
+   * Server-only (WS-archive-1): set by the setWorkspaceArchived callable when the owner archives the
+   * workspace, and cleared on restore. While set, the workspace is read-only (rules and Functions
+   * refuse writes) and hidden from the lists. Absent or null means active. Clients never write
+   * either field.
+   */
+  archivedAt: timestampSchema.nullable().optional(),
+  archivedBy: uidSchema.nullable().optional(),
   ...auditFields,
 });
 export type Workspace = z.infer<typeof workspaceSchema>;
