@@ -21,6 +21,17 @@ Follow "Working method" in `AGENTS.md` (the owner's `app-playbook`). The Claude-
 - **Verify before reporting.** Subagent output is data, not truth: check `git log`, the PR and the test results first, and correct a wrong claim (for example a deploy that already happened).
 - **HANDOFF's CURRENT STATE** is rewritten at the end of each session, never appended to; this file holds rules only, never status.
 
+## Token budget (owner decision, 2026-12-18)
+
+Atrium is feature-complete, so most work now is small. Spend usage accordingly: archive plus delete workspaces cost too much of a week's allowance, and that must not happen again.
+
+- **Size the process to the change.** A small feature or fix gets a short spec (or just a Roadmap item), one Sonnet subagent on medium effort and one PR. The full playbook (design canvas, separate security review, fixer pass, five chunks) is only for work touching auth, tokens, uploads, deletion or a new data model, and even then use the fewest chunks that stay safe.
+- **No design canvas for small UI changes.** Describe the change in the spec; build a canvas only for a new screen or flow.
+- **Fewer, bigger-brained handoffs.** Do not spawn an Explore agent when a grep answers it. Do not run a review agent on a docs or config change. One review pass per PR, on the diff only.
+- **Run only what is affected.** Local runs cover the changed package or file; CI runs the full suite once per PR. No repeat full runs, no polling loops (one watch command).
+- **Keep replies and board posts short.** One update per milestone, not per step. Do not re-read large files or re-summarize known state.
+- **Say so when a task is getting expensive.** If a change is growing past one PR, stop and tell the owner before continuing.
+
 ## Codenames
 
 - **Ada** (both agents; older text says Ophelia and Ava)
