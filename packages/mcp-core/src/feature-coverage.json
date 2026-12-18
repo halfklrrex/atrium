@@ -110,6 +110,10 @@
       "excluded": "Irreversible account-level deletion with a typed confirmation and a recent sign-in; the person does it in Settings and Workspace settings, never an agent."
     },
     {
+      "names": ["setWorkspaceArchived"],
+      "excluded": "Temporary until WS-archive-1 chunk 4 adds atrium_archive_workspace and atrium_restore_workspace; chunk 4 replaces this entry with the covering tools."
+    },
+    {
       "names": ["leaveBoard"],
       "excluded": "Interactive membership state (spec MCP-gap-batch-2 and the OPS4 spec)."
     },
