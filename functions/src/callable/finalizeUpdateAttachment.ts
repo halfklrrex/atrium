@@ -6,6 +6,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { actorFromRequest } from '../lib/actor';
 import { adminFileStorageBucket, adminUpdateAttachmentTx, db } from '../lib/admin';
 import { finalizeUpdateAttachmentInTransaction } from '../lib/update-attachments';
+import { assertBoardWorkspaceActive } from '../lib/assert-workspace-active';
 
 export const finalizeUpdateAttachment = onCall(async (request) => {
   const actor = actorFromRequest(request);
@@ -17,6 +18,7 @@ export const finalizeUpdateAttachment = onCall(async (request) => {
       parsed.error.issues,
     );
   }
+  await assertBoardWorkspaceActive(parsed.data.boardId);
   const { uid } = actor;
   const firestore = db();
   const bucket = adminFileStorageBucket();

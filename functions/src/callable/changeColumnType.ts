@@ -3,6 +3,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { actorFromRequest } from '../lib/actor';
 import { adminColumnTypeChangeStore, db } from '../lib/admin';
 import { changeColumnTypeLogic } from '../lib/column-type-change';
+import { assertBoardWorkspaceActive } from '../lib/assert-workspace-active';
 
 /**
  * Changes a column's type and converts its values (P2 "Change a column's type"). Large boards need
@@ -20,6 +21,7 @@ export const changeColumnType = onCall(
         parsed.error.issues,
       );
     }
+    await assertBoardWorkspaceActive(parsed.data.boardId);
     const result = await changeColumnTypeLogic(
       adminColumnTypeChangeStore(db()),
       actor.uid,

@@ -3,6 +3,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { actorFromRequest } from '../lib/actor';
 import { adminFileStorageBucket, adminFileStorageTx, db } from '../lib/admin';
 import { finalizeFileUploadInTransaction } from '../lib/file-storage';
+import { assertBoardWorkspaceActive } from '../lib/assert-workspace-active';
 
 export const finalizeFileUpload = onCall(async (request) => {
   const actor = actorFromRequest(request);
@@ -15,6 +16,7 @@ export const finalizeFileUpload = onCall(async (request) => {
       parsed.error.issues,
     );
   }
+  await assertBoardWorkspaceActive(parsed.data.boardId);
 
   const { uid } = actor;
   const firestore = db();

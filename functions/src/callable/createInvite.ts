@@ -16,11 +16,13 @@ import { adminMembershipTx } from '../lib/membership-admin';
 import { adminProfileStore } from '../lib/admin-profile';
 import { syncProfileToWorkspaces } from '../lib/profile';
 import { adminMcpStore } from '../mcp/oauth/admin-store';
+import { assertWorkspaceActive } from '../lib/assert-workspace-active';
 
 /** Owner or admin invites an email address to a workspace; returns the link to send them. */
 export const createInvite = onCall(async (request) => {
   const caller = actorFromRequest(request);
   const input = parseInput(createInviteRequestSchema, request.data, 'createInvite');
+  await assertWorkspaceActive(input.workspaceId);
   const firestore = db();
   const actor = await withIdentityBestEffort(firestore, caller, (error) =>
     logger.warn('Could not load the caller identity for createInvite', error),
