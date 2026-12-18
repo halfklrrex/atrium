@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('firebase-functions/v2/firestore', () => ({
-  // `onDocumentCreated(options, handler)` returns the handler so the test can call it.
+  // The mocked trigger returns its handler so the test can call it.
   onDocumentCreated: (_options: unknown, handler: unknown) => handler,
 }));
 vi.mock('firebase-functions/logger', () => ({ info: vi.fn(), error: vi.fn() }));
