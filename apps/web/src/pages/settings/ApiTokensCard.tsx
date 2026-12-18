@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../../auth/auth-context';
 import { ConfirmDialog } from '../../components/board-table/ConfirmDialog';
-import { useApiTokens, useWorkspaces, type ApiTokenDoc } from '../../data';
+import { useActiveWorkspaces, useApiTokens, type ApiTokenDoc } from '../../data';
 import { apiTokenCalls, describeCallableError } from '../../lib/callables';
 import { ApiTokenCreateDialog } from './ApiTokenCreateDialog';
 import { describePrefix, describeToken, isExpired } from './api-tokens';
@@ -14,7 +14,7 @@ import { SettingsCard } from './SettingsCard';
 export function ApiTokensCard() {
   const { user } = useAuth();
   const { data: tokens, loading, error } = useApiTokens(user?.uid);
-  const { data: workspaces } = useWorkspaces(user?.uid ?? null);
+  const { data: workspaces } = useActiveWorkspaces(user?.uid ?? null);
   const [creating, setCreating] = useState(false);
   const [confirming, setConfirming] = useState<ApiTokenDoc | null>(null);
   const [failure, setFailure] = useState<string | null>(null);

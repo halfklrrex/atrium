@@ -1,0 +1,130 @@
+/* WS-archive-1: archive confirm dialog, read-only banner, and the Archived section. */
+.text {
+  margin: 0;
+  color: var(--primary-text-color);
+  font: var(--font-text1-normal);
+}
+
+.error {
+  margin: var(--space-12) 0 0;
+  color: var(--negative-color);
+  font: var(--font-text1-medium);
+}
+
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  margin-block: var(--space-16);
+  padding: var(--space-8) var(--space-16);
+  border-radius: var(--border-radius-medium);
+  background: var(--primary-selected-color);
+  color: var(--primary-text-color);
+  font: var(--font-text2-normal);
+}
+
+.bannerText {
+  font: var(--font-text1-medium);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.sectionHeader {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-4) 0;
+  border: 0;
+  background: none;
+  color: var(--primary-text-color);
+  font: var(--font-text1-bold);
+  cursor: pointer;
+}
+
+.sectionHeader:focus-visible {
+  outline: var(--atrium-focus-ring);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: var(--space-48);
+  border-block-end: var(--border-width) var(--border-style) var(--layout-border-color);
+}
+
+.rowText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rowName {
+  overflow: hidden;
+  color: var(--primary-text-color);
+  font: var(--font-text1-medium);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowName:hover {
+  text-decoration: underline;
+}
+
+.rowName:focus-visible {
+  outline: var(--atrium-focus-ring);
+}
+
+.rowMeta {
+  color: var(--secondary-text-color);
+  font: var(--font-text3-normal);
+}
+
+.empty {
+  margin: 0;
+  padding: var(--space-16) 0;
+  color: var(--secondary-text-color);
+  font: var(--font-text2-normal);
+}
+
+.skeletons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding-block-start: var(--space-8);
+}
+
+.skeletonRow {
+  width: 50%;
+  height: var(--space-32);
+}
+
+.failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  border: var(--border-width) var(--border-style) var(--negative-color);
+  border-radius: var(--border-radius-medium);
+  color: var(--primary-text-color);
+  font: var(--font-text2-normal);
+}

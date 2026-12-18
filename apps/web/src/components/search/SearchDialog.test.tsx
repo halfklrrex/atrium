@@ -35,6 +35,14 @@ vi.mock('../../data/hooks', () => ({
     loading: false,
     error: null,
   }),
+  useActiveWorkspaces: () => ({
+    data: [
+      makeWorkspace({ id: 'w1', name: 'Family' }),
+      makeWorkspace({ id: 'w2', name: 'Studio' }),
+    ],
+    loading: false,
+    error: null,
+  }),
   useRecents: () => ({
     data: [
       { id: 'b2', boardId: 'b2', visitedAt: ts(2000) },

@@ -12,7 +12,13 @@ import classNames from 'classnames';
 import { useCallback, useMemo, useState } from 'react';
 import { useMatch, useNavigate } from 'react-router';
 import { useAuth } from '../../auth/auth-context';
-import { useBoards, useFolders, useWorkspaceDashboards, useWorkspaceDocs } from '../../data';
+import {
+  isWorkspaceArchived,
+  useBoards,
+  useFolders,
+  useWorkspaceDashboards,
+  useWorkspaceDocs,
+} from '../../data';
 import type { DropResult } from '../../data/treeDnd';
 import { boardActions, folderActions } from '../boards/board-actions';
 import { dashboardActions } from '../dashboard/dashboard-actions';
@@ -25,6 +31,7 @@ import { NavRow } from './NavRow';
 import { SidebarTree } from './SidebarTree';
 import styles from './Sidebar.module.css';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
+import { useWorkspaceOwnerMenuItems } from '../workspace-archive/workspaceOwnerMenuItems';
 import { idFromSlugParam } from '../../lib/paths';
 
 /** Folder expansion is remembered per workspace so the tree looks the same after a reload. */
@@ -114,8 +121,11 @@ export function Sidebar() {
   const filter = searching ? search.term : '';
 
   const role = workspace?.roles[uid] ?? null;
-  const canCreateBoards = role === 'owner' || role === 'admin' || role === 'member';
-  const canManageFolders = canManageWorkspace(role);
+  // An archived workspace (opened by link) is read-only: no adding, reordering or folder changes.
+  const archived = workspace ? isWorkspaceArchived(workspace) : false;
+  const canCreateBoards = (role === 'owner' || role === 'admin' || role === 'member') && !archived;
+  const canManageFolders = canManageWorkspace(role) && !archived;
+  const ownerMenuItems = useWorkspaceOwnerMenuItems(workspace, uid || null);
 
   const handleDrop = (drop: DropResult) => {
     if (!workspace) return;
@@ -180,6 +190,7 @@ export function Sidebar() {
                       void navigate('/workspaces');
                     }}
                   />
+                  {ownerMenuItems}
                 </Menu>
               </MenuButton>
               <IconButton

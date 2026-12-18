@@ -13,6 +13,7 @@ import {
   describeCallableError,
   fileCalls,
   identityCalls,
+  workspaceArchiveCalls,
 } from './callables';
 import { functions } from './firebase';
 
@@ -523,5 +524,27 @@ describe('identityCalls', () => {
   it('rejects a malformed result', async () => {
     mockHttpsCallable.mockReturnValue(vi.fn().mockResolvedValue({ data: { nope: 1 } }) as never);
     await expect(identityCalls.update({ picture: null })).rejects.toThrow();
+  });
+});
+
+describe('workspaceArchiveCalls', () => {
+  const callMock = (result: unknown) => {
+    const call = vi.fn().mockResolvedValue({ data: result });
+    mockHttpsCallable.mockReturnValue(call as never);
+    return call;
+  };
+
+  it('calls setWorkspaceArchived with the workspace and the wanted state', async () => {
+    const call = callMock({ ok: true, archived: true });
+    await workspaceArchiveCalls.setArchived('w1', true);
+    expect(mockHttpsCallable).toHaveBeenCalledWith(expect.anything(), 'setWorkspaceArchived');
+    expect(call).toHaveBeenCalledWith({ workspaceId: 'w1', archived: true });
+  });
+
+  it('refuses an answer that does not match the request', async () => {
+    callMock({ ok: true, archived: false });
+    await expect(workspaceArchiveCalls.setArchived('w1', true)).rejects.toThrow();
+    callMock({ nope: 1 });
+    await expect(workspaceArchiveCalls.setArchived('w1', false)).rejects.toThrow();
   });
 });

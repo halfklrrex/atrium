@@ -23,7 +23,7 @@ vi.mock('../auth/auth-context', () => ({
 }));
 vi.mock('../data', async (importOriginal) => ({
   ...((await importOriginal()) as Record<string, unknown>),
-  useWorkspaces: () => ({
+  useActiveWorkspaces: () => ({
     data: [makeWorkspace({ id: 'w1', name: 'Home base' })],
     loading: false,
     error: null,

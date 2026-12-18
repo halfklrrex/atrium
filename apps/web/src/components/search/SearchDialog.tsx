@@ -14,7 +14,7 @@ import { Board, BoardPrivate, BoardShareable, Subitems, Workspace } from '@vibe/
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../../auth/auth-context';
-import { useRecents, useWorkspaces } from '../../data/hooks';
+import { useActiveWorkspaces, useRecents, useWorkspaces } from '../../data/hooks';
 import type { BoardDoc, ItemDoc } from '../../data/model';
 import { useReadableBoards } from '../../data/my-work';
 import { searchItems } from '../../data/search';
@@ -104,7 +104,9 @@ export function SearchDialog({
   const uid = user?.uid ?? null;
   const navigate = useNavigate();
   const listId = useId();
-  const workspaces = useWorkspaces(uid);
+  const workspaces = useActiveWorkspaces(uid);
+  // Boards can sit in an archived workspace (still openable); keep naming their workspace.
+  const allWorkspaces = useWorkspaces(uid);
   const boards = useReadableBoards(uid);
   const recents = useRecents(uid);
   const [term, setTerm] = useState(initialTerm);
@@ -159,8 +161,8 @@ export function SearchDialog({
 
   const trimmed = term.trim();
   const workspaceName = useMemo(
-    () => new Map(workspaces.data.map((w) => [w.id, w.name])),
-    [workspaces.data],
+    () => new Map(allWorkspaces.data.map((w) => [w.id, w.name])),
+    [allWorkspaces.data],
   );
 
   const groups = useMemo<SearchGroups>(() => {

@@ -3,7 +3,7 @@ import { onSnapshot } from 'firebase/firestore';
 import { useEffect, useMemo, useState } from 'react';
 import { activeBoards, mergeBoards } from './boards';
 import { MY_WORK_TEAM_QUERY_CAP, queries } from './firestore';
-import { useRecents, useWorkspaces } from './hooks';
+import { useActiveWorkspaces, useRecents } from './hooks';
 import type { BoardDoc, ItemDoc, RecentDoc, TeamDoc } from './model';
 import { retainTeams, useTeamsStore } from './teams';
 import type { SnapshotState } from './useSnapshot';
@@ -88,7 +88,7 @@ interface BoardsState {
  * errors is dropped; `error` is set only when every listener failed.
  */
 export function useReadableBoards(uid: string | null): SnapshotState<BoardDoc[]> {
-  const workspaces = useWorkspaces(uid);
+  const workspaces = useActiveWorkspaces(uid);
   const key = workspaces.data.map((w) => w.id).join('|');
   const [state, setState] = useState<BoardsState | null>(null);
 

@@ -25,6 +25,11 @@ vi.mock('../data', async (importOriginal) => ({
     loading: false,
     error: null,
   }),
+  useActiveWorkspaces: () => ({
+    data: [makeWorkspace({ id: 'w1', name: 'Home base', icon: 'H' })],
+    loading: false,
+    error: null,
+  }),
   useRecents: () => ({ data: mocks.recents, loading: false, error: null }),
   useFavorites: () => ({ data: [], loading: false, error: null }),
   useBoardsByIds: () => ({ boards: mocks.boards, loading: false }),

@@ -26,7 +26,7 @@ vi.mock('../../data', () => ({
     error: null,
   }),
   useBoards: () => ({ data: [{ id: 'b1' }, { id: 'b2' }], loading: false, error: null }),
-  useWorkspaces: () => ({ data: mocks.workspaces, loading: false, error: null }),
+  useActiveWorkspaces: () => ({ data: mocks.workspaces, loading: false, error: null }),
 }));
 
 const user = userEvent.setup();

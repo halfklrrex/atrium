@@ -16,6 +16,7 @@ import {
   useBoardsByIds,
   useFavorites,
   useRecents,
+  useActiveWorkspaces,
   useWorkspaces,
   type BoardDoc,
   type WorkspaceDoc,
@@ -31,7 +32,9 @@ export function HomePage() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
   const openDialog = useUiStore((s) => s.openDialog);
-  const { data: workspaces } = useWorkspaces(uid);
+  const { data: workspaces } = useActiveWorkspaces(uid);
+  // Recents and favorites can point into an archived workspace; keep naming it there.
+  const { data: allWorkspaces } = useWorkspaces(uid);
   const { data: recents, loading: recentsLoading } = useRecents(uid);
   const { data: favorites } = useFavorites(uid);
   const recentIds = useMemo(() => recents.map((r) => r.boardId), [recents]);
@@ -44,7 +47,7 @@ export function HomePage() {
     return board && board.state === 'active' ? [board] : [];
   });
   const shown = showAll ? visited : visited.slice(0, INITIAL_CARDS);
-  const workspaceById = new Map(workspaces.map((w) => [w.id, w]));
+  const workspaceById = new Map(allWorkspaces.map((w) => [w.id, w]));
   const firstWorkspace = workspaces[0];
 
   const steps = [
