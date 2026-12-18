@@ -36,6 +36,7 @@ export * from './schemas/identity';
 export * from './schemas/friends';
 export * from './schemas/doc';
 export * from './schemas/deletion';
+export * from './schemas/workspace-archive';
 export * from './templates';
 export * from './columns';
 export * from './derived-ids';
