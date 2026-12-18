@@ -18,8 +18,9 @@ export const boardTools = (service) => [
   read({
     name: 'atrium_list_workspaces',
     description:
-      'Read-only. Lists the Atrium workspaces you are a member of (id, name, your role). Call it first when a ' +
-      'tool asks for a workspaceId.' +
+      'Read-only. Lists the Atrium workspaces you are a member of (id, name, your role, archived). An archived ' +
+      'workspace is read-only and is never picked automatically when workspaceId is left out; name it to read it. ' +
+      'Call it first when a tool asks for a workspaceId.' +
       UNTRUSTED,
     inputSchema: {},
     run: () => service.listWorkspaces(),
