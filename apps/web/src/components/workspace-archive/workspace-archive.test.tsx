@@ -63,7 +63,10 @@ const renderIn = (ui: React.ReactNode) =>
     </MemoryRouter>,
   );
 const lastToast = () =>
-  mocks.showToast.mock.calls.at(-1) as [string, { type?: string; action: { onClick: () => void } }];
+  mocks.showToast.mock.calls.at(-1) as [
+    string,
+    { type?: string; action: { label: string; onClick: () => void } },
+  ];
 
 beforeEach(() => {
   mocks.setArchived.mockReset().mockResolvedValue(undefined);
