@@ -48,6 +48,10 @@ export const IDS = {
   familyWorkspace: 'wsFamily',
   /** Created on demand by `createEmptyWorkspace`, for the empty-workspace screenshots only. */
   emptyWorkspace: 'wsEmpty',
+  /** Created on demand by `createArchivedWorkspaces` (WS-archive-1): archived, Avery owns it. */
+  archivedOwned: 'wsArchivedOwned',
+  /** Archived and owned by someone else, so Avery sees it without a Restore button. */
+  archivedShared: 'wsArchivedShared',
   folder: 'folderQ4',
   roadmap: 'boardRoadmap',
   sprint: 'boardSprint',
@@ -103,6 +107,8 @@ export async function resetUserState(
 ): Promise<void> {
   const user = firestore.collection('users').doc(AVERY.uid);
   await firestore.collection('workspaces').doc(IDS.emptyWorkspace).delete();
+  await firestore.collection('workspaces').doc(IDS.archivedOwned).delete();
+  await firestore.collection('workspaces').doc(IDS.archivedShared).delete();
   for (const name of ['favorites', 'recents', 'notifications', 'mcpGrants', 'calendarFeeds']) {
     const stale = await user.collection(name).listDocuments();
     await Promise.all(stale.map((ref) => ref.delete()));
@@ -602,6 +608,49 @@ export async function createEmptyWorkspace(): Promise<void> {
       createdAt: ago(5 * DAY),
       createdBy: AVERY.uid,
       updatedAt: ago(5 * DAY),
+    });
+}
+
+/**
+ * Two archived workspaces (WS-archive-1), one Avery owns and one she only belongs to. Removed again
+ * by the next `resetUserState`.
+ */
+export async function createArchivedWorkspaces(): Promise<void> {
+  const base = {
+    description: '',
+    kind: 'open',
+    createdAt: ago(40 * DAY),
+    updatedAt: ago(10 * DAY),
+  };
+  await adminDb()
+    .collection('workspaces')
+    .doc(IDS.archivedOwned)
+    .set({
+      ...base,
+      name: 'Old Garden Project',
+      icon: 'O',
+      color: '#00c875',
+      ownerId: AVERY.uid,
+      memberIds: [AVERY.uid],
+      roles: { [AVERY.uid]: 'owner' },
+      createdBy: AVERY.uid,
+      archivedAt: ago(35 * DAY),
+      archivedBy: AVERY.uid,
+    });
+  await adminDb()
+    .collection('workspaces')
+    .doc(IDS.archivedShared)
+    .set({
+      ...base,
+      name: 'Book Club',
+      icon: 'B',
+      color: '#a25ddc',
+      ownerId: BLAKE.uid,
+      memberIds: [BLAKE.uid, AVERY.uid],
+      roles: { [BLAKE.uid]: 'owner', [AVERY.uid]: 'member' },
+      createdBy: BLAKE.uid,
+      archivedAt: ago(20 * DAY),
+      archivedBy: BLAKE.uid,
     });
 }
 
