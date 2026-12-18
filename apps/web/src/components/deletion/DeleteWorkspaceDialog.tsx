@@ -2,7 +2,7 @@ import { Button, Modal, ModalBasicLayout, ModalContent, ModalHeader, TextField }
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../../auth/auth-context';
-import { useBoards, useWorkspace, useWorkspaces } from '../../data';
+import { useActiveWorkspaces, useBoards, useWorkspace } from '../../data';
 import { deletionCalls } from '../../lib/callables';
 import { submitOnEnter } from '../dialogs/submitOnEnter';
 import { showToast } from '../toast-store';
@@ -28,7 +28,7 @@ export function DeleteWorkspaceDialog({
   const navigate = useNavigate();
   const { data: workspace } = useWorkspace(workspaceId);
   const { data: boards } = useBoards(workspaceId, uid);
-  const { data: workspaces } = useWorkspaces(uid || null);
+  const { data: workspaces } = useActiveWorkspaces(uid || null);
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

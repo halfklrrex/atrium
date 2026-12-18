@@ -35,6 +35,7 @@ import { EmptyWorkspace } from '../components/illustrations';
 import { NotFoundPage } from './NotFoundPage';
 import { WorkspaceContentList, WorkspaceRecentsList } from '../components/workspace/WorkspaceLists';
 import {
+  isWorkspaceArchived,
   writes,
   useBoards,
   useBoardsByIds,
@@ -48,6 +49,8 @@ import styles from './WorkspacePage.module.css';
 import pageStyles from './Pages.module.css';
 import { idFromSlugParam, workspacePath, workspaceParam } from '../lib/paths';
 import { CanonicalUrl } from '../components/CanonicalUrl';
+import { ArchivedBanner } from '../components/workspace-archive/ArchivedBanner';
+import { useWorkspaceOwnerMenuItems } from '../components/workspace-archive/workspaceOwnerMenuItems';
 
 const TAB_RECENTS = 0;
 const TAB_CONTENT = 1;
@@ -67,6 +70,7 @@ export function WorkspacePage() {
   const { data: recents } = useRecents(uid);
   const [chosenTab, setTab] = useState<number | null>(null);
   const workspaceFound = workspace !== null;
+  const ownerMenuItems = useWorkspaceOwnerMenuItems(workspace, uid);
 
   // Remember the last workspace the user actually opened.
   useEffect(() => {
@@ -98,8 +102,10 @@ export function WorkspacePage() {
   if (!workspace) return <NotFoundPage />;
 
   const role = workspace.roles[uid ?? ''] ?? null;
-  const canManage = canManageWorkspace(role);
-  const canCreateBoards = role === 'owner' || role === 'admin' || role === 'member';
+  // An archived workspace is read-only for everyone (the rules refuse the writes anyway).
+  const archived = isWorkspaceArchived(workspace);
+  const canManage = canManageWorkspace(role) && !archived;
+  const canCreateBoards = (role === 'owner' || role === 'admin' || role === 'member') && !archived;
   const memberIds = workspace.memberIds;
 
   const save = (patch: Parameters<typeof writes.updateWorkspace>[1]) => {
@@ -122,6 +128,11 @@ export function WorkspacePage() {
   return (
     <div className={styles.page}>
       <CanonicalUrl param={workspaceParamValue} canonical={workspaceParam(workspace)} />
+      {archived ? (
+        <div className={styles.inner}>
+          <ArchivedBanner workspace={workspace} canRestore={role === 'owner'} />
+        </div>
+      ) : null}
       <div className={styles.cover} aria-hidden="true" />
 
       <div className={styles.inner}>
@@ -164,6 +175,7 @@ export function WorkspacePage() {
             </AvatarGroup>
             <Button
               size="small"
+              disabled={archived}
               onClick={() => openDialog({ type: 'members', workspaceId: workspace.id })}
             >
               Invite / {memberIds.length}
@@ -174,7 +186,11 @@ export function WorkspacePage() {
                   title="Workspace settings"
                   icon={Settings}
                   disabled={!canManage}
-                  disableReason="Only workspace admins can change settings"
+                  disableReason={
+                    archived
+                      ? 'This workspace is archived'
+                      : 'Only workspace admins can change settings'
+                  }
                   onClick={() =>
                     openDialog({ type: 'workspaceSettings', workspaceId: workspace.id })
                   }
@@ -184,6 +200,7 @@ export function WorkspacePage() {
                   icon={Delete}
                   onClick={() => navigate(workspacePath(workspace, '/trash'))}
                 />
+                {ownerMenuItems}
               </Menu>
             </MenuButton>
           </div>
@@ -212,7 +229,11 @@ export function WorkspacePage() {
                   title="New folder"
                   icon={Folder}
                   disabled={!canManage}
-                  disableReason="Only workspace admins can add folders"
+                  disableReason={
+                    archived
+                      ? 'This workspace is archived'
+                      : 'Only workspace admins can add folders'
+                  }
                   onClick={newFolder}
                 />
               </Menu>

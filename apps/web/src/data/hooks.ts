@@ -30,6 +30,43 @@ export function useWorkspaces(uid: string | null): SnapshotState<WorkspaceDoc[]>
   return { ...state, data: sorted };
 }
 
+/** True when the owner archived the workspace (WS-archive-1): hidden from lists and read-only. */
+export function isWorkspaceArchived(workspace: Pick<WorkspaceDoc, 'archivedAt'>): boolean {
+  return workspace.archivedAt != null;
+}
+
+/** Splits a workspace list into the active ones and the archived ones, keeping the order. */
+export function splitWorkspaces(workspaces: readonly WorkspaceDoc[]): {
+  active: WorkspaceDoc[];
+  archived: WorkspaceDoc[];
+} {
+  const active: WorkspaceDoc[] = [];
+  const archived: WorkspaceDoc[] = [];
+  for (const workspace of workspaces)
+    (isWorkspaceArchived(workspace) ? archived : active).push(workspace);
+  return { active, archived };
+}
+
+/** Workspaces the user belongs to that are not archived: what the sidebar, Home and search list. */
+export function useActiveWorkspaces(uid: string | null): SnapshotState<WorkspaceDoc[]> {
+  const state = useWorkspaces(uid);
+  const active = useMemo(() => splitWorkspaces(state.data).active, [state.data]);
+  return { ...state, data: active };
+}
+
+/** Archived workspaces the user belongs to, newest archive first (the "Archived" section). */
+export function useArchivedWorkspaces(uid: string | null): SnapshotState<WorkspaceDoc[]> {
+  const state = useWorkspaces(uid);
+  const archived = useMemo(
+    () =>
+      splitWorkspaces(state.data).archived.sort(
+        (a, b) => (b.archivedAt?.toMillis() ?? 0) - (a.archivedAt?.toMillis() ?? 0),
+      ),
+    [state.data],
+  );
+  return { ...state, data: archived };
+}
+
 export function useWorkspace(workspaceId: string | undefined): SnapshotState<WorkspaceDoc | null> {
   const ref = useMemo(() => (workspaceId ? refs.workspace(workspaceId) : null), [workspaceId]);
   return useDocSnapshot(ref);

@@ -24,7 +24,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../auth/auth-context', () => ({ useAuth: () => ({ user: { uid: 'u1' } }) }));
 vi.mock('../../data', () => ({
   useApiTokens: () => ({ data: mocks.tokens, loading: mocks.loading, error: mocks.error }),
-  useWorkspaces: () => ({
+  useActiveWorkspaces: () => ({
     data: [
       { id: 'w1', name: 'Home' },
       { id: 'w2', name: 'Club' },

@@ -1,10 +1,12 @@
 import { Button, Loader } from '@vibe/core';
 import { Add } from '@vibe/icons';
+import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/auth-context';
 import { useUiStore } from '../components/AppShell/ui-store';
 import { WorkspaceTile } from '../components/WorkspaceTile';
-import { useWorkspaces } from '../data';
+import { splitWorkspaces, useWorkspaces } from '../data';
+import { ArchivedSection } from '../components/workspace-archive/ArchivedSection';
 import home from './Home.module.css';
 import styles from './Pages.module.css';
 import { workspacePath } from '../lib/paths';
@@ -12,7 +14,8 @@ import { workspacePath } from '../lib/paths';
 /** `/workspaces` - "Browse all": every workspace the user belongs to. */
 export function WorkspacesPage() {
   const { user } = useAuth();
-  const { data: workspaces, loading } = useWorkspaces(user?.uid ?? null);
+  const { data: all, loading, error } = useWorkspaces(user?.uid ?? null);
+  const { active: workspaces, archived } = useMemo(() => splitWorkspaces(all), [all]);
   const openDialog = useUiStore((s) => s.openDialog);
 
   return (
@@ -48,6 +51,13 @@ export function WorkspacesPage() {
           Add workspace
         </Button>
       </div>
+      <ArchivedSection
+        workspaces={archived}
+        uid={user?.uid ?? null}
+        loading={loading}
+        error={error}
+        onRetry={() => window.location.reload()}
+      />
     </div>
   );
 }

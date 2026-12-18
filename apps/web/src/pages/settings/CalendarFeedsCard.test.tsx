@@ -43,7 +43,7 @@ vi.mock('../../data', () => ({
     ),
     loading: false,
   }),
-  useWorkspaces: () => ({ data: [{ id: 'w1', name: 'Home' }], loading: false, error: null }),
+  useActiveWorkspaces: () => ({ data: [{ id: 'w1', name: 'Home' }], loading: false, error: null }),
   useBoards: () => ({ data: [BOARD, OTHER_BOARD], loading: false, error: null }),
 }));
 vi.mock('../../lib/callables', async (importOriginal) => ({

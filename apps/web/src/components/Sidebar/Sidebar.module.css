@@ -295,6 +295,12 @@
   white-space: nowrap;
 }
 
+.switchBadge {
+  flex: none;
+  color: var(--secondary-text-color);
+  font: var(--font-text3-normal);
+}
+
 .switchPanel {
   width: calc(var(--atrium-sidebar-width) - var(--space-16));
   padding: var(--space-8) 0;

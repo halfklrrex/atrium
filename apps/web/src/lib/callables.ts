@@ -406,6 +406,29 @@ export const deletionCalls = {
   },
 };
 
+// TODO(WS-archive-1 chunk 3): swap this local contract for `setWorkspaceArchivedRequestSchema`,
+// `setWorkspaceArchivedResultSchema` and the callable-name constant from `@atrium/shared` once the
+// callable's PR lands, then drop the hand-written type and check below.
+const SET_WORKSPACE_ARCHIVED_CALLABLE = 'setWorkspaceArchived';
+interface SetWorkspaceArchivedResult {
+  ok: true;
+  archived: boolean;
+}
+
+/** Archive or restore a workspace (owner only, idempotent); the server writes the fields. */
+export const workspaceArchiveCalls = {
+  setArchived: async (workspaceId: string, archived: boolean): Promise<void> => {
+    const { data } = await httpsCallable<{ workspaceId: string; archived: boolean }, unknown>(
+      functions,
+      SET_WORKSPACE_ARCHIVED_CALLABLE,
+    )({ workspaceId, archived });
+    const result = data as Partial<SetWorkspaceArchivedResult> | null;
+    if (!result || result.ok !== true || result.archived !== archived) {
+      throw new Error('Unexpected response from setWorkspaceArchived');
+    }
+  },
+};
+
 export const membershipCalls = {
   createInvite: callable<CreateInviteRequest, CreateInviteResult>(CREATE_INVITE_CALLABLE, (d) =>
     createInviteResultSchema.parse(d),

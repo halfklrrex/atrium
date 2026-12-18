@@ -5,7 +5,7 @@ import { useAuth } from '../auth/auth-context';
 import { EmptyState } from '../components/EmptyState/EmptyState';
 import { EmptyMyWork } from '../components/illustrations';
 import { Popover } from '../components/Popover';
-import { useWorkspaces } from '../data';
+import { useActiveWorkspaces } from '../data';
 import { MY_WORK_BOARD_CAP, useMyWorkItems } from '../data/my-work';
 import { todayIso } from '../lib/date-grid';
 import { buildRows, buildSections } from './my-work/my-work-model';
@@ -24,7 +24,7 @@ export function MyWorkPage() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
   const { entries, loading, error, truncatedFrom, retry } = useMyWorkItems(uid);
-  const { data: workspaces } = useWorkspaces(uid);
+  const { data: workspaces } = useActiveWorkspaces(uid);
   const [tab, setTab] = useState(TAB_TABLE);
   const [term, setTerm] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);

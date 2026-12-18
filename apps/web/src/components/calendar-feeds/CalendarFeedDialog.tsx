@@ -18,7 +18,7 @@ import { useAuth } from '../../auth/auth-context';
 import {
   useBoards,
   useBoardsByIds,
-  useWorkspaces,
+  useActiveWorkspaces,
   type BoardDoc,
   type CalendarFeedDoc,
 } from '../../data';
@@ -56,7 +56,7 @@ export function CalendarFeedDialog(props: CalendarFeedDialogProps) {
   const uid = user?.uid ?? null;
   const groupId = useId();
 
-  const { data: workspaces } = useWorkspaces(editing ? null : uid);
+  const { data: workspaces } = useActiveWorkspaces(editing ? null : uid);
   const [workspaceChoice, setWorkspaceChoice] = useState<string | null>(null);
   const workspaceId = workspaceChoice ?? preset?.workspaceId ?? workspaces[0]?.id;
   const { data: listed, loading: boardsLoading } = useBoards(

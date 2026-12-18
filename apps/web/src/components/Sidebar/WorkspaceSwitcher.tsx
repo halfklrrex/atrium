@@ -4,7 +4,7 @@ import classNames from 'classnames';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../../auth/auth-context';
-import { useRecents, type WorkspaceDoc } from '../../data';
+import { isWorkspaceArchived, useRecents, type WorkspaceDoc } from '../../data';
 import { NoSearchResults } from '../illustrations';
 import { Popover } from '../Popover';
 import { useUiStore } from '../AppShell/ui-store';
@@ -101,6 +101,9 @@ export function WorkspaceSwitcher({
             <Icon icon={Workspace} size={20} />
           )}
           <span className={styles.switchName}>{current?.name ?? 'No workspace'}</span>
+          {current && isWorkspaceArchived(current) ? (
+            <span className={styles.switchBadge}>Archived</span>
+          ) : null}
           <Icon
             icon={open ? DropdownChevronUp : DropdownChevronDown}
             size={20}
